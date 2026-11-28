@@ -165,7 +165,8 @@ auto CHexDlgProgress::WMTimer(const MSG& msg)->INT_PTR {
 	}
 
 	const auto u64CurrRaw = m_atomCurr.load(std::memory_order_relaxed);
-	const auto u64Curr = u64CurrRaw - m_ullMin;
+	const auto u64Curr = (u64CurrRaw > m_ullMin) ? (u64CurrRaw - m_ullMin) : 0ULL;
+
 	//How many thousandth parts have already been passed.
 	const auto iPos = static_cast<int>((std::min)(u64Curr / m_ullThousands, static_cast<std::uint64_t>(m_iRange1000)));
 	m_stProgBar.SetPos(iPos);
@@ -174,18 +175,19 @@ auto CHexDlgProgress::WMTimer(const MSG& msg)->INT_PTR {
 	constexpr auto uBInMB { uBInKB * 1024U }; //Bytes in MB.
 	constexpr auto uBInGB { uBInMB * 1024U }; //Bytes in GB.
 	constexpr auto uTicksInSec = 1000U / m_uElapse;
-	const auto ullSpeedBS = (u64CurrRaw - m_ullPrev) * uTicksInSec; //Speed in Bytes/s.
+	const auto u64Delta = (u64CurrRaw > m_ullPrev) ? (u64CurrRaw - m_ullPrev) : 0ULL;
+	const auto u64SpeedBS = u64Delta * uTicksInSec;
 	m_ullPrev = u64CurrRaw;
 
 	std::wstring wstrDisplay;
-	if (ullSpeedBS < uBInMB) { //Less than 1 MB/s.
-		wstrDisplay = std::format(L"{} {} KB/s", m_wstrOperName, ullSpeedBS / uBInKB);
+	if (u64SpeedBS < uBInMB) { //Less than 1 MB/s.
+		wstrDisplay = std::format(L"{} {} KB/s", m_wstrOperName, u64SpeedBS / uBInKB);
 	}
-	else if (ullSpeedBS < uBInGB) { //Less than 1 GB/s.
-		wstrDisplay = std::format(L"{} {} MB/s", m_wstrOperName, ullSpeedBS / uBInMB);
+	else if (u64SpeedBS < uBInGB) { //Less than 1 GB/s.
+		wstrDisplay = std::format(L"{} {} MB/s", m_wstrOperName, u64SpeedBS / uBInMB);
 	}
 	else { //More than or equal to 1 GB/s.
-		wstrDisplay = std::format(L"{} {:.2f} GB/s", m_wstrOperName, ullSpeedBS / static_cast<double>(uBInGB));
+		wstrDisplay = std::format(L"{} {:.2f} GB/s", m_wstrOperName, u64SpeedBS / static_cast<double>(uBInGB));
 	}
 	m_WndOper.SetWndText(wstrDisplay);
 

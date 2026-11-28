@@ -1967,7 +1967,7 @@ namespace HEXCTRL::INTERNAL::simd {
 				return false;
 
 			::__cpuidex(arrInfo, 7, 0);
-			return (arrInfo[1] & 0b00100000) != 0;
+			return (arrInfo[1] & 0b00100000U) != 0;
 			}();
 		return fHasAVX2;
 	#endif
@@ -2077,7 +2077,7 @@ namespace HEXCTRL::INTERNAL::simd {
 //MemCmp*.
 #if defined(_M_IX86) || defined(_M_X64)
 	template<EVecType eVecType> //Mask matching u8Val.
-	[[nodiscard]] __forceinline auto MemCmpMask1(const std::byte* pData, std::uint8_t u8Val) noexcept -> std::uint32_t {
+	[[nodiscard]] __forceinline auto MemCmpVecMask1(const std::byte* pData, std::uint8_t u8Val) noexcept -> std::uint32_t {
 		if constexpr (eVecType == EVecType::VECTOR_128) {
 			const auto m128iWhere = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
 			const auto m128iWhat = _mm_set1_epi8(static_cast<char>(u8Val));
@@ -2091,7 +2091,7 @@ namespace HEXCTRL::INTERNAL::simd {
 	}
 
 	template<EVecType eVecType> //Mask matching either u8Val1 or u8Val2.
-	[[nodiscard]] __forceinline auto MemCmpMask1(const std::byte* pData, std::uint8_t u8Val1, std::uint8_t u8Val2)noexcept
+	[[nodiscard]] __forceinline auto MemCmpVecMask1(const std::byte* pData, std::uint8_t u8Val1, std::uint8_t u8Val2)noexcept
 		-> std::uint32_t {
 		if constexpr (eVecType == EVecType::VECTOR_128) {
 			const auto m128iWhere = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
@@ -2108,8 +2108,8 @@ namespace HEXCTRL::INTERNAL::simd {
 	}
 
 	template<EVecType eVecType, bool fEqual>
-	[[nodiscard]] __forceinline auto MemCmpEQ1(const std::byte* pWhere, std::uint8_t u8What) noexcept -> std::uint64_t {
-		auto u32Mask = MemCmpMask1<eVecType>(pWhere, u8What);
+	[[nodiscard]] __forceinline auto MemCmpVecEQ1(const std::byte* pWhere, std::uint8_t u8What) noexcept -> std::uint64_t {
+		auto u32Mask = MemCmpVecMask1<eVecType>(pWhere, u8What);
 		if constexpr (!fEqual) {
 			if constexpr (eVecType == EVecType::VECTOR_128) {
 				u32Mask ^= 0xFFFFU;
@@ -2127,7 +2127,7 @@ namespace HEXCTRL::INTERNAL::simd {
 	}
 
 	template<EVecType eVecType, bool fEqual>
-	[[nodiscard]] __forceinline auto MemCmpEQ2(const std::byte* pWhere, std::uint16_t u16What)noexcept -> std::uint64_t {
+	[[nodiscard]] __forceinline auto MemCmpVecEQ2(const std::byte* pWhere, std::uint16_t u16What)noexcept -> std::uint64_t {
 		std::uint32_t u32Mask0;
 		std::uint32_t u32Mask1;
 		if constexpr (eVecType == EVecType::VECTOR_128) {
@@ -2152,7 +2152,7 @@ namespace HEXCTRL::INTERNAL::simd {
 			//Setting the last bit to 0, because two last bytes don't participate in the search, in a right-shifted vector.
 			//We've already left-shifted the mask, so zeroing remaining bit.
 
-			u32Mask1 &= 0b01111111'11111110;
+			u32Mask1 &= 0b01111111'11111110U;
 		}
 		else if constexpr (eVecType == EVecType::VECTOR_256) {
 			const auto m256iWhere0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pWhere));
@@ -2170,7 +2170,7 @@ namespace HEXCTRL::INTERNAL::simd {
 				u32Mask1 ^= 0xFFFFFFFFU;
 			}
 
-			u32Mask1 &= 0b01111111'11111111'11111111'11111110;
+			u32Mask1 &= 0b01111111'11111111'11111111'11111110U;
 		}
 
 		const auto u32Mask = u32Mask0 | u32Mask1;
@@ -2182,7 +2182,7 @@ namespace HEXCTRL::INTERNAL::simd {
 	}
 
 	template<EVecType eVecType, bool fEqual>
-	[[nodiscard]] __forceinline auto MemCmpEQ4(const std::byte* pWhere, std::uint32_t u32What)noexcept -> std::uint64_t {
+	[[nodiscard]] __forceinline auto MemCmpVecEQ4(const std::byte* pWhere, std::uint32_t u32What)noexcept -> std::uint64_t {
 		std::uint32_t u32Mask0;
 		std::uint32_t u32Mask1;
 		std::uint32_t u32Mask2;
@@ -2213,9 +2213,9 @@ namespace HEXCTRL::INTERNAL::simd {
 			//Setting the last bits to 0, because four last bytes in the right-shifted vector don't participate in the search.
 			//We've already left-shifted the mask, so zeroing remaining bits.
 
-			u32Mask1 &= 0b00011111'11111110;
-			u32Mask2 &= 0b00111111'11111100;
-			u32Mask3 &= 0b01111111'11111000;
+			u32Mask1 &= 0b00011111'11111110U;
+			u32Mask2 &= 0b00111111'11111100U;
+			u32Mask3 &= 0b01111111'11111000U;
 		}
 		else if constexpr (eVecType == EVecType::VECTOR_256) {
 			const auto m256iWhere0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pWhere));
@@ -2240,9 +2240,9 @@ namespace HEXCTRL::INTERNAL::simd {
 				u32Mask3 ^= 0xFFFFFFFFU;
 			}
 
-			u32Mask1 &= 0b00011111'11111111'11111111'11111110;
-			u32Mask2 &= 0b00111111'11111111'11111111'11111100;
-			u32Mask3 &= 0b01111111'11111111'11111111'11111000;
+			u32Mask1 &= 0b00011111'11111111'11111111'11111110U;
+			u32Mask2 &= 0b00111111'11111111'11111111'11111100U;
+			u32Mask3 &= 0b01111111'11111111'11111111'11111000U;
 		}
 
 		const auto u32Mask = u32Mask0 | u32Mask1 | u32Mask2 | u32Mask3;
@@ -2256,9 +2256,7 @@ namespace HEXCTRL::INTERNAL::simd {
 	//Helper to convert a 16-byte NEON comparison mask (0xFF or 0x00 per lane) into a 16-bit bitmask.
 	[[nodiscard]] __forceinline auto NeonMovemaskU8(uint8x16_t vMask)noexcept -> std::uint32_t {
 		alignas(16) static constexpr std::uint8_t arrWeights[16] {
-			1, 2, 4, 8, 16, 32, 64, 128,
-			1, 2, 4, 8, 16, 32, 64, 128
-		};
+			1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128 };
 		const auto vWeights = vld1q_u8(arrWeights);
 		const auto vBits = vandq_u8(vMask, vWeights);
 		const auto u32Lo = static_cast<std::uint32_t>(vaddv_u8(vget_low_u8(vBits)));
@@ -2267,7 +2265,7 @@ namespace HEXCTRL::INTERNAL::simd {
 	}
 
 	template<EVecType eVecType> //Mask matching u8Val.
-	[[nodiscard]] __forceinline auto MemCmpMask1(const std::byte* pData, std::uint8_t u8Val)noexcept -> std::uint32_t {
+	[[nodiscard]] __forceinline auto MemCmpVecMask1(const std::byte* pData, std::uint8_t u8Val)noexcept -> std::uint32_t {
 		static_assert(eVecType == EVecType::VECTOR_128, "ARM64 only supports 128-bit vectors.");
 		const auto vWhere = vld1q_u8(reinterpret_cast<const std::uint8_t*>(pData));
 		const auto vWhat = vdupq_n_u8(u8Val);
@@ -2275,7 +2273,7 @@ namespace HEXCTRL::INTERNAL::simd {
 	}
 
 	template<EVecType eVecType> //Mask matching either u8Val1 or u8Val2.
-	[[nodiscard]] __forceinline auto MemCmpMask1(const std::byte* pData, std::uint8_t u8Val1, std::uint8_t u8Val2)noexcept
+	[[nodiscard]] __forceinline auto MemCmpVecMask1(const std::byte* pData, std::uint8_t u8Val1, std::uint8_t u8Val2)noexcept
 		-> std::uint32_t {
 		static_assert(eVecType == EVecType::VECTOR_128, "ARM64 only supports 128-bit vectors.");
 		const auto vWhere = vld1q_u8(reinterpret_cast<const std::uint8_t*>(pData));
@@ -2284,79 +2282,85 @@ namespace HEXCTRL::INTERNAL::simd {
 		return NeonMovemaskU8(vorrq_u8(vEq1, vEq2));
 	}
 
-	//Convert __n128 mask of 16 8-bit values into 16 4-bit values.
-	[[nodiscard]] auto GetMaskU8(__n128 n128i)noexcept -> std::uint64_t {
-		const auto n64Res = vshrn_n_u16(vreinterpretq_u16_u8(n128i), 4);
-		return vget_lane_u64(vreinterpret_u64_u8(n64Res), 0);
-	}
-
-	//Convert __n128 mask of 8 16-bit values into 8 8-bit values.
-	[[nodiscard]] auto GetMaskU16(__n128 n128i)noexcept -> std::uint64_t {
-		const auto n64Res = vshrn_n_u32(vreinterpretq_u32_u16(n128i), 8);
-		return vget_lane_u64(vreinterpret_u64_u16(n64Res), 0);
-	}
-
-	//Convert __n128 mask of 4 32-bit values into 4 16-bit values.
-	[[nodiscard]] auto GetMaskU32(__n128 n128i)noexcept -> std::uint64_t {
-		const auto n64Res = vshrn_n_u64(vreinterpretq_u64_u32(n128i), 16);
-		return vget_lane_u64(vreinterpret_u64_u32(n64Res), 0);
-	}
-
-	template<EVecType eVecType, bool fEqual = true>
-	[[nodiscard]] __forceinline auto MemCmpEQ1(const std::byte* pWhere, std::uint8_t u8What)noexcept -> std::uint64_t {
-		for (auto i = 0U; i < 16U; ++i) { //16 is a number of distinct uint8_t numbers in a 128-bit vector.
-			const auto u8Data = *reinterpret_cast<const std::uint8_t*>(pWhere + i);
-			if constexpr (fEqual) {
-				if (u8Data == u8What) {
-					return i;
-				}
-			}
-			else {
-				if (u8Data != u8What) {
-					return i;
-				}
-			}
+	template<EVecType eVecType, bool fEqual>
+	[[nodiscard]] __forceinline auto MemCmpVecEQ1(const std::byte* pWhere, std::uint8_t u8What)noexcept -> std::uint64_t {
+		static_assert(eVecType == EVecType::VECTOR_128, "ARM64 only supports 128-bit vectors.");
+		auto u32Mask = MemCmpVecMask1<eVecType>(pWhere, u8What);
+		if constexpr (!fEqual) {
+			u32Mask ^= 0xFFFFU;
 		}
 
-		return 0xFFFFFFFFU;
-	}
-
-	template<EVecType eVecType, bool fEqual = true>
-	[[nodiscard]] __forceinline auto MemCmpEQ2(const std::byte* pWhere, std::uint16_t u16What)noexcept -> std::uint64_t {
-		for (auto i = 0U; i < 15U; ++i) { //15 is a number of distinct uint16_t numbers in a 128-bit vector.
-			const auto u16Data = *reinterpret_cast<const std::uint16_t*>(pWhere + i);
-			if constexpr (fEqual) {
-				if (u16Data == u16What) {
-					return i;
-				}
-			}
-			else {
-				if (u16Data != u16What) {
-					return i;
-				}
-			}
+		if (u32Mask == 0) {
+			return 0xFFFFFFFFU;
 		}
 
-		return 0xFFFFFFFFU;
+		return std::countr_zero(u32Mask);
 	}
 
-	template<EVecType eVecType, bool fEqual = true>
-	[[nodiscard]] __forceinline auto MemCmpEQ4(const std::byte* pWhere, std::uint32_t u32What)noexcept -> std::uint64_t {
-		for (auto i = 0U; i < 13U; ++i) { //13 is a number of distinct uint32_t numbers in a 128-bit vector.
-			const auto u32Data = *reinterpret_cast<const std::uint32_t*>(pWhere + i);
-			if constexpr (fEqual) {
-				if (u32Data == u32What) {
-					return i;
-				}
-			}
-			else {
-				if (u32Data != u32What) {
-					return i;
-				}
-			}
+	template<EVecType eVecType, bool fEqual>
+	[[nodiscard]] __forceinline auto MemCmpVecEQ2(const std::byte* pWhere, std::uint16_t u16What)noexcept -> std::uint64_t {
+		static_assert(eVecType == EVecType::VECTOR_128, "ARM64 only supports 128-bit vectors.");
+		const auto vWhere0 = vld1q_u8(reinterpret_cast<const std::uint8_t*>(pWhere));
+		//Shift-right the 128-bit vector by 1 byte using vextq_u8(vWhere0, vZero, 1).
+		const auto vWhere1 = vextq_u8(vWhere0, vdupq_n_u8(0), 1);
+		const auto vWhat = vdupq_n_u16(u16What);
+		const auto vRes0 = vreinterpretq_u8_u16(vceqq_u16(vreinterpretq_u16_u8(vWhere0), vWhat));
+		const auto vRes1 = vreinterpretq_u8_u16(vceqq_u16(vreinterpretq_u16_u8(vWhere1), vWhat));
+		auto u32Mask0 = NeonMovemaskU8(vRes0);
+		auto u32Mask1 = NeonMovemaskU8(vRes1) << 1;
+
+		if constexpr (!fEqual) {
+			u32Mask0 ^= 0xFFFFU;
+			u32Mask1 ^= 0xFFFFU;
 		}
 
-		return 0xFFFFFFFFU;
+		//Zero bit 0 (shifted out) and bit 15 (trailing incomplete 16-bit element).
+		u32Mask1 &= 0b01111111'11111110U;
+
+		const auto u32Mask = u32Mask0 | u32Mask1;
+		if (u32Mask == 0) {
+			return 0xFFFFFFFFU;
+		}
+
+		return std::countr_zero(u32Mask);
+	}
+
+	template<EVecType eVecType, bool fEqual>
+	[[nodiscard]] __forceinline auto MemCmpVecEQ4(const std::byte* pWhere, std::uint32_t u32What)noexcept -> std::uint64_t {
+		static_assert(eVecType == EVecType::VECTOR_128, "ARM64 only supports 128-bit vectors.");
+		const auto vWhere0 = vld1q_u8(reinterpret_cast<const std::uint8_t*>(pWhere));
+		const auto vZero = vdupq_n_u8(0);
+		const auto vWhere1 = vextq_u8(vWhere0, vZero, 1);
+		const auto vWhere2 = vextq_u8(vWhere0, vZero, 2);
+		const auto vWhere3 = vextq_u8(vWhere0, vZero, 3);
+		const auto vWhat = vdupq_n_u32(u32What);
+		const auto vRes0 = vreinterpretq_u8_u32(vceqq_u32(vreinterpretq_u32_u8(vWhere0), vWhat));
+		const auto vRes1 = vreinterpretq_u8_u32(vceqq_u32(vreinterpretq_u32_u8(vWhere1), vWhat));
+		const auto vRes2 = vreinterpretq_u8_u32(vceqq_u32(vreinterpretq_u32_u8(vWhere2), vWhat));
+		const auto vRes3 = vreinterpretq_u8_u32(vceqq_u32(vreinterpretq_u32_u8(vWhere3), vWhat));
+		auto u32Mask0 = NeonMovemaskU8(vRes0);
+		auto u32Mask1 = NeonMovemaskU8(vRes1) << 1;
+		auto u32Mask2 = NeonMovemaskU8(vRes2) << 2;
+		auto u32Mask3 = NeonMovemaskU8(vRes3) << 3;
+
+		if constexpr (!fEqual) {
+			u32Mask0 ^= 0xFFFFU;
+			u32Mask1 ^= 0xFFFFU;
+			u32Mask2 ^= 0xFFFFU;
+			u32Mask3 ^= 0xFFFFU;
+		}
+
+		//Zero out-of-bounds lanes from shifted vectors (offsets 13, 14, 15 cannot hold a 4-byte value).
+		u32Mask1 &= 0b00011111'11111110U;
+		u32Mask2 &= 0b00111111'11111100U;
+		u32Mask3 &= 0b01111111'11111000U;
+
+		const auto u32Mask = u32Mask0 | u32Mask1 | u32Mask2 | u32Mask3;
+		if (u32Mask == 0) {
+			return 0xFFFFFFFFU;
+		}
+
+		return std::countr_zero(u32Mask);
 	}
 #endif //^^^ _M_ARM64
 

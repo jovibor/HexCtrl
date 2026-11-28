@@ -2533,13 +2533,13 @@ auto CHexDlgSearch::SearchFwdVec124(const SEARCHFUNCDATA& sfd)->FINDRESULT {
 		for (; (u64OffsetData + u32VecSize) <= u64ChunkSize; u64OffsetData += u32VecStride) {
 			const auto u64Res = [&]() noexcept {
 				if constexpr (sizeof(T) == 1) {
-					return simd::MemCmpEQ1<st.eVecType, !fInverted>(pChunkBase + u64OffsetData, tSearch);
+					return simd::MemCmpVecEQ1<st.eVecType, !fInverted>(pChunkBase + u64OffsetData, tSearch);
 				}
 				else if constexpr (sizeof(T) == 2) {
-					return simd::MemCmpEQ2<st.eVecType, !fInverted>(pChunkBase + u64OffsetData, tSearch);
+					return simd::MemCmpVecEQ2<st.eVecType, !fInverted>(pChunkBase + u64OffsetData, tSearch);
 				}
 				else {
-					return simd::MemCmpEQ4<st.eVecType, !fInverted>(pChunkBase + u64OffsetData, tSearch);
+					return simd::MemCmpVecEQ4<st.eVecType, !fInverted>(pChunkBase + u64OffsetData, tSearch);
 				}
 				}();
 
@@ -2588,7 +2588,7 @@ auto CHexDlgSearch::SearchFwdVecAnchor(const SEARCHFUNCDATA& sfd)->FINDRESULT {
 //SIMD Anchor-Byte Forward Search (for patterns of 3 bytes or >= 5 bytes, step == 1, non-inverted, non-wildcard).
 //Supports both exact-case (st.fMatchCase == true) and case-insensitive ASCII (st.fMatchCase == false).
 //How it works:
-//1. Vector Scan (First-Byte Filter): Loads 16 or 32 bytes per iteration via simd::MemCmpMask1 and compares every
+//1. Vector Scan (First-Byte Filter): Loads 16 or 32 bytes per iteration via simd::MemCmpVecMask1 and compares every
 //   lane against the pattern's first byte (u8First, plus u8FirstUpper when !st.fMatchCase), producing a bitmask
 //   where bit N == 1 indicates a candidate match at offset (u64OffsetData + N).
 //2. Candidate Verification (MatchAnchorCandidate): Iterates set bits from lowest to highest using std::countr_zero
@@ -2641,10 +2641,10 @@ auto CHexDlgSearch::SearchFwdVecAnchor(const SEARCHFUNCDATA& sfd)->FINDRESULT {
 			&& (u64OffsetData + u32VecSize - 1) <= u64ChunkMaxOffset; u64OffsetData += u32VecSize) {
 			auto u32Mask = [&]()noexcept {
 				if constexpr (fMatchCase) {
-					return simd::MemCmpMask1<st.eVecType>(pChunkBase + u64OffsetData, u8First);
+					return simd::MemCmpVecMask1<st.eVecType>(pChunkBase + u64OffsetData, u8First);
 				}
 				else {
-					return simd::MemCmpMask1<st.eVecType>(pChunkBase + u64OffsetData, u8First, u8FirstUpper);
+					return simd::MemCmpVecMask1<st.eVecType>(pChunkBase + u64OffsetData, u8First, u8FirstUpper);
 				}
 				}();
 
@@ -2907,7 +2907,7 @@ auto CHexDlgSearch::SearchBackVec1(const SEARCHFUNCDATA& sfd) -> FINDRESULT {
 		//Vector loop: processes u32VecSize bytes ending at i64OffsetData.
 		while (i64OffsetData >= static_cast<std::int64_t>(u32VecSize - 1)) {
 			const auto u64VecStart = static_cast<std::uint64_t>(i64OffsetData - (u32VecSize - 1));
-			auto u32Mask = simd::MemCmpMask1<st.eVecType>(pChunkBase + u64VecStart, u8Search);
+			auto u32Mask = simd::MemCmpVecMask1<st.eVecType>(pChunkBase + u64VecStart, u8Search);
 			if constexpr (fInverted) {
 				u32Mask ^= u32FullMask;
 			}
@@ -2959,7 +2959,7 @@ auto CHexDlgSearch::SearchBackVecAnchor(const SEARCHFUNCDATA& sfd) -> FINDRESULT
 //Supports both exact-case (st.fMatchCase == true) and case-insensitive ASCII (st.fMatchCase == false).
 //How it works:
 //1. Vector Scan (First-Byte Filter): Scans backward in 16- or 32-byte blocks ending at i64OffsetData via
-//   simd::MemCmpMask1 (matching u8First, plus u8FirstUpper when !st.fMatchCase), producing a bitmask of
+//   simd::MemCmpVecMask1 (matching u8First, plus u8FirstUpper when !st.fMatchCase), producing a bitmask of
 //   candidate starting positions [u64VecStart .. i64OffsetData].
 //2. Reverse Candidate Verification (MatchAnchorCandidate): Iterates set bits from HIGHEST to LOWEST using
 //   (31 - std::countl_zero(u32Mask)) and clears each tested bit via (u32Mask &= ~(1U << u32Bit)). Because
@@ -3020,10 +3020,10 @@ auto CHexDlgSearch::SearchBackVecAnchor(const SEARCHFUNCDATA& sfd) -> FINDRESULT
 
 			auto u32Mask = [&]() noexcept {
 				if constexpr (fMatchCase) {
-					return simd::MemCmpMask1<st.eVecType>(pChunkBase + u64VecStart, u8First);
+					return simd::MemCmpVecMask1<st.eVecType>(pChunkBase + u64VecStart, u8First);
 				}
 				else {
-					return simd::MemCmpMask1<st.eVecType>(pChunkBase + u64VecStart, u8First, u8FirstUpper);
+					return simd::MemCmpVecMask1<st.eVecType>(pChunkBase + u64VecStart, u8First, u8FirstUpper);
 				}
 				}();
 

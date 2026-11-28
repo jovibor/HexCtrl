@@ -1095,7 +1095,7 @@ auto CHexCtrl::GetWndHandle(EHexWnd eWnd, bool fCreate)const->HWND {
 void CHexCtrl::GoToOffset(ULONGLONG ullOffset, int iPosAt) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
-	if (ullOffset >= GetDataSizeImpl()) return;
+	if (ullOffset >= GetDataSizeImpl()) { return; }
 
 	const auto dwCapacity = GetCapacityImpl() > 0 ? GetCapacityImpl() : 0xFFFFFFFFUL; //To suppress warning C4724.
 	const auto ullNewStartV = ullOffset / dwCapacity * m_sizeFontMain.cy;
@@ -3632,8 +3632,7 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 			break;
 		case DATA_INT16:
 		case DATA_UINT16: {
-			std::uint16_t u16 { };
-			std::memcpy(&u16, hms.spnData.data(), sizeof(u16));
+			auto u16 = ut::LoadUnaligned<std::uint16_t>(hms.spnData.data());
 			if (hms.fBigEndian) { u16 = ut::ByteSwap(u16); }
 			u64Data = u16;
 			hmsRepeat.spnData = { reinterpret_cast<const std::byte*>(&u64Data), sizeof(u16) };
@@ -3642,8 +3641,7 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 		case DATA_INT32:
 		case DATA_UINT32:
 		case DATA_FLOAT: {
-			std::uint32_t u32 { };
-			std::memcpy(&u32, hms.spnData.data(), sizeof(u32));
+			auto u32 = ut::LoadUnaligned<std::uint32_t>(hms.spnData.data());
 			if (hms.fBigEndian) { u32 = ut::ByteSwap(u32); }
 			u64Data = u32;
 			hmsRepeat.spnData = { reinterpret_cast<const std::byte*>(&u64Data), sizeof(u32) };
@@ -3652,8 +3650,7 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 		case DATA_INT64:
 		case DATA_UINT64:
 		case DATA_DOUBLE: {
-			std::uint64_t u64 { };
-			std::memcpy(&u64, hms.spnData.data(), sizeof(u64));
+			auto u64 = ut::LoadUnaligned<std::uint64_t>(hms.spnData.data());
 			if (hms.fBigEndian) { u64 = ut::ByteSwap(u64); }
 			u64Data = u64;
 			hmsRepeat.spnData = { reinterpret_cast<const std::byte*>(&u64Data), sizeof(u64) };
