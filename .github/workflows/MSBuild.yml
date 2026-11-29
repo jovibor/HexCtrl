@@ -1,4 +1,4 @@
-name: HexCtrl Tests
+name: HexCtrl Test
 
 on:
   push:
@@ -8,92 +8,69 @@ on:
 
 permissions:
   contents: read
-  
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
-  PATH_PROJ_HEXCTRLDLL: '"./VS Projects/HexCtrl DLL/HexCtrl DLL.vcxproj"'
-  PATH_PROJ_HEXCTRLTEST: '"./VS Projects/HexCtrl Test/HexCtrl Test.vcxproj"'
-  PATH_VSTESTCONSOLE_EXE: '"C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe"'
-  PATH_TESTDLL: '"C:\HexCtrlTEMP\HexCtrlTest.dll"'
-  PATH_TEMPDIR: '"C:\HexCtrlTEMP\"'
+  PATH_PROJ_HEXCTRLTEST: "./VS Projects/HexCtrl Test/HexCtrl Test.vcxproj"
+  TEMPDIR: 'C:\HexCtrlTEMP\'
+  TESTDLL: 'C:\HexCtrlTEMP\HexCtrlTest.dll'
 
 jobs:
-  build_x86_x64_AVX1:
-    name: Build and Test (x86/x64 AVX1)
-    runs-on: windows-latest
+  build_and_test:
+    name: Build and Test (${{ matrix.arch }} ${{ matrix.build_type }} ${{ matrix.simd }})
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         build_type: [Debug, Release]
-        arch: [Win32, x64]
+        target: [Win32-AVX1, x64-AVX1, Win32-AVX2, x64-AVX2, ARM64-NEON]
+        include:
+          - target: Win32-AVX1
+            arch: Win32
+            os: windows-latest
+            simd: AVX1
+            cl_flags: /DHEXCTRL_FORCE_AVX1
+          - target: x64-AVX1
+            arch: x64
+            os: windows-latest
+            simd: AVX1
+            cl_flags: /DHEXCTRL_FORCE_AVX1
+          - target: Win32-AVX2
+            arch: Win32
+            os: windows-latest
+            simd: AVX2
+            cl_flags: /DHEXCTRL_FORCE_AVX2
+          - target: x64-AVX2
+            arch: x64
+            os: windows-latest
+            simd: AVX2
+            cl_flags: /DHEXCTRL_FORCE_AVX2
+          - target: ARM64-NEON
+            arch: ARM64
+            os: windows-11-arm
+            simd: NEON
+            cl_flags: ""
 
     steps:
-    - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
 
-    - name: Add MSBuild to PATH
-      uses: microsoft/setup-msbuild@v3
-   
-    - name: Build Project HexCtrlDll
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: msbuild /m ${{env.PATH_PROJ_HEXCTRLDLL}} /p:Configuration=${{ matrix.build_type }} /p:Platform=${{ matrix.arch }} /p:OutDir=${{env.PATH_TEMPDIR}} /p:CLExtraFlags=/DHEXCTRL_FORCE_AVX1
-   
-    - name: Build Project HexCtrlTest
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: msbuild /m ${{env.PATH_PROJ_HEXCTRLTEST}} /p:Configuration=${{ matrix.build_type }} /p:Platform=${{ matrix.arch }} /p:OutDir=${{env.PATH_TEMPDIR}} /p:LinkerAdditionalDir=${{env.PATH_TEMPDIR}}
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v3
 
-    - name: Run vstest.console.exe
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: |
-        & ${{env.PATH_VSTESTCONSOLE_EXE}} ${{env.PATH_TESTDLL}}
+      - name: Build HexCtrlTest and HexCtrlDLL
+        run: >
+          msbuild /m "${{ env.PATH_PROJ_HEXCTRLTEST }}"
+          /p:Configuration=${{ matrix.build_type }}
+          /p:Platform=${{ matrix.arch }}
+          /p:OutDir="${{ env.TEMPDIR }}"
+          /p:CLExtraFlags="${{ matrix.cl_flags }}"
 
-  build_x86_x64_AVX2:
-    name: Build and Test (x86/x64 AVX2)
-    runs-on: windows-latest
-    strategy:
-      matrix:
-        build_type: [Debug, Release]
-        arch: [Win32, x64]
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Add MSBuild to PATH
-      uses: microsoft/setup-msbuild@v3
-   
-    - name: Build Project HexCtrlDll
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: msbuild /m ${{env.PATH_PROJ_HEXCTRLDLL}} /p:Configuration=${{ matrix.build_type }} /p:Platform=${{ matrix.arch }} /p:OutDir=${{env.PATH_TEMPDIR}} /p:CLExtraFlags=/DHEXCTRL_FORCE_AVX2
-   
-    - name: Build Project HexCtrlTest
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: msbuild /m ${{env.PATH_PROJ_HEXCTRLTEST}} /p:Configuration=${{ matrix.build_type }} /p:Platform=${{ matrix.arch }} /p:OutDir=${{env.PATH_TEMPDIR}} /p:LinkerAdditionalDir=${{env.PATH_TEMPDIR}}
-
-    - name: Run vstest.console.exe
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: |
-        & ${{env.PATH_VSTESTCONSOLE_EXE}} ${{env.PATH_TESTDLL}}
-
-  build_arm64:
-    name: Build and Test (ARM64)
-    runs-on: windows-11-arm
-    strategy:
-      matrix:
-        build_type: [Debug, Release]
-        arch: [ARM64]
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Add MSBuild to PATH
-      uses: microsoft/setup-msbuild@v3
-   
-    - name: Build Project HexCtrlDll
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: msbuild /m ${{env.PATH_PROJ_HEXCTRLDLL}} /p:Configuration=${{ matrix.build_type }} /p:Platform=${{ matrix.arch }} /p:OutDir=${{env.PATH_TEMPDIR}}
-   
-    - name: Build Project HexCtrlTest
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: msbuild /m ${{env.PATH_PROJ_HEXCTRLTEST}} /p:Configuration=${{ matrix.build_type }} /p:Platform=${{ matrix.arch }} /p:OutDir=${{env.PATH_TEMPDIR}} /p:LinkerAdditionalDir=${{env.PATH_TEMPDIR}}
-
-    - name: Run vstest.console.exe
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: |
-        & ${{env.PATH_VSTESTCONSOLE_EXE}} ${{env.PATH_TESTDLL}}
+      - name: Run Tests
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Workload.NativeDesktop -property installationPath
+          $vstest = Join-Path $vsPath "Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe"
+          & $vstest "${{ env.TESTDLL }}"
