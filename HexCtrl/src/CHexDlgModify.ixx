@@ -10,8 +10,10 @@ module;
 #include "res/HexCtrlRes.h"
 #include <Windows.h>
 #include <commctrl.h>
+#include <algorithm>
 #include <string>
 #include <unordered_map>
+#include <vector>
 export module HEXCTRL:CHexDlgModify;
 
 import :HexUtility;
@@ -181,11 +183,11 @@ auto CHexDlgOpers::GetOperMode()const->EHexOperMode {
 }
 
 bool CHexDlgOpers::IsNoEsc()const {
-	return m_u64Flags & HEXCTRL_FLAG_DLG_NOESC;
+	return (m_u64Flags & HEXCTRL_FLAG_DLG_NOESC) != 0;
 }
 
 void CHexDlgOpers::OnCancel() {
-	if (m_u64Flags & HEXCTRL_FLAG_DLG_NOESC)
+	if (IsNoEsc())
 		return;
 
 	m_Wnd.GetParent().ShowWindow(SW_HIDE);
@@ -206,6 +208,7 @@ void CHexDlgOpers::OnComboOperSelChange() {
 	case OPER_ASSIGN: case OPER_ADD: case OPER_SUB: case OPER_MUL:
 	case OPER_DIV: case OPER_MAX: case OPER_MIN: case OPER_SWAP:
 		fShouldHaveFloats = true;
+		break;
 	default:
 		break;
 	}
@@ -352,7 +355,7 @@ void CHexDlgOpers::UpdateDescription() {
 	std::wstring wstrDescr;
 	switch (GetOperMode()) {
 	case OPER_ASSIGN:
-		wstrDescr = L"Assignation:\r\nx = " + wstrOper;
+		wstrDescr = L"Assignment:\r\nx = " + wstrOper;
 		break;
 	case OPER_ADD:
 		wstrDescr = L"Addition:\r\nx += " + wstrOper;
@@ -364,7 +367,7 @@ void CHexDlgOpers::UpdateDescription() {
 		wstrDescr = L"Multiplication:\r\nx *= " + wstrOper;
 		break;
 	case OPER_DIV:
-		wstrDescr = L"Division:\r\nx /=  " + wstrOper;
+		wstrDescr = L"Division:\r\nx /= " + wstrOper;
 		break;
 	case OPER_MIN:
 		wstrDescr = L"Minimum acceptable:\r\nx = max(x, " + wstrOper + L")";
@@ -402,6 +405,7 @@ void CHexDlgOpers::UpdateDescription() {
 			wstrDescr = L"Bitwise logical right shift:\r\nx >>= " + wstrOper;
 			break;
 		default:
+			wstrDescr = L"Impossible operation!";
 			break;
 		};
 		break;
@@ -542,7 +546,7 @@ auto CHexDlgOpers::WMInitDialog(const MSG& msg)->INT_PTR {
 	iIndex = m_WndCmbType.AddString(L"uint64");
 	m_WndCmbType.SetItemData(iIndex, static_cast<DWORD_PTR>(DATA_UINT64));
 
-	m_WndEditOperand.SetLimitText(19); //19 is the maximum amount of decimals in uint64_t.
+	m_WndEditOperand.SetLimitText(32); //32 is to be enough for long double string (e.g. -1.2345678901234567e-100).
 	m_Wnd.CheckRadioButton(IDC_HEXCTRL_OPERS_RAD_ALL, IDC_HEXCTRL_OPERS_RAD_SEL, IDC_HEXCTRL_OPERS_RAD_ALL);
 	OnComboOperSelChange();
 	UpdateRadioButtons();
@@ -672,7 +676,7 @@ auto CHexDlgFillData::GetHexCtrl()const->IHexCtrl* {
 }
 
 bool CHexDlgFillData::IsNoEsc()const {
-	return m_u64Flags & HEXCTRL_FLAG_DLG_NOESC;
+	return (m_u64Flags & HEXCTRL_FLAG_DLG_NOESC) != 0;
 }
 
 void CHexDlgFillData::OnCancel() {
@@ -691,6 +695,7 @@ void CHexDlgFillData::OnComboTypeSelChange() {
 }
 
 void CHexDlgFillData::OnOK() {
+	m_vecFillData.clear();
 	const auto pHex = GetHexCtrl();
 	if (!m_WndBtnOk.IsWindowEnabled() || !pHex->IsCreated() || !pHex->IsDataSet())
 		return;
@@ -724,8 +729,7 @@ void CHexDlgFillData::OnOK() {
 	EHexModifyMode eModifyMode;
 	const auto wstrText = m_WndCmbData.GetWndText();
 	switch (eType) {
-	case FILL_HEX:
-	{
+	case FILL_HEX: {
 		auto optData = ut::WstrToHexBytes(wstrText);
 		if (!optData) {
 			::MessageBoxW(m_Wnd, L"Wrong Hex format.", L"Format error", MB_ICONERROR);
@@ -734,8 +738,8 @@ void CHexDlgFillData::OnOK() {
 
 		m_vecFillData = std::move(*optData);
 		eModifyMode = MODIFY_REPEAT;
+		break;
 	}
-	break;
 	case FILL_ASCII:
 		m_vecFillData = ut::RangeToVecBytes(ut::WstrToStr(wstrText));
 		eModifyMode = MODIFY_REPEAT;
@@ -762,8 +766,10 @@ void CHexDlgFillData::OnOK() {
 		m_WndCmbData.InsertString(0, wstrText);
 	}
 
-	if (m_vecFillData.size() > vecSpan.back().ullSize) {
-		::MessageBoxW(m_Wnd, L"Fill data size is bigger than the region selected for modification, please select a larger region.",
+	const auto fTooBig = std::ranges::any_of(vecSpan, [uzFillSize = m_vecFillData.size()](const auto& span) {
+		return uzFillSize > span.ullSize; });
+	if (fTooBig) {
+		::MessageBoxW(m_Wnd, L"Fill data size is bigger than the region selected for modification, select a larger region.",
 			L"Data region size error", MB_ICONERROR);
 		return;
 	}
@@ -799,7 +805,8 @@ auto CHexDlgFillData::WMCommand(const MSG& msg)->INT_PTR {
 	case IDC_HEXCTRL_FILLDATA_COMBO_TYPE:
 		if (uCode == CBN_SELCHANGE) { OnComboTypeSelChange(); } break;
 	case IDC_HEXCTRL_FILLDATA_COMBO_DATA:
-		if (uCode == CBN_EDITCHANGE) { OnComboDataEditChange(); } break;
+		if (uCode == CBN_EDITCHANGE || uCode == CBN_SELCHANGE) { OnComboDataEditChange(); }
+		break;
 	default: return FALSE;
 	}
 
@@ -1004,11 +1011,11 @@ auto CHexDlgModify::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_dlgOpers.CreateDlg(m_Wnd, m_pHexCtrl, m_hInstRes);
 	::SetWindowPos(m_dlgOpers.GetHWND(), nullptr, rcTab.left, rcTab.bottom + 1, 0, 0,
 		SWP_NOSIZE | SWP_NOZORDER | SWP_SHOWWINDOW);
-	m_dlgOpers.WMMouseActivate({ .wParam { WA_ACTIVE } }); //To properly activate "All-Selection" radios on the first launch.
+	m_dlgOpers.WMActivate({ .wParam { WA_ACTIVE } }); //To properly activate "All-Selection" radios on the first launch.
 	m_dlgFillData.CreateDlg(m_Wnd, m_pHexCtrl, m_hInstRes);
 	::SetWindowPos(m_dlgFillData.GetHWND(), nullptr, rcTab.left, rcTab.bottom + 1, 0, 0,
 		SWP_NOSIZE | SWP_NOZORDER | SWP_HIDEWINDOW);
-	m_dlgFillData.WMMouseActivate({ .wParam { WA_ACTIVE } }); //To properly activate "All-Selection" radios on the first launch.
+	m_dlgFillData.WMActivate({ .wParam { WA_ACTIVE } }); //To properly activate "All-Selection" radios on the first launch.
 
 	return TRUE;
 }
@@ -1022,13 +1029,14 @@ auto CHexDlgModify::WMMouseActivate([[maybe_unused]] const MSG& msg)->INT_PTR {
 
 auto CHexDlgModify::WMNotify(const MSG& msg)->INT_PTR {
 	const auto pNMHDR = reinterpret_cast<NMHDR*>(msg.lParam);
-	switch (pNMHDR->idFrom) {
-	case IDC_HEXCTRL_MODIFY_TAB: if (pNMHDR->code == TCN_SELCHANGE) { WMNotifyTabSelChanged(pNMHDR); } break;
-	default: break;
+	if (pNMHDR->idFrom == IDC_HEXCTRL_MODIFY_TAB && pNMHDR->code == TCN_SELCHANGE) {
+		WMNotifyTabSelChanged(pNMHDR);
+		return TRUE;
 	}
 
-	return TRUE;
+	return FALSE;
 }
+
 
 void CHexDlgModify::WMNotifyTabSelChanged([[maybe_unused]] NMHDR* pNMHDR) {
 	SetCurrentTab(m_WndTab.GetCurSel());

@@ -117,7 +117,7 @@
   * [EHexWnd](#ehexwnd)
    </details>
 * [Notification Messages](#notification-messages) <details><summary>_Expand_</summary>
-  * [HEXCTRL_MSG_BKMCLICK](#hexctrl_msg_bkmclicked) 
+  * [HEXCTRL_MSG_BKMCLICK](#hexctrl_msg_bkmclick) 
   * [HEXCTRL_MSG_CONTEXTMENU](#hexctrl_msg_contextmenu)
   * [HEXCTRL_MSG_DESTROY](#hexctrl_msg_destroy)
   * [HEXCTRL_MSG_DLGBKMMGR](#hexctrl_msg_dlgbkmmgr)
@@ -134,6 +134,7 @@
   * [HEXCTRL_MSG_SETDATA](#hexctrl_msg_setdata)
   * [HEXCTRL_MSG_SETFONT](#hexctrl_msg_setfont)
   * [HEXCTRL_MSG_SETGROUPSIZE](#hexctrl_msg_setgroupsize)
+  * [HEXCTRL_MSG_SETOFFSETMODE](#hexctrl_msg_setoffsetmode)
   * [HEXCTRL_MSG_SETSELECTION](#hexctrl_msg_setselection)
   * [HEXCTRL_MSG_TEMPL_LIMIT](#hexctrl_msg_templ_limit)
    </details>
@@ -187,7 +188,7 @@ You can do it manually in your project settings, or with the help of this macro,
     ```cpp
     #ifdef _M_IX86
     #ifdef _DEBUG
-    define HEXCTRL_LIBNAME "HexCtrlx86D"
+    #define HEXCTRL_LIBNAME "HexCtrlx86D"
     #else //^^^ _DEBUG / vvv !_DEBUG
     #define HEXCTRL_LIBNAME "HexCtrlx86"
     #endif //^^^ !_DEBUG
@@ -224,13 +225,15 @@ But there is another option:
 1. In the **Properties** of this control in the **Class** field within the **Misc** section write: **HexCtrl_MainWnd**.
 1. Declare `IHexCtrlPtr` member variable within your dialog class:
     ```cpp
-    HEXCTRL::IHexCtrlPtr m_myHex { CreateHexCtrl() };
+    HEXCTRL::IHexCtrlPtr m_myHex { HEXCTRL::CreateHexCtrl() };
     ```
 1. Call the [`CreateDialogCtrl`](#createdialogctrl ) method from dialog's `OnInitDialog` method.
     ```cpp
     BOOL CMyDialog::OnInitDialog() {
         CDialogEx::OnInitDialog();
         m_myHex->CreateDialogCtrl(IDC_MY_HEX, m_hWnd);
+        ...
+        return TRUE;
     }
     ```
 
@@ -464,7 +467,7 @@ Destroys the **HexCtrl** main window.
 
 ### [](#)ExecuteCmd
 ```cpp
-void ExecuteCmd(EHexCmd eCmd)const;
+void ExecuteCmd(EHexCmd eCmd);
 ```
 Executes one of the predefined commands of the [`EHexCmd`](#ehexcmd) enum. All these commands are basically replicating **HexCtrl**'s inner menu.
 
@@ -494,7 +497,7 @@ Returns current capacity.
 
 ### [](#)GetCaretPos
 ```cpp
-[[nodiscard]] auto GetCaretPos()const->ULONGLNG;
+[[nodiscard]] auto GetCaretPos()const->ULONGLONG;
 ```
 Returns the caret's position.
 
@@ -504,6 +507,12 @@ Returns the caret's position.
 ```
 Returns extra space between chars, in pixels. This extra space can be set with the [`SetCharsExtraSpace`](#setcharsextraspace) method.
 
+### [](#)GetCodepage
+```cpp
+[[nodiscard]] auto GetCodepage()const->int;
+```
+Returns code page that is currently in use.
+
 ### [](#)GetColors
 ```cpp
 [[nodiscard]] auto GetColors()const->const HEXCOLORS&;
@@ -512,9 +521,9 @@ Returns reference to the current [`HEXCOLORS`](#hexcolors) struct.
 
 ### [](#)GetData
 ```cpp
-[[nodiscard]] auto GetData(HEXSPAN hss)const->std::byte*;
+[[nodiscard]] auto GetData(HEXSPAN hss)const->SpanByte;
 ```
-Returns a pointer to the data offset no matter what mode the control works in.  
+Returns a span to the data offset no matter what mode the control works in.  
 
 > [!NOTE]
 In the Virtual mode returned data size can not exceed current [cache size](#getcachesize), and therefore may be less than the size acquired. In the default mode returned pointer is just an offset from the data pointer set in the [`SetData`](#setdata) method.
@@ -537,15 +546,9 @@ Returns tuple of the current [date format-ordering specifier](https://docs.micro
 ```
 Returns `HWND` of a dialog's internal child control.
 
-### [](#)GetCodepage
-```cpp
-[[nodiscard]] auto GetCodepage()const->int;
-```
-Returns code page that is currently in use.
-
 ### [](#)GetFont
 ```cpp
-[[nodiscard]] auto GetFont(bool fMain)const->LOGFONTW;
+[[nodiscard]] auto GetFont(bool fMain = true)const->LOGFONTW;
 ```
 Returns current main font if `fMain` is `true`, and infobar font if `fMain` is `false`.
 
@@ -595,7 +598,7 @@ Returns tuple of the current scroll ratio and `fLines` flag set by the [`SetScro
 
 ### [](#)GetSelection
 ```cpp
-[[nodiscard]] auto GetSelection()const->std::vector<HEXSPAN>;
+[[nodiscard]] auto GetSelection()const->VecHexSpan;
 ```
 Returns `std::vector` with the offsets and sizes of the current selection.
 
@@ -761,7 +764,7 @@ bool SetConfig(std::wstring_view wsvPath);
 Sets the path to a JSON config file with keybindings to use in **HexCtrl**, or empty path (`L""`) for default. This file is using [`EHexCmd`](#ehexcmd) enum values as keys and strings array as values:
 ```json
 {
-    "CMD_DLG_SEARCH": [ "ctrl+f", "ctrl+h" ],
+    "CMD_SEARCH_DLG": [ "ctrl+f", "ctrl+h" ],
     "CMD_SEARCH_NEXT": [ "f3" ],
     "CMD_SEARCH_PREV": [ "shift+f3" ]
 }
@@ -770,7 +773,7 @@ For default values see the [`IDR_HEXCTRL_JSON_KEYBIND.json`](https://github.com/
 
 ### [](#)SetData
 ```cpp
-void SetData(const HEXDATA& hds, bool fAdjust = false)
+void SetData(const HEXDATA& hds, bool fAdjust = false);
 ```
 Main method to set data for **HexCtrl**. It takes [`HEXDATA`](#hexdata) struct as an  argument.  
 The `fAdjust` flag when set to `true` allows adjusting already set data. For example to switch between [virtual](#virtual-data-mode) and normal data modes.
@@ -793,7 +796,7 @@ HEXCTRL_FLAG_DLG_NOESC //Prevent dialog from closing on Esc key.
 
 ### [](#)SetFont
 ```cpp
-void SetFont(const LOGFONTW& lf, bool fMain);
+void SetFont(const LOGFONTW& lf, bool fMain = true);
 ```
 Sets new main font for the **HexCtrl** if `fMain` is `true`, or infobar font when `fMain` is `false`. This font has to be monospaced.
 
@@ -848,7 +851,7 @@ Sets the scroll amount for one scroll-page. Page is the one mouse-wheel tick or 
 
 ### [](#)SetSelection
 ```cpp
-void SetSelection(const std::vector<HEXSPAN>& vecSel, bool fRedraw = true, bool fHighlight = false);
+void SetSelection(SpanHexSpan spnSel, bool fRedraw = true, bool fHighlight = false);
 ```
 Sets current selection or highlight in the selection, if `fHighlight` is `true`.
 
@@ -860,7 +863,7 @@ Sets replacement char for unprintable characters.
 
 ### [](#)SetWindowPos
 ```cpp
-void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags);
+void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags = SWP_NOACTIVATE | SWP_NOZORDER);
 ```
 Sets **HexCtrl** window position. This method replicates behavior of the [`SetWindowPos`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos) Windows function.
 
@@ -877,7 +880,7 @@ Below are listed all **HexCtrl**'s structures.
 Main bookmarks structure, used with the [IHexBookmarks](#ihexbookmarks) interface.
 ```cpp
 struct HEXBKM {
-    VecSpan      vecSpan;     //Vector of offsets and sizes.
+    VecHexSpan   vecSpan;     //Vector of offsets and sizes.
     std::wstring wstrDesc;    //Bookmark description.
     ULONGLONG    ullID { };   //Bookmark ID, assigned internally by framework.
     ULONGLONG    ullData { }; //User defined custom data.
@@ -902,8 +905,8 @@ using PHEXBKMINFO = HEXBKMINFO*;
 Background and Text color struct.
 ```cpp
 struct HEXCOLOR {
-    COLORREF clrBk { };   //Bk color.
-    COLORREF clrText { }; //Text color.
+    COLORREF clrBk { CLR_INVALID };   //Bk color.
+    COLORREF clrText { CLR_INVALID }; //Text color.
     auto operator<=>(const HEXCOLOR&)const = default;
 };
 using PHEXCOLOR = HEXCOLOR*;
@@ -1029,25 +1032,19 @@ This tiny flag structure is used in the [ShowInfoBar](#showinfobar) method to se
 
 ### [](#)HEXMODIFY
 This struct is used to represent data modification parameters.  
-When `eModifyMode` is set to `MODIFY_ONCE`, bytes from `pData` just replace corresponding data bytes as is.  
-If `eModifyMode` is equal to `MODIFY_REPEAT` then block by block replacement takes place few times.  
-For example, if:
-* `SUM(vecSpan.ullSize) == 9`
-* `spnData.size() == 3`
-* `eModifyMode` is set to `MODIFY_REPEAT`
-* bytes in memory at `vecSpan.ullOffset` are `010203040506070809`
-* bytes pointed to by `spnData.data()` are `030405`
+When eModifyMode is set to `MODIFY_ONCE`, bytes from `spnData.data()` just replace corresponding data bytes as is.
+If `eModifyMode` is equal to `MODIFY_REPEAT` then block by block replacement takes place within each span in `vecSpan`.
+> [!NOTE]
+> If a span in the vecSpan has `ullSize` == 7, `spnData` is `030405`, and the original bytes are all zeros, then after the modification the bytes in that span will be `03040503040500`.
 
-then, after modification, bytes at `vecSpan.ullOffset` will become `030405030405030405`.  
-
-If `eModifyMode` is equal to the `MODIFY_OPERATION` then the `eOperMode` shows what kind of operation must be performed on the data.
+If `eModifyMode` is equal to `MODIFY_OPERATION`, then eOperMode shows what operation is performed on the data. 
 ```cpp
 struct HEXMODIFY {
     EHexModifyMode eModifyMode { };      //Modify mode.
     EHexOperMode   eOperMode { };        //Operation mode, used if eModifyMode == MODIFY_OPERATION.
     EHexDataType   eDataType { };        //Data type of the underlying data, used if eModifyMode == MODIFY_OPERATION.
     SpanCByte      spnData;              //Span of the data to modify with.
-    VecSpan        vecSpan;              //Vector of data offsets and sizes to modify.
+    VecHexSpan     vecSpan;              //Vector of data offsets and sizes to modify.
     bool           fBigEndian { false }; //Treat data as the big endian, used if eModifyMode == MODIFY_OPERATION.
 };
 ```
@@ -1071,7 +1068,7 @@ struct HEXSPAN {
     ULONGLONG ullOffset { };
     ULONGLONG ullSize { };
 };
-using VecSpan = std::vector<HEXSPAN>;
+using VecHexSpan = std::vector<HEXSPAN>;
 ```
 
 ### [](#)HEXTEMPLATELIMIT
@@ -1101,7 +1098,7 @@ This struct is returned from [`IsOffsetVisible`](#isoffsetvisible) method. Two m
 struct HEXVISION {
     std::int8_t i8Vert { }; //Vertical offset.
     std::int8_t i8Horz { }; //Horizontal offset.
-    operator bool()const { return i8Vert == 0 && i8Horz == 0; }; //For test simplicity: if(IsOffsetVisible()).
+    explicit operator bool()const { return i8Vert == 0 && i8Horz == 0; }; //For test simplicity: if(IsOffsetVisible()).
 };
 ```
 
@@ -1112,7 +1109,7 @@ This interface is responsible for the **HexCtrl**'s bookmarks machinery. To obta
 
 #### [](#)IHexBookmarks::AddBkm
 ```cpp
-ULONGLONG AddBkm(const HEXBKM& hbs, bool fRedraw = false)
+auto AddBkm(const HEXBKM& hbs)->std::uint64_t;
 ```
 Adds new bookmark to the control, returns created bookmark's ID.
 
@@ -1120,15 +1117,21 @@ Adds new bookmark to the control, returns created bookmark's ID.
 ```cpp
 HEXBKM hbs;
 hbs.vecSpan.emplace_back(0x1, 10);
-hbs.clrBk = RGB(0, 255, 0);
-hbs.clrText = RGB(255, 255, 255);
+hbs.stClr.clrBk = RGB(0, 255, 0);
+hbs.stClr.clrText = RGB(255, 255, 255);
 hbs.wstrDesc = L"My bookmark, with green bk and white text.";
-myHex->GetBookmarks()->Add(hbs);
+myHex->GetBookmarks()->AddBkm(hbs);
 ```
+
+#### [](#)IHexBookmarks::GetAllBkms
+```cpp
+auto GetAllBkms()const->SpanHexBkm;
+```
+Returns span of all bookmarks.
 
 #### [](#)IHexBookmarks::GetByID
 ```cpp
-GetByID(ULONGLONG ullID)->HEXBKM*;
+auto GetByID(ULONGLONG ullID)->HEXBKM*;
 ```
 Get bookmark by ID.
 
@@ -1140,7 +1143,7 @@ Get bookmark by index.
 
 #### [](#)IHexBookmarks::GetCount
 ```cpp
-ULONGLONG GetCount();
+ULONGLONG GetCount()const;
 ```
 Get bookmarks' count.
 
@@ -1171,12 +1174,6 @@ Sets a pointer for working in the [Virtual Bookmarks](#virtual-bookmarks) mode. 
 
 ### [](#)IHexTemplates
 This interface is responsible for templates machinery in the **HexCtrl**. It can be obtained using the [`GetTemplates`](#gettemplates) method.
-
-#### [](#)LoadFromFile
-```cpp
-[[nodiscard]] static auto LoadFromFile(const wchar_t* pFilePath)->std::unique_ptr<HEXTEMPLATE>;
-```
-This `static` method can be used to upfront load a template from a file. The loaded template can then be added to multiple **HexCtrl** instances, through the `IHexTemplates::AddTemplate` method. This approach allows to avoid loading the same template from the disk multiple times if multiple **HexCtrl**s would load it through the `IHexTemplates::LoadTemplate`, each  individually.
 
 ### [](#)IHexVirtBookmarks
 This interface is used in the `IHexBookmarks::SetVirtualBkm` method, to enable [Virtual Bookmarks](#virtual-bookmarks) mode.
@@ -1220,7 +1217,7 @@ Enum of all **HexCtrl**'s menu items.
 Enum of the data modification modes, used in [`HEXMODIFY`](#hexmodify).
 
 ### [](#)EHexOperMode
-Enum of the data operation modes, used in [`HEXMODIFY`](#hexmodify) when the `HEXMODIFY::enModifyMode` is set to `MODIFY_OPERATION`.
+Enum of the data operation modes, used in [`HEXMODIFY`](#hexmodify) when the `HEXMODIFY::eModifyMode` is set to `MODIFY_OPERATION`.
 
 ### [](#)EHexWnd
 Enum of all **HexCtrl**'s internal windows, used in the [`GetWndHandle`](#getwndhandle) method. 
@@ -1279,6 +1276,9 @@ Sent when font has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
 
 ### [](#)HEXCTRL_MSG_SETGROUPSIZE
 Sent when the data grouping size has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
+
+### [](#)HEXCTRL_MSG_SETOFFSETMODE
+Sent when offset mode has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
 
 ### [](#)HEXCTRL_MSG_SETSELECTION
 Sent when a selection has been made, `LPARAM` contains a pointer to the `NMHDR` struct.

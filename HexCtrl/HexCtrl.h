@@ -127,6 +127,7 @@ namespace HEXCTRL {
 	********************************************************************************************/
 	class IHexVirtData {
 	public:
+		virtual ~IHexVirtData() = default;
 		virtual void OnHexGetData(HEXDATAINFO&) = 0; //Data to get.
 		virtual void OnHexGetOffset(HEXDATAINFO& hdi, bool fGetVirt) = 0; //Offset<->VirtOffset conversion.
 		virtual void OnHexSetData(const HEXDATAINFO&) = 0; //Data to set, if mutable.
@@ -151,6 +152,7 @@ namespace HEXCTRL {
 	********************************************************************************************/
 	class IHexVirtBookmarks {
 	public:
+		virtual ~IHexVirtBookmarks() = default;
 		virtual auto OnHexBkmAdd(const HEXBKM& bkm) -> std::uint64_t = 0;
 		[[nodiscard]] virtual auto OnHexBkmGetByID(std::uint64_t u64ID) -> PHEXBKM = 0;
 		[[nodiscard]] virtual auto OnHexBkmGetByIndex(std::uint64_t u64Index) -> PHEXBKM = 0;
@@ -165,6 +167,7 @@ namespace HEXCTRL {
 	********************************************************************************************/
 	class IHexBookmarks {
 	public:
+		virtual ~IHexBookmarks() = default;
 		virtual auto AddBkm(const HEXBKM& bkm) -> std::uint64_t = 0;              //Creates new bookmark and returns its ID.
 		[[nodiscard]] virtual auto GetAllBkms()const -> SpanHexBkm = 0;           //Returns array of all bookmarks.
 		[[nodiscard]] virtual auto GetByID(std::uint64_t u64ID) -> PHEXBKM = 0;   //Get bookmark by ID.
@@ -210,6 +213,7 @@ namespace HEXCTRL {
 	********************************************************************************************/
 	class IHexVirtColors {
 	public:
+		virtual ~IHexVirtColors() = default;
 		virtual bool OnHexGetColor(HEXCOLORINFO&) = 0; //Should return true if colors are set.
 	};
 
@@ -241,6 +245,7 @@ namespace HEXCTRL {
 	********************************************************************************************/
 	class IHexTemplates {
 	public:
+		virtual ~IHexTemplates() = default;
 		virtual bool AddTemplateFile(const wchar_t* pwszFilePath) = 0; //Adds template file to internal list.
 		virtual auto ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset) -> int = 0; //Applies template file at offset.
 		virtual void DisapplyAll() = 0;
@@ -369,13 +374,12 @@ namespace HEXCTRL {
 	* When eModifyMode is set to MODIFY_ONCE, bytes from spnData.data() just replace            *
 	* corresponding data bytes as is.                                                           *
 	* If eModifyMode is equal to MODIFY_REPEAT then block by block replacement takes place      *
-	* few times.                                                                                *
-	* For example: if SUM(vecSpan.ullSize) == 9, spnData.size() == 3 and eModifyMode is set     *
-	* to MODIFY_REPEAT, bytes in memory at vecSpan.ullOffset position are `010203040506070809`  *
-	* and bytes pointed to by spnData.data() are `030405`, then after the modification, bytes   *
-	* at vecSpan.ullOffset will be `030405030405030405.                                         *
-	* If eModifyMode is equal to MODIFY_OPERATION, then eOperMode comes into play, showing      *
-	* what kind of operation must be performed on the data.                                     *
+	* within each span in vecSpan.                                                              *
+	*  For example: if a span in the vecSpan has ullSize == 7, spnData is `030405`, and the     *
+	*  original bytes are all zeros, then after the modification the bytes in that span         *
+	*  will be `03040503040500`.                                                                *
+	* If eModifyMode is equal to MODIFY_OPERATION, then eOperMode shows what operation is       *
+	* performed on the data.                                                                    *
 	********************************************************************************************/
 	struct HEXMODIFY {
 		EHexModifyMode eModifyMode { };      //Modify mode.
@@ -410,7 +414,7 @@ namespace HEXCTRL {
 		virtual ~IHexCtrl() = default;
 		virtual void ClearData() = 0; //Clears all data from HexCtrl's view (not touching data itself).
 		virtual bool Create(const HEXCREATE& hcs) = 0;                         //Main initialization method.
-		virtual bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent) = 0;      //Сreates custom dialog control.
+		virtual bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent) = 0;      //Creates custom dialog control.
 		virtual void Delete() = 0;                                             //IHexCtrl object deleter.
 		virtual void DestroyWindow() = 0;                                      //Destroy HexCtrl window.
 		virtual void ExecuteCmd(EHexCmd eCmd) = 0;                             //Execute a command within HexCtrl.

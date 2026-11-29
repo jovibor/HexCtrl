@@ -385,7 +385,7 @@ auto CHexDlgBkmMgr::GetHexCtrl()const->IHexCtrl* {
 }
 
 bool CHexDlgBkmMgr::IsNoEsc()const {
-	return m_u64Flags & HEXCTRL_FLAG_DLG_NOESC;
+	return (m_u64Flags & HEXCTRL_FLAG_DLG_NOESC) != 0;
 }
 
 bool CHexDlgBkmMgr::IsShowAsHex()const {

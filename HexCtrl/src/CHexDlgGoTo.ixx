@@ -208,7 +208,7 @@ void CHexDlgGoTo::GoTo(bool fForward) {
 }
 
 bool CHexDlgGoTo::IsNoEsc()const {
-	return m_u64Flags & HEXCTRL_FLAG_DLG_NOESC;
+	return (m_u64Flags & HEXCTRL_FLAG_DLG_NOESC) != 0;
 }
 
 void CHexDlgGoTo::OnCancel() {
