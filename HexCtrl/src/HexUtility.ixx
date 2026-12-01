@@ -18,6 +18,7 @@ module;
 #include <cwctype>
 #include <cstring>
 #include <format>
+#include <limits>
 #include <locale>
 #include <optional>
 #include <source_location>
@@ -401,6 +402,74 @@ namespace HEXCTRL::INTERNAL::ut { //Utility methods and stuff.
 		~SafeSetRedraw() { m_pHexCtrl->SetRedraw(true); }
 		IHexCtrl* m_pHexCtrl;
 	};
+
+	[[nodiscard]] constexpr auto MulDivu64(std::uint64_t u64Number, std::uint64_t u64Numerator, std::uint64_t u64Denominator)noexcept
+		-> std::uint64_t {
+		constexpr auto u64Max = (std::numeric_limits<std::uint64_t>::max)();
+		if (u64Denominator == 0) {
+			return u64Max;
+		}
+
+		if (u64Number == 0 || u64Numerator == 0) {
+			return 0;
+		}
+
+	#if defined(_M_X64) //_umul128 and _udiv128 only exist for x64.
+		if (!std::is_constant_evaluated()) {
+			std::uint64_t u64High { };
+			const auto u64Low = _umul128(u64Number, u64Numerator, &u64High);
+			if (u64High >= u64Denominator) {
+				return u64Max; //Result exceeds 64 bits; saturate cleanly like Win32 ::MulDiv.
+			}
+
+			std::uint64_t u64Rem { };
+			auto u64Res = _udiv128(u64High, u64Low, u64Denominator, &u64Rem);
+			const auto u64Half = (u64Denominator / 2ULL) + (u64Denominator & 1ULL);
+			if (u64Rem >= u64Half && u64Res < u64Max) {
+				++u64Res;
+			}
+			return u64Res;
+		}
+	#endif
+
+		//Portable/constexpr fallback: split into high/low 32-bit halves for exact 128-bit integer math.
+		const auto u64AHi = u64Number >> 32;
+		const auto u64ALo = u64Number & 0xFFFFFFFFULL;
+		const auto u64BHi = u64Numerator >> 32;
+		const auto u64BLo = u64Numerator & 0xFFFFFFFFULL;
+
+		const auto u64P0 = u64ALo * u64BLo;
+		const auto u64P1 = u64ALo * u64BHi;
+		const auto u64P2 = u64AHi * u64BLo;
+		const auto u64P3 = u64AHi * u64BHi;
+
+		const auto u64Mid1 = (u64P0 >> 32) + (u64P1 & 0xFFFFFFFFULL) + (u64P2 & 0xFFFFFFFFULL);
+		const auto u64Low = (u64Mid1 << 32) | (u64P0 & 0xFFFFFFFFULL);
+		auto u64High = u64P3 + (u64P1 >> 32) + (u64P2 >> 32) + (u64Mid1 >> 32);
+
+		if (u64High >= u64Denominator) {
+			return u64Max;
+		}
+
+		//Bitwise long division for 128-bit [u64High:u64Low] / u64Denominator.
+		std::uint64_t u64Res { };
+		std::uint64_t u64Rem { u64High };
+		for (int i = 63; i >= 0; --i) {
+			const auto u64Carry = u64Rem >> 63;
+			u64Rem = (u64Rem << 1) | ((u64Low >> i) & 1ULL);
+			if (u64Carry != 0 || u64Rem >= u64Denominator) {
+				u64Rem -= u64Denominator;
+				u64Res |= (1ULL << i);
+			}
+		}
+
+		const auto u64Half = (u64Denominator / 2ULL) + (u64Denominator & 1ULL);
+		if (u64Rem >= u64Half && u64Res < u64Max) {
+			++u64Res;
+		}
+
+		return u64Res;
+	}
 }
 
 namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
@@ -514,15 +583,18 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 
 		const auto hdcMem = ::CreateCompatibleDC(hDC);
 		const auto hBMPArrow = ::CreateCompatibleBitmap(hDC, dwWidth, dwHeight);
-		::SelectObject(hdcMem, hBMPArrow);
+		const auto hOldBmp = ::SelectObject(hdcMem, hBMPArrow);
 		const RECT rcFill { .right { static_cast<int>(dwWidth) }, .bottom { static_cast<int>(dwHeight) } };
 		::SetBkColor(hdcMem, clrBk); //SetBkColor+ExtTextOutW=FillSolidRect behavior.
 		::ExtTextOutW(hdcMem, 0, 0, ETO_OPAQUE, &rcFill, nullptr, 0, nullptr);
 		const auto hBrushArrow = ::CreateSolidBrush(clrArrow);
-		::SelectObject(hdcMem, hBrushArrow);
+		const auto hOldBrush = ::SelectObject(hdcMem, hBrushArrow);
 		const auto hPenArrow = ::CreatePen(PS_SOLID, 1, clrArrow);
-		::SelectObject(hdcMem, hPenArrow);
+		const auto hOldPen = ::SelectObject(hdcMem, hPenArrow);
 		::Polygon(hdcMem, ptArrow, 3); //Draw an arrow.
+		::SelectObject(hdcMem, hOldPen);
+		::SelectObject(hdcMem, hOldBrush);
+		::SelectObject(hdcMem, hOldBmp);
 		::DeleteObject(hBrushArrow);
 		::DeleteObject(hPenArrow);
 		::DeleteDC(hdcMem);
@@ -783,11 +855,11 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 			Unlock();
 		}
 
-		::RemoveWindowSubclass(m_hWndHost, SubclassProcHost, 1);
-		::RemoveWindowSubclass(m_hWndAnchor, SubclassProcChild, 1);
+		::RemoveWindowSubclass(m_hWndHost, SubclassProcHost, reinterpret_cast<UINT_PTR>(this));
+		::RemoveWindowSubclass(m_hWndAnchor, SubclassProcChild, reinterpret_cast<UINT_PTR>(this));
 
 		for (const auto& item : m_vecItems) {
-			::RemoveWindowSubclass(item.hWnd, SubclassProcChild, 1);
+			::RemoveWindowSubclass(item.hWnd, SubclassProcChild, reinterpret_cast<UINT_PTR>(this));
 		}
 
 		m_vecItems.clear();
@@ -1469,13 +1541,12 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 	class CDC {
 	public:
 		CDC() = default;
-		CDC(HDC hDC) : m_hDC(hDC) { }
+		CDC(HDC hDC)noexcept : m_hDC(hDC) { }
 		~CDC() = default;
-		operator HDC()const { return m_hDC; }
+		operator HDC()const noexcept { return m_hDC; }
 		void AbortDoc()const { ::AbortDoc(m_hDC); }
-		int AlphaBlend(int iX, int iY, int iWidth, int iHeight, HDC hDCSrc,
-			int iXSrc, int iYSrc, int iWidthSrc, int iHeightSrc, BYTE bSrcAlpha = 255, BYTE bAlphaFormat = AC_SRC_ALPHA)const {
-			const BLENDFUNCTION bf { .SourceConstantAlpha { bSrcAlpha }, .AlphaFormat { bAlphaFormat } };
+		int AlphaBlend(int iX, int iY, int iWidth, int iHeight, HDC hDCSrc, int iXSrc, int iYSrc, int iWidthSrc,
+			int iHeightSrc, BLENDFUNCTION bf = { .SourceConstantAlpha { 255 }, .AlphaFormat { AC_SRC_ALPHA } })const {
 			return ::AlphaBlend(m_hDC, iX, iY, iWidth, iHeight, hDCSrc, iXSrc, iYSrc, iWidthSrc, iHeightSrc, bf);
 		}
 		BOOL BitBlt(int iX, int iY, int iWidth, int iHeight, HDC hDCSource, int iXSource, int iYSource, DWORD dwROP)const {
@@ -1497,20 +1568,22 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 			return DrawFrameControl(&rc, uType, uState);
 		}
 		void DrawImage(HBITMAP hBmp, int iX, int iY, int iWidth, int iHeight)const {
+			BITMAP bm;
+			if (hBmp == nullptr || ::GetObjectW(hBmp, sizeof(BITMAP), &bm) == 0) { return; }
+
 			const auto dcMem = CreateCompatibleDC();
-			dcMem.SelectObject(hBmp);
-			BITMAP bm; ::GetObjectW(hBmp, sizeof(BITMAP), &bm);
+			const auto hOldBmp = dcMem.SelectObject(hBmp);
 
 			//Only 32bit bitmaps can have alpha channel.
 			//If destination and source bitmaps do not have the same color format, 
 			//AlphaBlend converts the source bitmap to match the destination bitmap.
 			//AlphaBlend works with both, DI (DeviceIndependent) and DD (DeviceDependent), bitmaps.
-			AlphaBlend(iX, iY, iWidth, iHeight, dcMem, 0, 0, iWidth, iHeight, 255, bm.bmBitsPixel == 32 ? AC_SRC_ALPHA : 0);
+			const BLENDFUNCTION bf = { .SourceConstantAlpha { 255 }, .AlphaFormat {
+				static_cast<BYTE>(bm.bmBitsPixel == 32 ? AC_SRC_ALPHA : 0) } };
+			AlphaBlend(iX, iY, iWidth, iHeight, dcMem, 0, 0, bm.bmWidth, bm.bmHeight, bf);
+			dcMem.SelectObject(hOldBmp);
 			dcMem.DeleteDC();
 		}
-		[[nodiscard]] HDC GetHDC()const { return m_hDC; }
-		void GetTextMetricsW(LPTEXTMETRICW pTM)const { ::GetTextMetricsW(m_hDC, pTM); }
-		auto SetBkColor(COLORREF clr)const -> COLORREF { return ::SetBkColor(m_hDC, clr); }
 		void DrawEdge(LPRECT pRC, UINT uEdge, UINT uFlags)const { ::DrawEdge(m_hDC, pRC, uEdge, uFlags); }
 		void DrawFocusRect(LPCRECT pRc)const { ::DrawFocusRect(m_hDC, pRc); }
 		int DrawTextW(std::wstring_view wsv, LPRECT pRect, UINT uFormat)const {
@@ -1524,12 +1597,15 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		void FillSolidRect(LPCRECT pRC, COLORREF clr)const {
 			::SetBkColor(m_hDC, clr); ::ExtTextOutW(m_hDC, 0, 0, ETO_OPAQUE, pRC, nullptr, 0, nullptr);
 		}
-		[[nodiscard]] auto GetClipBox()const -> CRect { RECT rc; ::GetClipBox(m_hDC, &rc); return rc; }
+		[[nodiscard]] auto GetClipBox()const -> CRect { CRect rc; ::GetClipBox(m_hDC, rc); return rc; }
+		[[nodiscard]] HDC GetHDC()const { return m_hDC; }
+		void GetTextMetricsW(LPTEXTMETRICW pTM)const { ::GetTextMetricsW(m_hDC, pTM); }
 		bool LineTo(POINT pt)const { return LineTo(pt.x, pt.y); }
 		bool LineTo(int x, int y)const { return ::LineTo(m_hDC, x, y); }
 		bool MoveTo(POINT pt)const { return MoveTo(pt.x, pt.y); }
 		bool MoveTo(int x, int y)const { return ::MoveToEx(m_hDC, x, y, nullptr); }
 		bool Polygon(const POINT* pPT, int iCount)const { return ::Polygon(m_hDC, pPT, iCount); }
+		auto SetBkColor(COLORREF clr)const -> COLORREF { return ::SetBkColor(m_hDC, clr); }
 		int SetDIBits(HBITMAP hBmp, UINT uStartLine, UINT uLines, const void* pBits, const BITMAPINFO* pBMI, UINT uClrUse)const {
 			return ::SetDIBits(m_hDC, hBmp, uStartLine, uLines, pBits, pBMI, uClrUse);
 		}
@@ -1539,25 +1615,28 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		}
 		int SetMapMode(int iMode)const { return ::SetMapMode(m_hDC, iMode); }
 		auto SetTextColor(COLORREF clr)const -> COLORREF { return ::SetTextColor(m_hDC, clr); }
-		auto SetViewportOrg(int iX, int iY)const -> POINT { POINT pt; ::SetViewportOrgEx(m_hDC, iX, iY, &pt); return pt; }
+		bool SetViewportOrgEx(int iX, int iY, POINT* pt = nullptr)const { return ::SetViewportOrgEx(m_hDC, iX, iY, pt) != FALSE; }
 		auto SelectObject(HGDIOBJ hObj)const -> HGDIOBJ { return ::SelectObject(m_hDC, hObj); }
 		int StartDocW(const DOCINFOW* pDI)const { return ::StartDocW(m_hDC, pDI); }
 		int StartPage()const { return ::StartPage(m_hDC); }
 		void TextOutW(int iX, int iY, LPCWSTR pwszText, int iSize)const { ::TextOutW(m_hDC, iX, iY, pwszText, iSize); }
 		void TextOutW(int iX, int iY, std::wstring_view wsv)const {
+			if (wsv.empty()) { return; }
 			TextOutW(iX, iY, wsv.data(), static_cast<int>(wsv.size()));
 		}
 	protected:
-		HDC m_hDC;
+		HDC m_hDC { };
 	};
 
 	class CPaintDC final : public CDC {
 	public:
-		CPaintDC(HWND hWnd) : m_hWnd(hWnd) { assert(::IsWindow(hWnd)); m_hDC = ::BeginPaint(m_hWnd, &m_PS); }
+		explicit CPaintDC(HWND hWnd) : m_hWnd(hWnd) { assert(::IsWindow(hWnd)); m_hDC = ::BeginPaint(m_hWnd, &m_PS); }
+		CPaintDC(const CPaintDC&) = delete;
+		CPaintDC& operator=(const CPaintDC&) = delete;
 		~CPaintDC() { ::EndPaint(m_hWnd, &m_PS); }
 	private:
-		PAINTSTRUCT m_PS;
-		HWND m_hWnd;
+		PAINTSTRUCT m_PS { };
+		HWND m_hWnd { };
 	};
 
 	class CMemDC final : public CDC {
@@ -1569,33 +1648,39 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 			const auto iHeight = m_rc.bottom - m_rc.top;
 			m_hBmp = ::CreateCompatibleBitmap(m_hDCOrig, iWidth, iHeight);
 			assert(m_hBmp != nullptr);
-			::SelectObject(m_hDC, m_hBmp);
+			m_hOldBmp = ::SelectObject(m_hDC, m_hBmp);
+			::SetViewportOrgEx(m_hDC, -m_rc.left, -m_rc.top, nullptr);
 		}
+		CMemDC(const CMemDC&) = delete;
+		CMemDC& operator=(const CMemDC&) = delete;
 		~CMemDC() {
 			const auto iWidth = m_rc.right - m_rc.left;
 			const auto iHeight = m_rc.bottom - m_rc.top;
-			::BitBlt(m_hDCOrig, m_rc.left, m_rc.top, iWidth, iHeight, m_hDC, m_rc.left, m_rc.top, SRCCOPY);
+			::SetViewportOrgEx(m_hDC, 0, 0, nullptr); //Restore back to {0, 0}.
+			::BitBlt(m_hDCOrig, m_rc.left, m_rc.top, iWidth, iHeight, m_hDC, 0, 0, SRCCOPY);
+			::SelectObject(m_hDC, m_hOldBmp);
 			::DeleteObject(m_hBmp);
 			::DeleteDC(m_hDC);
 		}
 	private:
-		HDC m_hDCOrig;
-		HBITMAP m_hBmp;
-		RECT m_rc;
+		HDC m_hDCOrig { };
+		HBITMAP m_hBmp { };
+		HGDIOBJ m_hOldBmp { }; //To prevent any resource leaking.
+		RECT m_rc { };
 	};
 
 	class CWnd {
 	public:
 		CWnd() = default;
-		CWnd(HWND hWnd) noexcept : m_hWnd(hWnd) { }
+		CWnd(HWND hWnd)noexcept : m_hWnd(hWnd) { }
 		CWnd(const CWnd&) = default;
 		~CWnd() = default;
 		CWnd& operator=(const CWnd&) = default;
-		CWnd& operator=(HWND rhs) noexcept { Attach(rhs); return *this; }
-		operator HWND()const { return m_hWnd; }
-		[[nodiscard]] bool operator==(CWnd rhs)const { return m_hWnd == rhs.m_hWnd; }
-		[[nodiscard]] bool operator==(HWND rhs)const { return m_hWnd == rhs; }
-		void Attach(HWND hWnd) { m_hWnd = hWnd; } //Can attach to nullptr as well.
+		CWnd& operator=(HWND rhs)noexcept { Attach(rhs); return *this; }
+		operator HWND()const noexcept { return m_hWnd; }
+		[[nodiscard]] bool operator==(CWnd rhs)const noexcept { return m_hWnd == rhs.m_hWnd; }
+		[[nodiscard]] bool operator==(HWND rhs)const noexcept { return m_hWnd == rhs; }
+		void Attach(HWND hWnd)noexcept { m_hWnd = hWnd; } //Can attach to nullptr as well.
 		void CheckRadioButton(int iIDFirst, int iIDLast, int iIDCheck)const {
 			assert(IsWindow()); ::CheckRadioButton(m_hWnd, iIDFirst, iIDLast, iIDCheck);
 		}
@@ -1604,8 +1689,8 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		}
 		void ClientToScreen(LPPOINT pPT)const { assert(IsWindow() && pPT != nullptr); ::ClientToScreen(m_hWnd, pPT); }
 		void ClientToScreen(LPRECT pRC)const { MapWindowPoints(nullptr, pRC); }
-		void DestroyWindow() { assert(IsWindow()); ::DestroyWindow(m_hWnd); m_hWnd = nullptr; }
-		void Detach() { m_hWnd = nullptr; }
+		void DestroyWindow() { if (!IsWindow()) { return; } ::DestroyWindow(m_hWnd); m_hWnd = nullptr; }
+		void Detach()noexcept { m_hWnd = nullptr; }
 		[[nodiscard]] auto GetClientRect()const -> CRect {
 			assert(IsWindow()); CRect rc; ::GetClientRect(m_hWnd, rc); return rc;
 		}
@@ -1622,7 +1707,7 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		[[nodiscard]] auto GetHFont()const -> HFONT {
 			assert(IsWindow()); return reinterpret_cast<HFONT>(SendMsg(WM_GETFONT, 0, 0));
 		}
-		[[nodiscard]] auto GetHWND()const -> HWND { return m_hWnd; }
+		[[nodiscard]] auto GetHWND()const noexcept -> HWND { return m_hWnd; }
 		[[nodiscard]] auto GetLogFont() const -> std::optional<LOGFONTW> {
 			if (const auto hFont = GetHFont(); hFont != nullptr) {
 				LOGFONTW lf { }; if (::GetObjectW(hFont, sizeof(lf), &lf) == sizeof(lf)) { return lf; }
@@ -1645,7 +1730,7 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		[[nodiscard]] auto GetWindowStyles()const { return static_cast<DWORD>(GetWindowLongPTR(GWL_STYLE)); }
 		[[nodiscard]] auto GetWindowStylesEx()const { return static_cast<DWORD>(GetWindowLongPTR(GWL_EXSTYLE)); }
 		[[nodiscard]] auto GetWndText() const -> std::wstring {
-			assert(IsWindow());	const auto iLen = GetWndTextSize(); if (iLen <= 0) return { };
+			assert(IsWindow()); const auto iLen = GetWndTextSize(); if (iLen <= 0) return { };
 			std::wstring text(static_cast<size_t>(iLen) + 1, L'\0');
 			const auto iCopied = ::GetWindowTextW(m_hWnd, text.data(), iLen + 1);
 			text.resize(iCopied > 0 ? static_cast<size_t>(iCopied) : 0);
@@ -1656,7 +1741,7 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		[[nodiscard]] bool IsDlgMessage(MSG* pMsg)const {
 			assert(IsWindow() && pMsg != nullptr); return ::IsDialogMessageW(m_hWnd, pMsg);
 		}
-		[[nodiscard]] bool IsNull()const { return m_hWnd == nullptr; }
+		[[nodiscard]] bool IsNull()const noexcept { return m_hWnd == nullptr; }
 		[[nodiscard]] bool IsWindow()const { return ::IsWindow(m_hWnd); }
 		[[nodiscard]] bool IsWindowEnabled()const { assert(IsWindow()); return ::IsWindowEnabled(m_hWnd); }
 		[[nodiscard]] bool IsWindowVisible()const { assert(IsWindow()); return ::IsWindowVisible(m_hWnd); }
@@ -1710,7 +1795,8 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 
 	class CWndBtn final : public CWnd {
 	public:
-		[[nodiscard]] bool IsChecked()const { assert(IsWindow()); return SendMsg(BM_GETCHECK, 0, 0); }
+		using CWnd::CWnd;
+		[[nodiscard]] bool IsChecked()const { assert(IsWindow()); return SendMsg(BM_GETCHECK, 0, 0) == BST_CHECKED; }
 		void SetBitmap(HBITMAP hBmp)const {
 			assert(IsWindow()); SendMsg(BM_SETIMAGE, IMAGE_BITMAP, reinterpret_cast<LPARAM>(hBmp));
 		}
@@ -1719,14 +1805,16 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 
 	class CWndEdit final : public CWnd {
 	public:
+		using CWnd::CWnd;
 		void SetCueBanner(LPCWSTR pwszText, bool fDrawIfFocus = false)const {
 			assert(IsWindow()); SendMsg(EM_SETCUEBANNER, fDrawIfFocus, reinterpret_cast<LPARAM>(pwszText));
 		}
-		void SetLimitText(int iSize) { assert(IsWindow()); SendMsg(EM_LIMITTEXT, iSize); }
+		void SetLimitText(int iSize)const { assert(IsWindow()); SendMsg(EM_LIMITTEXT, iSize); }
 	};
 
 	class CWndCombo final : public CWnd {
 	public:
+		using CWnd::CWnd;
 		int AddString(const std::wstring& wstr)const { return AddString(wstr.data()); }
 		int AddString(LPCWSTR pwszStr)const {
 			assert(IsWindow());
@@ -1773,6 +1861,7 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 
 	class CWndTree final : public CWnd {
 	public:
+		using CWnd::CWnd;
 		void DeleteAllItems()const { DeleteItem(TVI_ROOT); };
 		void DeleteItem(HTREEITEM hItem)const {
 			assert(IsWindow()); SendMsg(TVM_DELETEITEM, 0, reinterpret_cast<LPARAM>(hItem));
@@ -1805,16 +1894,16 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		}
 		auto InsertItem(LPTVINSERTSTRUCTW pTIS)const -> HTREEITEM {
 			assert(IsWindow()); return reinterpret_cast<HTREEITEM>
-				(SendMsg(TVM_INSERTITEM, 0, reinterpret_cast<LPARAM>(pTIS)));
+				(SendMsg(TVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(pTIS)));
 		}
 		void SelectItem(HTREEITEM hItem)const {
 			assert(IsWindow()); SendMsg(TVM_SELECTITEM, TVGN_CARET, reinterpret_cast<LPARAM>(hItem));
 		}
 		bool SetItem(const TVITEMW* pItem)const {
 			assert(IsWindow());
-			return SendMsg(TVM_SETITEMW, 0, reinterpret_cast<LPARAM>(pItem));
+			return SendMsg(TVM_SETITEMW, 0, reinterpret_cast<LPARAM>(pItem)) != FALSE;
 		}
-		bool SetItemState(HTREEITEM hItem, UINT uState, UINT uStateMask) {
+		bool SetItemState(HTREEITEM hItem, UINT uState, UINT uStateMask)const {
 			assert(IsWindow());
 			const TVITEMW tvi { .mask { TVIF_STATE }, .hItem { hItem }, .state { uState }, .stateMask { uStateMask } };
 			return SetItem(&tvi);
@@ -1823,6 +1912,7 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 
 	class CWndProgBar final : public CWnd {
 	public:
+		using CWnd::CWnd;
 		int SetPos(int iPos)const {
 			assert(IsWindow()); return static_cast<int>(SendMsg(PBM_SETPOS, iPos, 0UL));
 		}
@@ -1834,12 +1924,13 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 
 	class CWndTab final : public CWnd {
 	public:
+		using CWnd::CWnd;
 		[[nodiscard]] int GetCurSel()const {
 			assert(IsWindow()); return static_cast<int>(SendMsg(TCM_GETCURSEL, 0, 0L));
 		}
 		[[nodiscard]] auto GetItemRect(int iItem)const -> CRect {
 			assert(IsWindow());
-			RECT rc { }; SendMsg(TCM_GETITEMRECT, iItem, reinterpret_cast<LPARAM>(&rc));
+			CRect rc; SendMsg(TCM_GETITEMRECT, iItem, reinterpret_cast<LPARAM>(&rc));
 			return rc;
 		}
 		auto InsertItem(int iItem, TCITEMW* pItem)const -> LONG {
@@ -1855,28 +1946,28 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		}
 	};
 
-	class CMenu final {
+	class CMenu {
 	public:
 		CMenu() = default;
-		CMenu(HMENU hMenu) { Attach(hMenu); }
+		CMenu(HMENU hMenu)noexcept { Attach(hMenu); }
 		~CMenu() = default;
-		CMenu operator=(const CWnd&) = delete;
+		CMenu operator=(const CMenu&) = delete;
 		CMenu operator=(HMENU) = delete;
-		operator HMENU()const { return m_hMenu; }
+		operator HMENU()const noexcept { return m_hMenu; }
 		void AppendItem(UINT uFlags, UINT_PTR uIDItem, LPCWSTR pNameItem)const {
 			assert(IsMenu()); ::AppendMenuW(m_hMenu, uFlags, uIDItem, pNameItem);
 		}
 		void AppendSepar()const { AppendItem(MF_SEPARATOR, 0, nullptr); }
 		void AppendString(UINT_PTR uIDItem, LPCWSTR pNameItem)const { AppendItem(MF_STRING, uIDItem, pNameItem); }
-		void Attach(HMENU hMenu) { m_hMenu = hMenu; }
+		void Attach(HMENU hMenu)noexcept { m_hMenu = hMenu; }
 		void CreatePopupMenu() { Attach(::CreatePopupMenu()); }
-		void DestroyMenu() { assert(IsMenu()); ::DestroyMenu(m_hMenu); m_hMenu = nullptr; }
-		void Detach() { m_hMenu = nullptr; }
+		void DestroyMenu() { if (!IsMenu()) { return; } ::DestroyMenu(m_hMenu); m_hMenu = nullptr; }
+		void Detach()noexcept { m_hMenu = nullptr; }
 		void EnableItem(UINT uIDItem, bool fEnable, bool fByID = true)const {
 			assert(IsMenu()); ::EnableMenuItem(m_hMenu, uIDItem, (fEnable ? MF_ENABLED : MF_GRAYED) |
 				(fByID ? MF_BYCOMMAND : MF_BYPOSITION));
 		}
-		[[nodiscard]] auto GetHMENU()const -> HMENU { return m_hMenu; }
+		[[nodiscard]] auto GetHMENU()const noexcept -> HMENU { return m_hMenu; }
 		[[nodiscard]] auto GetItemBitmap(UINT uID, bool fByID = true)const -> HBITMAP {
 			return GetItemInfo(uID, MIIM_BITMAP, fByID).hbmpItem;
 		}
@@ -1900,17 +1991,33 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 			return GetItemInfo(uID, MIIM_FTYPE, fByID).fType;
 		}
 		[[nodiscard]] auto GetItemWstr(UINT uID, bool fByID = true)const -> std::wstring {
-			wchar_t buff[128]; MENUITEMINFOW mii { .cbSize { sizeof(MENUITEMINFOW) }, .fMask { MIIM_STRING },
-				.dwTypeData { buff }, .cch { 128 } }; return GetItemInfo(uID, &mii, fByID) ? buff : std::wstring { };
+			MENUITEMINFOW mii { .cbSize { sizeof(MENUITEMINFOW) }, .fMask { MIIM_STRING } };
+			if (!GetItemInfo(uID, &mii, fByID) || mii.cch == 0) {
+				return { };
+			}
+
+			std::wstring wstr(mii.cch + 1, L'\0');
+			mii.dwTypeData = wstr.data();
+			++mii.cch;
+			if (!GetItemInfo(uID, &mii, fByID)) {
+				return { };
+			}
+
+			wstr.resize(mii.cch);
+			return wstr;
 		}
 		[[nodiscard]] int GetItemsCount()const {
 			assert(IsMenu()); return ::GetMenuItemCount(m_hMenu);
 		}
 		[[nodiscard]] auto GetSubMenu(int iPos)const -> CMenu { assert(IsMenu()); return ::GetSubMenu(m_hMenu, iPos); };
 		[[nodiscard]] bool IsItemChecked(UINT uIDItem, bool fByID = true)const {
-			return GetItemState(uIDItem, fByID) & MF_CHECKED;
+			const auto uState = GetItemState(uIDItem, fByID);
+			return uState != static_cast<UINT>(-1) && (uState & MF_CHECKED) != 0;
 		}
-		[[nodiscard]] bool IsItemSepar(UINT uPos)const { return GetItemState(uPos, false) & MF_SEPARATOR; }
+		[[nodiscard]] bool IsItemSepar(UINT uItem)const {
+			const auto uState = GetItemState(uItem, false);
+			return uState != static_cast<UINT>(-1) && (uState & MF_SEPARATOR) != 0;
+		}
 		[[nodiscard]] bool IsMenu()const { return ::IsMenu(m_hMenu); }
 		bool LoadMenuW(HINSTANCE hInst, LPCWSTR pwszName) { m_hMenu = ::LoadMenuW(hInst, pwszName); return IsMenu(); }
 		bool LoadMenuW(HINSTANCE hInst, UINT uMenuID) { return LoadMenuW(hInst, MAKEINTRESOURCEW(uMenuID)); }

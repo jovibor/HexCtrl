@@ -340,7 +340,7 @@ namespace HEXCTRL::INTERNAL {
 		auto WMKeyUp(const MSG& msg) -> LRESULT;
 		auto WMLButtonDblClk(const MSG& msg) -> LRESULT;
 		auto WMLButtonDown(const MSG& msg) -> LRESULT;
-		auto WMLButtonUp(const MSG& msg) -> LRESULT;
+		auto WMLButtonUp() -> LRESULT;
 		auto WMMButtonDown(const MSG& msg) -> LRESULT;
 		auto WMMouseMove(const MSG& msg) -> LRESULT;
 		auto WMMouseWheel(const MSG& msg) -> LRESULT;
@@ -553,18 +553,6 @@ bool CHexCtrl::Create(const HEXCREATE& hcs) {
 		}
 	}
 
-	//Actual scroll sizes are set in the RecalcAll.
-	m_ScrollV.Create(m_Wnd, true, m_stColors.clrScrollBar, m_stColors.clrScrollThumb, m_stColors.clrScrollArrow, 0, 0, 0);
-	m_ScrollH.Create(m_Wnd, false, m_stColors.clrScrollBar, m_stColors.clrScrollThumb, m_stColors.clrScrollArrow, 0, 0, 0);
-	m_ScrollV.AddSibling(&m_ScrollH);
-	m_ScrollH.AddSibling(&m_ScrollV);
-
-	m_WndTT.Attach(::CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, TTS_ALWAYSTIP | TTS_NOPREFIX,
-		CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, m_Wnd, nullptr, nullptr, nullptr));
-	m_WndTT.SendMsg(TTM_SETMAXTIPWIDTH, 0, 400); //To allow the use of a newline \n.
-	const TTTOOLINFOW ti { .cbSize { sizeof(TTTOOLINFOW) }, .uFlags { TTF_TRACK } };
-	m_WndTT.SendMsg(TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&ti));
-
 	if (hcs.pColors != nullptr) {
 		m_stColors = *hcs.pColors;
 	}
@@ -575,6 +563,17 @@ bool CHexCtrl::Create(const HEXCREATE& hcs) {
 	m_fScrollLines = hcs.fScrollLines;
 	m_fInfoBar = hcs.fInfoBar;
 	m_fOffsetHex = hcs.fOffsetHex;
+
+	//Actual scroll sizes are set in the RecalcAll.
+	m_ScrollV.Create(m_Wnd, m_hInstRes, true, m_stColors.clrScrollBar, m_stColors.clrScrollThumb, m_stColors.clrScrollArrow);
+	m_ScrollH.Create(m_Wnd, m_hInstRes, false, m_stColors.clrScrollBar, m_stColors.clrScrollThumb, m_stColors.clrScrollArrow, &m_ScrollV);
+
+	//Tooltips.
+	m_WndTT.Attach(::CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, TTS_ALWAYSTIP | TTS_NOPREFIX,
+		CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, m_Wnd, nullptr, nullptr, nullptr));
+	m_WndTT.SendMsg(TTM_SETMAXTIPWIDTH, 0, 400); //To allow the use of a newline \n.
+	const TTTOOLINFOW ti { .cbSize { sizeof(TTTOOLINFOW) }, .uFlags { TTF_TRACK } };
+	m_WndTT.SendMsg(TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&ti));
 
 	UpdateDPIScale();
 	CreateMenu();
@@ -589,7 +588,6 @@ bool CHexCtrl::Create(const HEXCREATE& hcs) {
 	const LOGFONTW lfInfo { .lfHeight { -FontScaledPixelsFromPoints(11.F) + 1 }, .lfWeight { FW_NORMAL },
 		.lfQuality { CLEARTYPE_QUALITY }, .lfPitchAndFamily { FIXED_PITCH }, .lfFaceName { L"Consolas" } };
 	SetFontImpl(lfInfo, false, false, false);
-
 	SetCodepageImpl(-1, false, false);
 	SetConfigImpl(L"");
 	SetDateInfoImpl(0xFFFFFFFFUL, L'/');
@@ -1365,7 +1363,7 @@ auto CHexCtrl::ProcessMsg(const MSG& msg)->LRESULT {
 	case WM_LBUTTONDBLCLK: return WMLButtonDblClk(msg);
 	case WM_LBUTTONDOWN: return WMLButtonDown(msg);
 	case WM_CAPTURECHANGED:
-	case WM_LBUTTONUP: return WMLButtonUp(msg);
+	case WM_LBUTTONUP: return WMLButtonUp();
 	case WM_MBUTTONDOWN: return WMMButtonDown(msg);
 	case WM_MOUSEMOVE: return WMMouseMove(msg);
 	case WM_MOUSEWHEEL: return WMMouseWheel(msg);
@@ -3330,20 +3328,16 @@ auto CHexCtrl::GetBottomLine()const->ULONGLONG {
 	if (!IsDataSetImpl())
 		return { };
 
-	auto ullEndLine = GetTopLine();
-	if (const auto iLines = m_iHeightWorkAreaPx / m_sizeFontMain.cy; iLines > 0) { //How many visible lines.
-		ullEndLine += iLines - 1;
+	const auto u64DataSize = GetDataSizeImpl();
+	const auto dwCapacity = GetCapacityImpl();
+	const auto u64LastDataLine = (u64DataSize / dwCapacity) - ((u64DataSize % dwCapacity) == 0 ? 1 : 0);
+
+	auto u64LineBottom = GetTopLine();
+	if (const auto iLines = m_iHeightWorkAreaPx / m_sizeFontMain.cy; iLines > 0) {
+		u64LineBottom += iLines - 1;
 	}
 
-	const auto ullDataSize = GetDataSizeImpl();
-	const auto ullTotalLines = ullDataSize / GetCapacityImpl();
-
-	//If ullDataSize is really small, or we at the scroll end, adjust ullEndLine to be not bigger than maximum possible.
-	if (ullEndLine >= ullTotalLines) {
-		ullEndLine = ullTotalLines - ((ullDataSize % GetCapacityImpl()) == 0 ? 1 : 0);
-	}
-
-	return ullEndLine;
+	return (std::min)(u64LineBottom, u64LastDataLine);
 }
 
 auto CHexCtrl::GetCapacityImpl()const->DWORD {
@@ -4116,7 +4110,7 @@ void CHexCtrl::Print() {
 			const auto& [wstrHex, wstrText] = BuildDataToDraw(ullStartLine, iLines);
 			//Set viewport to have some indent from the edges.
 			//Viewport must be set on every page, otherwise only first page is printed with the proper offset.
-			dcPrint.SetViewportOrg(iMarginX, iMarginY);
+			dcPrint.SetViewportOrgEx(iMarginX, iMarginY);
 			dcPrint.StartPage();
 			DrawWindow(dcPrint);
 			DrawInfoBar(dcPrint);
@@ -4160,7 +4154,7 @@ void CHexCtrl::Print() {
 
 			const auto iLines = static_cast<int>(ullEndLine - ullStartLine);
 			const auto& [wstrHex, wstrText] = BuildDataToDraw(ullStartLine, iLines);
-			dcPrint.SetViewportOrg(iMarginX, iMarginY);
+			dcPrint.SetViewportOrgEx(iMarginX, iMarginY);
 			dcPrint.StartPage();
 			DrawWindow(dcPrint);
 			DrawInfoBar(dcPrint);
@@ -4206,28 +4200,6 @@ bool CHexCtrl::ReadDataChunked(HEXSPAN hs, SpanByte spnDst)const {
 
 		std::copy_n(spnData.data(), static_cast<std::size_t>(u64Size),
 			spnDst.data() + static_cast<std::size_t>(u64OffsetLocal));
-		u64OffsetLocal += u64Size;
-	}
-
-	return true;
-}
-
-bool CHexCtrl::WriteDataChunked(HEXSPAN hs, SpanCByte spnSrc)const {
-	assert(spnSrc.size() >= hs.ullSize);
-	const auto u64ChunkMax = IsVirtualImpl() ? static_cast<std::uint64_t>(GetCacheSize()) : hs.ullSize;
-	std::uint64_t u64OffsetLocal { 0 };
-
-	while (u64OffsetLocal < hs.ullSize) {
-		const auto u64Size = (std::min)(u64ChunkMax, hs.ullSize - u64OffsetLocal);
-		const HEXSPAN hsChunk { .ullOffset { hs.ullOffset + u64OffsetLocal }, .ullSize { u64Size } };
-		const auto spnData = GetData(hsChunk);
-		if (spnData.size() < u64Size) {
-			return false;
-		}
-
-		std::copy_n(spnSrc.data() + static_cast<std::size_t>(u64OffsetLocal),
-			static_cast<std::size_t>(u64Size), spnData.data());
-		SetDataVirtual(spnData, hsChunk);
 		u64OffsetLocal += u64Size;
 	}
 
@@ -4289,11 +4261,11 @@ void CHexCtrl::RecalcAll(bool fPrinter, HDC hDCPrinter, LPCRECT pRCPrinter) {
 void CHexCtrl::RecalcClientArea(int iWidth, int iHeight) {
 	m_iHeightClientAreaPx = iHeight;
 	m_iWidthClientAreaPx = iWidth;
-	m_iEndWorkAreaPx = m_iHeightClientAreaPx - m_iHeightBottomOffAreaPx -
-		((m_iHeightClientAreaPx - m_iStartWorkAreaYPx - m_iHeightBottomOffAreaPx) % m_sizeFontMain.cy);
-	m_iHeightWorkAreaPx = m_iEndWorkAreaPx - m_iStartWorkAreaYPx;
-	m_iThirdHorzLinePx = m_iFirstHorzLinePx + m_iHeightClientAreaPx - m_iHeightBottomOffAreaPx;
+	m_iThirdHorzLinePx = (std::max)(m_iStartWorkAreaYPx, m_iFirstHorzLinePx + m_iHeightClientAreaPx - m_iHeightBottomOffAreaPx);
 	m_iFourthHorzLinePx = m_iThirdHorzLinePx + m_iHeightInfoBarPx;
+	const auto iRawWorkHeight = (std::max)(0, m_iHeightClientAreaPx - m_iStartWorkAreaYPx - m_iHeightBottomOffAreaPx);
+	m_iEndWorkAreaPx = m_iStartWorkAreaYPx + iRawWorkHeight - (iRawWorkHeight % m_sizeFontMain.cy);
+	m_iHeightWorkAreaPx = m_iEndWorkAreaPx - m_iStartWorkAreaYPx;
 }
 
 void CHexCtrl::Redo() {
@@ -5492,7 +5464,7 @@ auto CHexCtrl::WMLButtonDown(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMLButtonUp([[maybe_unused]] const MSG& msg)->LRESULT {
+auto CHexCtrl::WMLButtonUp()->LRESULT {
 	m_fLMousePressed = false;
 	m_ScrollV.WMLButtonUp();
 	m_ScrollH.WMLButtonUp();
@@ -5665,10 +5637,8 @@ auto CHexCtrl::WMNCActivate([[maybe_unused]] const MSG& msg)->LRESULT {
 auto CHexCtrl::WMNCCalcSize(const MSG& msg)->LRESULT {
 	GDIUT::DefWndProc(msg);
 	const auto pNCSP = reinterpret_cast<LPNCCALCSIZE_PARAMS>(msg.lParam);
-
-	//Sequence is important — H->V.
-	m_ScrollH.WMNCCalcSize(pNCSP);
 	m_ScrollV.WMNCCalcSize(pNCSP);
+	m_ScrollH.WMNCCalcSize(pNCSP);
 
 	return 0;
 }
@@ -5710,31 +5680,26 @@ auto CHexCtrl::WMPaint()->LRESULT {
 		return 0;
 	}
 
-	const auto ullStartLine = GetTopLine();
-	const auto ullEndLine = GetBottomLine();
-	if (ullEndLine < ullStartLine) {
-		ut::DBG_REPORT(L"ullEndLine < ullStartLine");
+	const auto u64LineTop = GetTopLine();
+	const auto u64LineBottom = GetBottomLine();
+	if (u64LineBottom < u64LineTop) { //May happen at low window height, which is fine.
 		return 0;
 	}
 
-	//Actual amount of lines, "ullEndLine - ullStartLine" always shows one line less.
-	auto iLines = static_cast<int>(ullEndLine - ullStartLine) + 1;
-	if (iLines < 0) {
-		ut::DBG_REPORT(L"iLines < 0");
-		return 0;
-	}
+	//Actual amount of lines, "u64LineBottom - u64LineTop" always shows one line less.
+	auto iLines = static_cast<int>(u64LineBottom - u64LineTop) + 1;
 
-	DrawOffsets(dcMem, ullStartLine, iLines);
-	const auto& [wstrHex, wstrText] = BuildDataToDraw(ullStartLine, iLines);
+	DrawOffsets(dcMem, u64LineTop, iLines);
+	const auto& [wstrHex, wstrText] = BuildDataToDraw(u64LineTop, iLines);
 	assert(wstrHex.size() >= wstrText.size() * 2);
-	DrawHexText(dcMem, ullStartLine, iLines, wstrHex, wstrText);
-	DrawTemplates(dcMem, ullStartLine, iLines, wstrHex, wstrText);
-	DrawBookmarks(dcMem, ullStartLine, iLines, wstrHex, wstrText);
-	DrawSelection(dcMem, ullStartLine, iLines, wstrHex, wstrText);
-	DrawSelHighlight(dcMem, ullStartLine, iLines, wstrHex, wstrText);
-	DrawCaret(dcMem, ullStartLine, iLines, wstrHex, wstrText);
-	DrawDataInterp(dcMem, ullStartLine, iLines, wstrHex, wstrText);
-	DrawPageLines(dcMem, ullStartLine, iLines);
+	DrawHexText(dcMem, u64LineTop, iLines, wstrHex, wstrText);
+	DrawTemplates(dcMem, u64LineTop, iLines, wstrHex, wstrText);
+	DrawBookmarks(dcMem, u64LineTop, iLines, wstrHex, wstrText);
+	DrawSelection(dcMem, u64LineTop, iLines, wstrHex, wstrText);
+	DrawSelHighlight(dcMem, u64LineTop, iLines, wstrHex, wstrText);
+	DrawCaret(dcMem, u64LineTop, iLines, wstrHex, wstrText);
+	DrawDataInterp(dcMem, u64LineTop, iLines, wstrHex, wstrText);
+	DrawPageLines(dcMem, u64LineTop, iLines);
 
 	return 0;
 }
@@ -5761,7 +5726,7 @@ auto CHexCtrl::WMSetCursor(const MSG& msg)->LRESULT {
 	m_ScrollV.WMSetCursor(wHitTest, wMessage);
 	m_ScrollH.WMSetCursor(wHitTest, wMessage);
 
-	return GDIUT::DefWndProc(msg); //To set appropriate cursor.
+	return GDIUT::DefWndProc(msg); //To set the default cursor.
 }
 
 auto CHexCtrl::WMSetFocus([[maybe_unused]] const MSG& msg)->LRESULT {
@@ -5844,6 +5809,28 @@ auto CHexCtrl::WMVScroll([[maybe_unused]] const MSG& msg)->LRESULT {
 	}
 
 	return 0;
+}
+
+bool CHexCtrl::WriteDataChunked(HEXSPAN hs, SpanCByte spnSrc)const {
+	assert(spnSrc.size() >= hs.ullSize);
+	const auto u64ChunkMax = IsVirtualImpl() ? static_cast<std::uint64_t>(GetCacheSize()) : hs.ullSize;
+	std::uint64_t u64OffsetLocal { 0 };
+
+	while (u64OffsetLocal < hs.ullSize) {
+		const auto u64Size = (std::min)(u64ChunkMax, hs.ullSize - u64OffsetLocal);
+		const HEXSPAN hsChunk { .ullOffset { hs.ullOffset + u64OffsetLocal }, .ullSize { u64Size } };
+		const auto spnData = GetData(hsChunk);
+		if (spnData.size() < u64Size) {
+			return false;
+		}
+
+		std::copy_n(spnSrc.data() + static_cast<std::size_t>(u64OffsetLocal),
+			static_cast<std::size_t>(u64Size), spnData.data());
+		SetDataVirtual(spnData, hsChunk);
+		u64OffsetLocal += u64Size;
+	}
+
+	return true;
 }
 
 void CHexCtrl::ModifyOperScalar(std::byte* pData, const HEXMODIFY& hms, [[maybe_unused]] SpanCByte) {
