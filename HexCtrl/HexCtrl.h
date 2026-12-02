@@ -96,11 +96,11 @@ namespace HEXCTRL {
 	* HEXSPAN: Data offset and size, used in some data/size related routines.                   *
 	********************************************************************************************/
 	struct HEXSPAN {
-		ULONGLONG ullOffset { };
-		ULONGLONG ullSize { };
+		std::uint64_t ullOffset { };
+		std::uint64_t ullSize { };
 	};
 	using VecHexSpan = std::vector<HEXSPAN>;
-	using SpanHexSpan = std::span<const HEXSPAN>;
+	using SpanCHexSpan = std::span<const HEXSPAN>;
 
 	/********************************************************************************************
 	* HEXCOLOR: Background and Text color struct.                                               *
@@ -137,15 +137,14 @@ namespace HEXCTRL {
 	* HEXBKM: Bookmarks main struct.                                                            *
 	********************************************************************************************/
 	struct HEXBKM {
-		VecHexSpan   vecSpan;     //Vector of offsets and sizes.
-		std::wstring wstrDesc;    //Bookmark description.
-		ULONGLONG    ullID { };   //Bookmark ID, assigned internally on creation by framework.
-		ULONGLONG    ullData { }; //User defined custom data.
-		HEXCOLOR     stClr;       //Bookmark bk/text color.
+		VecHexSpan    vecSpan;     //Vector of offsets and sizes.
+		std::wstring  wstrDesc;    //Bookmark description.
+		std::uint64_t ullID { };   //Bookmark ID, assigned internally on creation by framework.
+		std::uint64_t ullData { }; //User defined custom data.
+		HEXCOLOR      stClr;       //Bookmark bk/text color.
 	};
-	using PHEXBKM = HEXBKM*;
 	using PCHEXBKM = const HEXBKM*;
-	using SpanHexBkm = std::span<const HEXBKM>;
+	using SpanCHexBkm = std::span<const HEXBKM>;
 
 	/********************************************************************************************
 	* IHexVirtBookmarks: HexCtrl Virtual Bookmarks interface                                    *
@@ -154,12 +153,13 @@ namespace HEXCTRL {
 	public:
 		virtual ~IHexVirtBookmarks() = default;
 		virtual auto OnHexBkmAdd(const HEXBKM& bkm) -> std::uint64_t = 0;
-		[[nodiscard]] virtual auto OnHexBkmGetByID(std::uint64_t u64ID) -> PHEXBKM = 0;
-		[[nodiscard]] virtual auto OnHexBkmGetByIndex(std::uint64_t u64Index) -> PHEXBKM = 0;
+		[[nodiscard]] virtual auto OnHexBkmGetByID(std::uint64_t u64ID) -> PCHEXBKM = 0;
+		[[nodiscard]] virtual auto OnHexBkmGetByIndex(std::uint64_t u64Index) -> PCHEXBKM = 0;
 		[[nodiscard]] virtual auto OnHexBkmGetCount() -> std::uint64_t = 0;
-		[[nodiscard]] virtual auto OnHexBkmHitTest(std::uint64_t u64Offset) -> PHEXBKM = 0;
+		[[nodiscard]] virtual auto OnHexBkmHitTest(std::uint64_t u64Offset) -> PCHEXBKM = 0;
 		virtual void OnHexBkmRemoveAll() = 0;
 		virtual void OnHexBkmRemoveByID(std::uint64_t u64ID) = 0;
+		virtual void OnHexBkmUpdate(const HEXBKM& bkm) = 0;
 	};
 
 	/********************************************************************************************
@@ -169,22 +169,23 @@ namespace HEXCTRL {
 	public:
 		virtual ~IHexBookmarks() = default;
 		virtual auto AddBkm(const HEXBKM& bkm) -> std::uint64_t = 0;              //Creates new bookmark and returns its ID.
-		[[nodiscard]] virtual auto GetAllBkms()const -> SpanHexBkm = 0;           //Returns array of all bookmarks.
-		[[nodiscard]] virtual auto GetByID(std::uint64_t u64ID) -> PHEXBKM = 0;   //Get bookmark by ID.
-		[[nodiscard]] virtual auto GetByIndex(std::uint64_t u64Index) -> PHEXBKM = 0; //Get bookmark by index.
+		[[nodiscard]] virtual auto GetAllBkms()const -> SpanCHexBkm = 0;           //Returns array of all bookmarks.
+		[[nodiscard]] virtual auto GetByID(std::uint64_t u64ID)const -> PCHEXBKM = 0; //Get bookmark by ID.
+		[[nodiscard]] virtual auto GetByIndex(std::uint64_t u64Index)const -> PCHEXBKM = 0; //Get bookmark by index.
 		[[nodiscard]] virtual auto GetCount()const -> std::uint64_t = 0;          //Get bookmarks count.
-		[[nodiscard]] virtual auto HitTest(std::uint64_t u64Offset) -> PHEXBKM = 0; //HitTest for the given offset.
+		[[nodiscard]] virtual auto HitTest(std::uint64_t u64Offset)const -> PCHEXBKM = 0; //HitTest for the given offset.
 		virtual void RemoveAll() = 0;                                             //Remove all bookmarks.
 		virtual void RemoveByID(std::uint64_t u64ID) = 0;                         //Remove by the given ID.
 		virtual void SetVirtualBkm(IHexVirtBookmarks* pVirtBkm) = 0;              //Sets the Virtual Bookmarks pointer.
+		virtual void UpdateBkm(const HEXBKM& bkm) = 0;
 	};
 
 	/********************************************************************************************
 	* HEXBKMINFO: Bookmarks info.                                                               *
 	********************************************************************************************/
 	struct HEXBKMINFO {
-		NMHDR   hdr { };  //Standard Windows header.
-		PHEXBKM pBkm { }; //Bookmark pointer.
+		NMHDR    hdr { };  //Standard Windows header.
+		PCHEXBKM pBkm { }; //Bookmark pointer.
 	};
 	using PHEXBKMINFO = HEXBKMINFO*;
 
@@ -203,9 +204,9 @@ namespace HEXCTRL {
 	* HEXCOLORINFO: Struct for HexCtrl custom colors, used in the IHexVirtColors interface.     *
 	********************************************************************************************/
 	struct HEXCOLORINFO {
-		NMHDR     hdr { };       //Standard Windows header.
-		ULONGLONG ullOffset { }; //Offset for the color.
-		HEXCOLOR  stClr;         //Colors of the given offset.
+		NMHDR         hdr { };       //Standard Windows header.
+		std::uint64_t ullOffset { }; //Offset for the color.
+		HEXCOLOR      stClr;         //Colors of the given offset.
 	};
 
 	/********************************************************************************************
@@ -318,7 +319,7 @@ namespace HEXCTRL {
 		SpanByte        spnData;                    //Data span to display.
 		IHexVirtData*   pHexVirtData { };           //Pointer for VirtualData mode.
 		IHexVirtColors* pHexVirtColors { };         //Pointer for Custom Colors class.
-		ULONGLONG       ullMaxVirtOffset { };       //Maximum virtual offset.
+		std::uint64_t   ullMaxVirtOffset { };       //Maximum virtual offset.
 		DWORD           dwCacheSize { 0x800000UL }; //Data cache size for VirtualData mode.
 		bool            fMutable { false };         //Is data mutable or read-only.
 		bool            fHighLatency { false };     //Do not redraw until scroll thumb is released.
@@ -328,9 +329,9 @@ namespace HEXCTRL {
 	* HEXHITTEST: Struct for the HitTest method.                                                *
 	********************************************************************************************/
 	struct HEXHITTEST {
-		ULONGLONG ullOffset { };     //Offset.
-		bool      fIsText { false }; //Is cursor at Text or Hex area.
-		bool      fIsHigh { false }; //Is it High or Low part of the byte.
+		std::uint64_t ullOffset { };     //Offset.
+		bool          fIsText { false }; //Is cursor at Text or Hex area.
+		bool          fIsHigh { false }; //Is it High or Low part of the byte.
 	};
 
 	/********************************************************************************************
@@ -475,7 +476,7 @@ namespace HEXCTRL {
 		virtual void SetPageSize(DWORD dwSize, std::wstring_view wsvName = L"Page") = 0; //Set page size and name to draw the lines in-between.
 		virtual void SetRedraw(bool fRedraw) = 0;              //Handle WM_PAINT message or not.
 		virtual void SetScrollRatio(float flRatio, bool fLines) = 0; //Set mouse-wheel scroll ratio in screens or in lines.
-		virtual void SetSelection(SpanHexSpan spnSel, bool fRedraw = true, bool fHighlight = false) = 0; //Set current selection.
+		virtual void SetSelection(SpanCHexSpan spnSel, bool fRedraw = true, bool fHighlight = false) = 0; //Set current selection.
 		virtual void SetUnprintableChar(wchar_t wch) = 0;      //Set unprintable replacement character.
 		virtual void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags = SWP_NOACTIVATE | SWP_NOZORDER) = 0;
 		virtual void ShowInfoBar(bool fShow, HEXINFOBAR hib = { }) = 0; //Show/hide InfoBar, and set what data to show.
@@ -518,5 +519,6 @@ namespace HEXCTRL {
 	constexpr auto HEXCTRL_FLAG_DLG_NOESC { 0x01ULL };
 
 //Manifest for the Comctl32.dll v6. Must be here, in header, to pick up v6 for the .dll as well.
-#pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+#pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' \
+version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 }

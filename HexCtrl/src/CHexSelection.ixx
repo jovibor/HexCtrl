@@ -29,7 +29,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool HitTestHighlight(ULONGLONG ullOffset)const; //Is given offset within highlighted selection.
 		[[nodiscard]] bool HitTestRange(const HEXSPAN& hss)const;      //Is there any selection within given range.
 		void SetMarkStartEnd(ULONGLONG ullOffset);
-		void SetSelection(SpanHexSpan spnSel, bool fHighlight);        //Set a selection or selection highlight.
+		void SetSelection(SpanCHexSpan spnSel, bool fHighlight);        //Set a selection or selection highlight.
 	private:
 		VecHexSpan m_vecSelection;    //Selection data.
 		VecHexSpan m_vecSelHighlight; //Selection highlight data.
@@ -145,7 +145,7 @@ void CHexSelection::SetMarkStartEnd(ULONGLONG ullOffset) {
 	m_ullMarkStartEnd = (std::numeric_limits<std::uint64_t>::max)(); //Reset back to default.
 }
 
-void CHexSelection::SetSelection(SpanHexSpan spnSel, bool fHighlight) {
+void CHexSelection::SetSelection(SpanCHexSpan spnSel, bool fHighlight) {
 	if (fHighlight) {
 		m_vecSelHighlight.assign(spnSel.begin(), spnSel.end());
 	}

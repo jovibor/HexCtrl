@@ -880,13 +880,14 @@ Below are listed all **HexCtrl**'s structures.
 Main bookmarks structure, used with the [IHexBookmarks](#ihexbookmarks) interface.
 ```cpp
 struct HEXBKM {
-    VecHexSpan   vecSpan;     //Vector of offsets and sizes.
-    std::wstring wstrDesc;    //Bookmark description.
-    ULONGLONG    ullID { };   //Bookmark ID, assigned internally by framework.
-    ULONGLONG    ullData { }; //User defined custom data.
-    HEXCOLOR     stClr;       //Bookmark bk/text color.
+    VecHexSpan    vecSpan;     //Vector of offsets and sizes.
+    std::wstring  wstrDesc;    //Bookmark description.
+    std::uint64_t ullID { };   //Bookmark ID, assigned internally on creation by framework.
+    std::uint64_t ullData { }; //User defined custom data.
+    HEXCOLOR      stClr;       //Bookmark bk/text color.
 };
-using PHEXBKM = HEXBKM*;
+using PCHEXBKM = const HEXBKM*;
+using SpanCHexBkm = std::span<const HEXBKM>;
 ```
 The member `vecSpan` is of a `std::vector<HEXSPAN>` type because a bookmark may have few non adjacent areas. For instance, when selection is made as a block, with <kbd>Alt</kbd> pressed.
 
@@ -996,7 +997,7 @@ struct HEXDATA {
     SpanByte        spnData;                    //Data span to display.
     IHexVirtData*   pHexVirtData { };           //Pointer for VirtualData mode.
     IHexVirtColors* pHexVirtColors { };         //Pointer for Custom Colors class.
-    ULONGLONG       ullMaxVirtOffset { };       //Maximum virtual offset.
+    std::uint64_t   ullMaxVirtOffset { };       //Maximum virtual offset.
     DWORD           dwCacheSize { 0x800000UL }; //Data cache size for VirtualData mode.
     bool            fMutable { false };         //Is data mutable or read-only.
     bool            fHighLatency { false };     //Do not redraw until scroll thumb is released.
@@ -1021,9 +1022,9 @@ struct HEXDATAINFO {
 Structure is used in [`HitTest`](#hittest) method.
 ```cpp
 struct HEXHITTEST {
-    ULONGLONG ullOffset { };     //Offset.
-    bool      fIsText { false }; //Is cursor at Text or Hex area.
-    bool      fIsHigh { false }; //Is it High or Low part of the byte.
+    std::uint64_t ullOffset { };     //Offset.
+    bool          fIsText { false }; //Is cursor at Text or Hex area.
+    bool          fIsHigh { false }; //Is it High or Low part of the byte.
 };
 ```
 
@@ -1065,10 +1066,11 @@ using PHEXMENUINFO = HEXMENUINFO*;
 This struct is used mostly in selection and bookmarking routines. It holds offset and size of the data region.
 ```cpp
 struct HEXSPAN {
-    ULONGLONG ullOffset { };
-    ULONGLONG ullSize { };
+    std::uint64_t ullOffset { };
+    std::uint64_t ullSize { };
 };
 using VecHexSpan = std::vector<HEXSPAN>;
+using SpanCHexSpan = std::span<const HEXSPAN>;
 ```
 
 ### [](#)HEXTEMPLATELIMIT
@@ -1125,19 +1127,19 @@ myHex->GetBookmarks()->AddBkm(hbs);
 
 #### [](#)IHexBookmarks::GetAllBkms
 ```cpp
-auto GetAllBkms()const->SpanHexBkm;
+auto GetAllBkms()const->SpanCHexBkm;
 ```
 Returns span of all bookmarks.
 
 #### [](#)IHexBookmarks::GetByID
 ```cpp
-auto GetByID(ULONGLONG ullID)->HEXBKM*;
+auto GetByID(ULONGLONG ullID)->PCHEXBKM;
 ```
 Get bookmark by ID.
 
 #### [](#)IHexBookmarks::GetByIndex
 ```cpp
-auto GetByIndex(ULONGLONG ullIndex)->HEXBKM*;
+auto GetByIndex(ULONGLONG ullIndex)->PCHEXBKM;
 ```
 Get bookmark by index.
 
@@ -1149,7 +1151,7 @@ Get bookmarks' count.
 
 #### [](#)IHexBookmarks::HitTest
 ```cpp
-auto HitTest(ULONGLONG ullOffset)->HEXBKM*;
+auto HitTest(ULONGLONG ullOffset)->PCHEXBKM;
 ```
 Test given offset and retrieves a pointer to [`HEXBKM`](#hexbkm) if offset contains a bookmark.
 

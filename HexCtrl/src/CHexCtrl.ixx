@@ -203,7 +203,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetPageSize(DWORD dwSize, std::wstring_view wsvName)override;
 		void SetRedraw(bool fRedraw)override;
 		void SetScrollRatio(float flRatio, bool fLines)override;
-		void SetSelection(SpanHexSpan spnSel, bool fRedraw = true, bool fHighlight = false)override;
+		void SetSelection(SpanCHexSpan spnSel, bool fRedraw = true, bool fHighlight = false)override;
 		void SetUnprintableChar(wchar_t wch)override;
 		void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags)override;
 		void ShowInfoBar(bool fShow, HEXINFOBAR hib = { })override;
@@ -287,7 +287,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool IsPageVisible()const;
 		[[nodiscard]] bool IsScrollCursor()const;
 		[[nodiscard]] bool IsVirtualImpl()const;
-		void MakeUndo(SpanHexSpan spnHexSpan);
+		void MakeUndo(SpanCHexSpan spnHexSpan);
 		void ModifyDataOnce(const HEXMODIFY& hms);
 		void ModifyDataOperation(const HEXMODIFY& hms);
 		void ModifyDataRand(const HEXMODIFY& hms);
@@ -322,7 +322,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetGroupSizeImpl(DWORD dwSize, bool fRedraw = true, bool fNotify = true);
 		void SetScrollCursor(bool fSet);
 		void SetUnprintableCharImpl(wchar_t wch, bool fRedraw = true);
-		void SnapshotDataForUndo(SpanHexSpan spnHexSpan); //Takes currently modifiable data snapshot.
+		void SnapshotDataForUndo(SpanCHexSpan spnHexSpan); //Takes currently modifiable data snapshot.
 		void TTTrackShow(bool fShow, bool fTimer, const wchar_t* pwszText = nullptr);
 		void Undo();
 		void UpdateDPIScale(); //Set new DPI scale factor according to current DPI.
@@ -1634,7 +1634,7 @@ void CHexCtrl::SetScrollRatio(float flRatio, bool fLines) {
 	m_ScrollV.SetScrollPageSize(GetScrollPageSize());
 }
 
-void CHexCtrl::SetSelection(SpanHexSpan spnSel, bool fRedraw, bool fHighlight) {
+void CHexCtrl::SetSelection(SpanCHexSpan spnSel, bool fRedraw, bool fHighlight) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
@@ -3549,7 +3549,7 @@ bool CHexCtrl::IsVirtualImpl()const {
 	return m_stData.pHexVirtData != nullptr;
 }
 
-void CHexCtrl::MakeUndo(SpanHexSpan spnHexSpan) {
+void CHexCtrl::MakeUndo(SpanCHexSpan spnHexSpan) {
 	m_vecRedo.clear(); //No Redo unless we make Undo.
 	SnapshotDataForUndo(spnHexSpan);
 }
@@ -5022,7 +5022,7 @@ void CHexCtrl::SetUnprintableCharImpl(wchar_t wch, bool fRedraw) {
 	if (fRedraw) { RedrawImpl(); }
 }
 
-void CHexCtrl::SnapshotDataForUndo(SpanHexSpan spnHexSpan) {
+void CHexCtrl::SnapshotDataForUndo(SpanCHexSpan spnHexSpan) {
 	constexpr auto dwUndoMax { 512U }; //Undo's max limit.
 	const auto u64TotalSize = std::reduce(spnHexSpan.begin(), spnHexSpan.end(), std::uint64_t { 0 },
 		[](std::uint64_t u64Summ, const HEXSPAN& hs) { return u64Summ + hs.ullSize; });
