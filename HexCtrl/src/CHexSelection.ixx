@@ -7,8 +7,10 @@
 module;
 #include <SDKDDKVer.h>
 #include "../HexCtrl.h"
-#include <Windows.h>
 #include <algorithm>
+#include <limits>
+#include <numeric>
+#include <ranges>
 #include <vector>
 export module HEXCTRL:CHexSelection;
 
@@ -16,24 +18,26 @@ namespace HEXCTRL::INTERNAL {
 	class CHexSelection final {
 	public:
 		void ClearAll();
-		[[nodiscard]] auto GetData()const -> VecHexSpan;
-		[[nodiscard]] auto GetLineLength()const -> DWORD; //Length of the selected line. Used in block selection (with Alt).
-		[[nodiscard]] auto GetOffsetByIndex(ULONGLONG ullIndex)const -> ULONGLONG; //Retrieves selection's offset by index [0...GetSelSize())
-		[[nodiscard]] auto GetSelEnd()const -> ULONGLONG;
-		[[nodiscard]] auto GetSelSize()const -> ULONGLONG;
-		[[nodiscard]] auto GetSelStart()const -> ULONGLONG;
+		[[nodiscard]] auto GetFirstOffset()const -> std::uint64_t;
+		[[nodiscard]] auto GetLastOffset()const -> std::uint64_t;
+		[[nodiscard]] auto GetLineLength()const -> std::uint32_t; //Length of the selected line. Used in block selection (with Alt).
+		[[nodiscard]] auto GetOffsetByIndex(std::uint64_t u64Index)const -> std::uint64_t; //Retrieves selection's offset by index [0...GetTotalSize())
+		[[nodiscard]] auto GetSelection()const -> SpanCHexSpan;
+		[[nodiscard]] auto GetTotalSize()const -> std::uint64_t;
 		[[nodiscard]] bool HasSelection()const;
 		[[nodiscard]] bool HasSelHighlight()const;
 		[[nodiscard]] bool HasContiguousSel()const; //Has contiguous selection, not multiline with Alt.
-		[[nodiscard]] bool HitTest(ULONGLONG ullOffset)const;          //Is given offset within selection.
-		[[nodiscard]] bool HitTestHighlight(ULONGLONG ullOffset)const; //Is given offset within highlighted selection.
-		[[nodiscard]] bool HitTestRange(const HEXSPAN& hss)const;      //Is there any selection within given range.
-		void SetMarkStartEnd(ULONGLONG ullOffset);
-		void SetSelection(SpanCHexSpan spnSel, bool fHighlight);        //Set a selection or selection highlight.
+		[[nodiscard]] bool HitTest(std::uint64_t u64Offset)const;          //Is given offset within selection.
+		[[nodiscard]] bool HitTestHighlight(std::uint64_t u64Offset)const; //Is given offset within highlighted selection.
+		[[nodiscard]] bool HitTestRange(const HEXSPAN& hs)const; //Is there any selection within given range.
+		void SetMarkStartEnd(std::uint64_t u64Offset);
+		void SetSelection(SpanCHexSpan spnSel, bool fHighlight); //Set a selection or selection highlight.
 	private:
-		VecHexSpan m_vecSelection;    //Selection data.
-		VecHexSpan m_vecSelHighlight; //Selection highlight data.
-		ULONGLONG m_ullMarkStartEnd { (std::numeric_limits<std::uint64_t>::max)() };
+		[[nodiscard]] static bool HitTestSpan(SpanCHexSpan spn, std::uint64_t u64Offset);
+	private:
+		VecHexSpan    m_vecSelection;    //Selection data.
+		VecHexSpan    m_vecSelHighlight; //Selection highlight data.
+		std::uint64_t m_u64MarkStartEnd { (std::numeric_limits<std::uint64_t>::max)() };
 	};
 }
 
@@ -42,60 +46,52 @@ using namespace HEXCTRL::INTERNAL;
 void CHexSelection::ClearAll() {
 	m_vecSelection.clear();
 	m_vecSelHighlight.clear();
-	m_ullMarkStartEnd = (std::numeric_limits<std::uint64_t>::max)();
+	m_u64MarkStartEnd = (std::numeric_limits<std::uint64_t>::max)();
 }
 
-auto CHexSelection::GetData()const->VecHexSpan {
-	return m_vecSelection;
-}
-
-auto CHexSelection::GetLineLength()const->DWORD {
-	if (!HasSelection()) {
-		return { };
-	}
-
-	return static_cast<DWORD>(m_vecSelection.front().ullSize);
-}
-
-auto CHexSelection::GetOffsetByIndex(ULONGLONG ullIndex)const->ULONGLONG {
-	ULONGLONG ullOffset { };
-	if (ullIndex >= GetSelSize())
-		return ullOffset;
-
-	for (ULONGLONG ullTotal { }; const auto& vec : m_vecSelection) {
-		ullTotal += vec.ullSize;
-		if (ullIndex < ullTotal) {
-			ullOffset = vec.ullOffset + (ullIndex - (ullTotal - vec.ullSize));
-			break;
-		}
-	}
-
-	return ullOffset;
-}
-
-auto CHexSelection::GetSelEnd()const->ULONGLONG {
-	if (!HasSelection()) {
-		return { };
-	}
-
-	const auto& span = m_vecSelection.back();
-	return span.ullOffset + span.ullSize - 1;
-}
-
-auto CHexSelection::GetSelSize()const->ULONGLONG {
-	if (!HasSelection()) {
-		return { };
-	}
-
-	return m_vecSelection.size() * m_vecSelection[0].ullSize;
-}
-
-auto CHexSelection::GetSelStart()const->ULONGLONG {
+auto CHexSelection::GetFirstOffset()const->std::uint64_t {
 	if (!HasSelection()) {
 		return { };
 	}
 
 	return m_vecSelection.front().ullOffset;
+}
+
+auto CHexSelection::GetLastOffset()const -> std::uint64_t {
+	if (!HasSelection()) {
+		return { };
+	}
+
+	return (std::ranges::max)(m_vecSelection | std::views::transform([](const HEXSPAN& hs) {
+		return hs.ullOffset + hs.ullSize - 1; }));
+}
+
+auto CHexSelection::GetLineLength()const->std::uint32_t {
+	if (!HasSelection()) {
+		return { };
+	}
+
+	return static_cast<std::uint32_t>(m_vecSelection.front().ullSize);
+}
+
+auto CHexSelection::GetOffsetByIndex(std::uint64_t u64Index)const -> std::uint64_t {
+	for (std::uint64_t u64Total { 0 }; const auto& hs : m_vecSelection) {
+		if (u64Index < u64Total + hs.ullSize) {
+			return hs.ullOffset + (u64Index - u64Total);
+		}
+		u64Total += hs.ullSize;
+	}
+
+	return { };
+}
+
+auto CHexSelection::GetSelection()const->SpanCHexSpan {
+	return m_vecSelection;
+}
+
+auto CHexSelection::GetTotalSize()const->std::uint64_t {
+	return std::accumulate(m_vecSelection.begin(), m_vecSelection.end(), std::uint64_t { 0 },
+		[](std::uint64_t u64Summ, const HEXSPAN& hs) {	return u64Summ + hs.ullSize; });
 }
 
 bool CHexSelection::HasSelection()const {
@@ -110,47 +106,60 @@ bool CHexSelection::HasContiguousSel()const {
 	return m_vecSelection.size() == 1;
 }
 
-bool CHexSelection::HitTest(ULONGLONG ullOffset)const {
-	return std::any_of(m_vecSelection.begin(), m_vecSelection.end(),
-		[ullOffset](const HEXSPAN& hs) {
-			return ullOffset >= hs.ullOffset && ullOffset < (hs.ullOffset + hs.ullSize); });
+bool CHexSelection::HitTest(std::uint64_t u64Offset)const {
+	return HitTestSpan(m_vecSelection, u64Offset);
 }
 
-bool CHexSelection::HitTestHighlight(ULONGLONG ullOffset)const {
-	return std::any_of(m_vecSelHighlight.begin(), m_vecSelHighlight.end(),
-		[ullOffset](const HEXSPAN& hs) {
-			return ullOffset >= hs.ullOffset && ullOffset < (hs.ullOffset + hs.ullSize); });
+bool CHexSelection::HitTestHighlight(std::uint64_t u64Offset)const {
+	return HitTestSpan(m_vecSelHighlight, u64Offset);
 }
 
-bool CHexSelection::HitTestRange(const HEXSPAN& hss)const {
-	return std::any_of(m_vecSelection.begin(), m_vecSelection.end(),
-		[&](const HEXSPAN& hs) {
-			return (hss.ullOffset >= hs.ullOffset && hss.ullOffset < (hs.ullOffset + hs.ullSize))
-				|| (hs.ullOffset >= hss.ullOffset && hs.ullOffset < (hss.ullOffset + hss.ullSize))
-				|| (hss.ullOffset + hss.ullSize > hs.ullOffset && hss.ullOffset
-					+ hss.ullSize <= (hs.ullOffset + hs.ullSize));
-		});
+bool CHexSelection::HitTestRange(const HEXSPAN& hs)const {
+	const auto u64RangeEnd = hs.ullOffset + hs.ullSize;
+	for (const auto& item : m_vecSelection) {
+		if (item.ullOffset >= u64RangeEnd) {
+			break; //Vectors are sorted by ullOffset, so no subsequent span can overlap hs.
+		}
+		if (hs.ullOffset < (item.ullOffset + item.ullSize)) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
-void CHexSelection::SetMarkStartEnd(ULONGLONG ullOffset) {
-	if (m_ullMarkStartEnd == (std::numeric_limits<std::uint64_t>::max)()) {
-		m_ullMarkStartEnd = ullOffset; //Setting selection first mark.
+void CHexSelection::SetMarkStartEnd(std::uint64_t u64Offset) {
+	if (m_u64MarkStartEnd == (std::numeric_limits<std::uint64_t>::max)()) {
+		m_u64MarkStartEnd = u64Offset; //Setting selection first mark.
 		return;
 	}
 
-	const auto ullStart = (std::min)(m_ullMarkStartEnd, ullOffset);
-	const auto ullSize = (std::max)(m_ullMarkStartEnd, ullOffset) - ullStart + 1;
-	const HEXSPAN hs { .ullOffset { ullStart }, .ullSize { ullSize } };
+	const auto u64Start = (std::min)(m_u64MarkStartEnd, u64Offset);
+	const auto u64Size = (std::max)(m_u64MarkStartEnd, u64Offset) - u64Start + 1;
+	const HEXSPAN hs { .ullOffset { u64Start }, .ullSize { u64Size } };
 	SetSelection({ &hs, 1 }, false);
-	m_ullMarkStartEnd = (std::numeric_limits<std::uint64_t>::max)(); //Reset back to default.
+	m_u64MarkStartEnd = (std::numeric_limits<std::uint64_t>::max)(); //Reset back to default.
 }
 
 void CHexSelection::SetSelection(SpanCHexSpan spnSel, bool fHighlight) {
-	if (fHighlight) {
-		m_vecSelHighlight.assign(spnSel.begin(), spnSel.end());
-	}
-	else {
+	if (!fHighlight) {
 		m_vecSelHighlight.clear(); //On new selection clear all highlights.
-		m_vecSelection.assign(spnSel.begin(), spnSel.end());
 	}
+
+	auto& vecTarget = fHighlight ? m_vecSelHighlight : m_vecSelection;
+	vecTarget.assign(spnSel.begin(), spnSel.end());
+	std::ranges::sort(vecTarget, { }, &HEXSPAN::ullOffset); //Selection vectors are always sorted in ascending order.
+}
+
+bool CHexSelection::HitTestSpan(SpanCHexSpan spn, std::uint64_t u64Offset) {
+	for (const auto& hs : spn) {
+		if (hs.ullOffset > u64Offset) {
+			break; //Vectors are sorted by ullOffset, so no subsequent span can contain u64Offset.
+		}
+		if (u64Offset < (hs.ullOffset + hs.ullSize)) {
+			return true;
+		}
+	}
+
+	return false;
 }

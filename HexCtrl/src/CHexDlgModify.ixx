@@ -310,7 +310,8 @@ void CHexDlgOpers::OnOK() {
 		if (!pHex->HasSelection())
 			return;
 
-		vecSpan = pHex->GetSelection();
+		const auto spnSel = pHex->GetSelection();
+		vecSpan.assign(spnSel.begin(), spnSel.end());
 	}
 
 	const HEXMODIFY hms { .eModifyMode { MODIFY_OPERATION }, .eOperMode { eOperMode }, .eDataType { eDataType },
@@ -722,7 +723,8 @@ void CHexDlgFillData::OnOK() {
 		if (!pHex->HasSelection())
 			return;
 
-		vecSpan = pHex->GetSelection();
+		const auto spnSel = pHex->GetSelection();
+		vecSpan.assign(spnSel.begin(), spnSel.end());
 	}
 
 	using enum EHexModifyMode;

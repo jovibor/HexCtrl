@@ -598,9 +598,9 @@ Returns tuple of the current scroll ratio and `fLines` flag set by the [`SetScro
 
 ### [](#)GetSelection
 ```cpp
-[[nodiscard]] auto GetSelection()const->VecHexSpan;
+[[nodiscard]] auto GetSelection()const->SpanCHexSpan;
 ```
-Returns `std::vector` with the offsets and sizes of the current selection.
+Returns `SpanCHexSpan` with the offsets and sizes of the current selection.
 
 ### [](#)GetTemplates
 ```cpp

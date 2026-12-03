@@ -439,7 +439,7 @@ namespace HEXCTRL {
 		[[nodiscard]] virtual auto GetPagePos()const -> ULONGLONG = 0;         //Get a page number that the cursor stays at.
 		[[nodiscard]] virtual auto GetPageSize()const -> DWORD = 0;            //Current page size.
 		[[nodiscard]] virtual auto GetScrollRatio()const -> std::tuple<float, bool> = 0; //Get current scroll ratio.
-		[[nodiscard]] virtual auto GetSelection()const -> VecHexSpan = 0;      //Get current selection.
+		[[nodiscard]] virtual auto GetSelection()const -> SpanCHexSpan = 0;    //Get current selection.
 		[[nodiscard]] virtual auto GetTemplates() -> IHexTemplates* = 0;       //Get Templates interface.
 		[[nodiscard]] virtual auto GetUnprintableChar()const -> wchar_t = 0;   //Get unprintable replacement character.
 		[[nodiscard]] virtual auto GetWndHandle(EHexWnd eWnd, bool fCreate = true)const -> HWND = 0; //Get HWND of internal window/dialogs.

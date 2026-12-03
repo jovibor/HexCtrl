@@ -165,7 +165,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetPagePos()const -> ULONGLONG override;
 		[[nodiscard]] auto GetPageSize()const -> DWORD override;
 		[[nodiscard]] auto GetScrollRatio()const -> std::tuple<float, bool> override;
-		[[nodiscard]] auto GetSelection()const -> VecHexSpan override;
+		[[nodiscard]] auto GetSelection()const -> SpanCHexSpan override;
 		[[nodiscard]] auto GetTemplates() -> IHexTemplates* override;
 		[[nodiscard]] auto GetUnprintableChar()const -> wchar_t override;
 		[[nodiscard]] auto GetWndHandle(EHexWnd eWnd, bool fCreate)const -> HWND override;
@@ -692,12 +692,20 @@ void CHexCtrl::ExecuteCmd(EHexCmd eCmd) {
 	case CMD_GROUPDATA_DEC:
 		SetGroupSize(GetGroupSize() - 1);
 		break;
-	case CMD_BKM_ADD:
-		m_DlgBkmMgr.AddBkm(HEXBKM { .vecSpan { HasSelection() ? GetSelection()
-			: VecHexSpan { { GetCaretPosImpl(), 1 } } },
-			.stClr { .clrBk { GetColors().clrBkBkm }, .clrText { GetColors().clrFontBkm } } });
+	case CMD_BKM_ADD: {
+		VecHexSpan vecSpan;
+		if (HasSelection()) {
+			const auto spnSel = GetSelection();
+			vecSpan.assign(spnSel.begin(), spnSel.end());
+		}
+		else {
+			vecSpan.assign({ { GetCaretPosImpl(), 1 } });
+		}
+		m_DlgBkmMgr.AddBkm(HEXBKM { .vecSpan { std::move(vecSpan) }, .stClr { .clrBk { GetColors().clrBkBkm },
+			.clrText { GetColors().clrFontBkm } } });
 		RedrawImpl();
 		break;
+	}
 	case CMD_BKM_REMOVE:
 		m_DlgBkmMgr.RemoveByOffset(GetCaretPosImpl());
 		RedrawImpl();
@@ -1025,11 +1033,11 @@ auto CHexCtrl::GetScrollRatio()const->std::tuple<float, bool> {
 	return { m_flScrollRatio, m_fScrollLines };
 }
 
-auto CHexCtrl::GetSelection()const->VecHexSpan {
+auto CHexCtrl::GetSelection()const->SpanCHexSpan {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return { }; }
 
-	return m_Selection.GetData();
+	return m_Selection.GetSelection();
 }
 
 auto CHexCtrl::GetTemplates()->IHexTemplates* {
@@ -1928,7 +1936,7 @@ void CHexCtrl::ChooseFontDlg() {
 }
 
 void CHexCtrl::ClipboardCopy(EClipboard eType)const {
-	const auto u64SelSize = m_Selection.GetSelSize();
+	const auto u64SelSize = m_Selection.GetTotalSize();
 	if (eType != EClipboard::COPY_OFFSET && u64SelSize == 0) {
 		return;
 	}
@@ -2002,7 +2010,7 @@ void CHexCtrl::ClipboardCopy(EClipboard eType)const {
 
 auto CHexCtrl::ClipboardCopyBase64()const->std::wstring {
 	static constexpr auto pwszBase64Map { L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" };
-	const auto ullSelSize = m_Selection.GetSelSize();
+	const auto ullSelSize = m_Selection.GetTotalSize();
 	std::wstring wstrData;
 	wstrData.reserve(static_cast<std::size_t>(((ullSelSize + 2) / 3) * 4)); //Exact Base64 capacity formula.
 	auto uValA = 0U;
@@ -2029,7 +2037,7 @@ auto CHexCtrl::ClipboardCopyBase64()const->std::wstring {
 
 auto CHexCtrl::ClipboardCopyCArr()const->std::wstring {
 	std::wstring wstrData;
-	const auto ullSelSize = m_Selection.GetSelSize();
+	const auto ullSelSize = m_Selection.GetTotalSize();
 	const auto pwszHexChars = GetHexChars();
 	wstrData.reserve((static_cast<std::size_t>(ullSelSize) * 3) + 64);
 	wstrData = std::format(L"unsigned char data[{}] = {{\r\n", ullSelSize);
@@ -2060,7 +2068,7 @@ auto CHexCtrl::ClipboardCopyCArr()const->std::wstring {
 
 auto CHexCtrl::ClipboardCopyGrepHex()const->std::wstring {
 	std::wstring wstrData;
-	const auto ullSelSize = m_Selection.GetSelSize();
+	const auto ullSelSize = m_Selection.GetTotalSize();
 	const auto pwszHexChars = GetHexChars();
 
 	wstrData.reserve(static_cast<std::size_t>(ullSelSize) * 4);
@@ -2076,7 +2084,7 @@ auto CHexCtrl::ClipboardCopyGrepHex()const->std::wstring {
 
 auto CHexCtrl::ClipboardCopyHex()const->std::wstring {
 	std::wstring wstrData;
-	const auto ullSelSize = m_Selection.GetSelSize();
+	const auto ullSelSize = m_Selection.GetTotalSize();
 	const auto pwszHexChars = GetHexChars();
 
 	wstrData.reserve(static_cast<std::size_t>(ullSelSize) * 2);
@@ -2091,8 +2099,8 @@ auto CHexCtrl::ClipboardCopyHex()const->std::wstring {
 
 auto CHexCtrl::ClipboardCopyHexFmt()const->std::wstring {
 	std::wstring wstrData;
-	const auto ullSelStart = m_Selection.GetSelStart();
-	const auto ullSelSize = m_Selection.GetSelSize();
+	const auto ullSelStart = m_Selection.GetFirstOffset();
+	const auto ullSelSize = m_Selection.GetTotalSize();
 	const auto dwGroupSize = GetGroupSize();
 	const auto dwCapacity = GetCapacityImpl();
 	const auto pwszHexChars = GetHexChars();
@@ -2157,7 +2165,7 @@ auto CHexCtrl::ClipboardCopyHexFmt()const->std::wstring {
 
 auto CHexCtrl::ClipboardCopyHexLE()const->std::wstring {
 	std::wstring wstrData;
-	const auto ullSelSize = m_Selection.GetSelSize();
+	const auto ullSelSize = m_Selection.GetTotalSize();
 	const auto pwszHexChars = GetHexChars();
 
 	wstrData.reserve(static_cast<std::size_t>(ullSelSize) * 2);
@@ -2178,8 +2186,8 @@ auto CHexCtrl::ClipboardCopyPrintScreen()const->std::wstring {
 	if (!m_Selection.HasContiguousSel()) //Only works with contiguous selection.
 		return { };
 
-	const auto ullSelStart = m_Selection.GetSelStart();
-	const auto ullSelSize = m_Selection.GetSelSize();
+	const auto ullSelStart = m_Selection.GetFirstOffset();
+	const auto ullSelSize = m_Selection.GetTotalSize();
 	const auto dwCapacity = GetCapacityImpl();
 	const auto dwGroupSize = GetGroupSize();
 
@@ -2254,7 +2262,7 @@ auto CHexCtrl::ClipboardCopyPrintScreen()const->std::wstring {
 }
 
 auto CHexCtrl::ClipboardCopyTextCP()const->std::wstring {
-	const auto ullSelSize = m_Selection.GetSelSize();
+	const auto ullSelSize = m_Selection.GetTotalSize();
 	std::string strData;
 	strData.reserve(static_cast<std::size_t>(ullSelSize));
 
@@ -2648,14 +2656,14 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 	}
 
 	if (m_hib.fSelection && HasSelection()) {
-		const auto ullSelStart = GetVirtualOffset(m_Selection.GetSelStart());
-		const auto u64SelSize = m_Selection.GetSelSize();
+		const auto ullSelStart = GetVirtualOffset(m_Selection.GetFirstOffset());
+		const auto u64SelSize = m_Selection.GetTotalSize();
 		if (u64SelSize == 1) { //In case of just one byte selected.
 			lmbDraw(L"Selected: ", std::vformat(ut::GetLocale(), fHex ? L"0x{:X} [0x{:X}]" : L"{} [{:L}]",
 				std::make_wformat_args(u64SelSize, ullSelStart)));
 		}
 		else {
-			const auto u64SelEnd = GetVirtualOffset(m_Selection.GetSelEnd());
+			const auto u64SelEnd = GetVirtualOffset(m_Selection.GetLastOffset());
 			lmbDraw(L"Selected: ", std::vformat(ut::GetLocale(), fHex ? L"0x{:X} [0x{:X}-0x{:X}]" : L"{:L} [{:L}-{:L}]",
 				std::make_wformat_args(u64SelSize, ullSelStart, u64SelEnd)));
 		}
@@ -3302,12 +3310,13 @@ void CHexCtrl::DrawPageLines(HDC hDC, ULONGLONG ullStartLine, int iLines)const {
 }
 
 void CHexCtrl::FillWithZeros() {
-	if (!IsDataSetImpl())
+	if (!IsDataSetImpl() || !HasSelection())
 		return;
 
 	std::byte byteZero { 0 };
+	const auto spnSel = GetSelection();
 	ModifyData({ .eModifyMode { EHexModifyMode::MODIFY_REPEAT }, .spnData { &byteZero, sizeof(byteZero) },
-		.vecSpan { GetSelection() } });
+		.vecSpan { VecHexSpan(spnSel.begin(), spnSel.end()) } });
 	RedrawImpl();
 }
 
@@ -3437,9 +3446,9 @@ auto CHexCtrl::GetSelectedLines()const->ULONGLONG {
 		return 0ULL;
 
 	const auto dwCapacity = GetCapacityImpl();
-	const auto ullSelStart = m_Selection.GetSelStart();
-	const auto ullSelEnd = m_Selection.GetSelEnd();
-	const auto ullSelSize = m_Selection.GetSelSize();
+	const auto ullSelStart = m_Selection.GetFirstOffset();
+	const auto ullSelEnd = m_Selection.GetLastOffset();
+	const auto ullSelSize = m_Selection.GetTotalSize();
 	const auto ullModStart = ullSelStart % dwCapacity;
 	const auto ullModEnd = ullSelEnd % dwCapacity;
 	return ullSelSize / dwCapacity + ((ullModStart > (ullModEnd + 1)) ? 2
@@ -3662,8 +3671,8 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 	//across all qualifying spans via SIMD, then handle trailing remainders (and smaller spans)
 	//with ModifyOperScalar.
 	const auto ulSizeOfVec { simd::VecTypeToSize(simd::GetVectorType()) };
-	const bool fAnyVecSpan = std::any_of(hms.vecSpan.begin(), hms.vecSpan.end(),
-		[&](const HEXSPAN& hs) { return hs.ullSize >= ulSizeOfVec; });
+	const bool fAnyVecSpan = std::ranges::any_of(hms.vecSpan, [&](const HEXSPAN& hs) {
+		return hs.ullSize >= ulSizeOfVec; });
 
 	if (fAnyVecSpan) {
 		using PFuncWorker = void(*)(std::byte* pData, const HEXCTRL::HEXMODIFY& hms, HEXCTRL::SpanCByte);
@@ -3726,8 +3735,8 @@ void CHexCtrl::ModifyDataRand(const HEXMODIFY& hms) {
 	const auto uzSizeRandBuff = IsVirtualImpl() ? (std::min)(GetCacheSize(), 1024UL * 1024UL) : (1024UL * 1024UL);
 
 	if (hms.eModifyMode == EHexModifyMode::MODIFY_RAND_FAST) {
-		const bool fAnyLargeSpan = std::any_of(hms.vecSpan.begin(), hms.vecSpan.end(),
-			[&](const HEXSPAN& hs) { return hs.ullSize >= uzSizeRandBuff; });
+		const bool fAnyLargeSpan = std::ranges::any_of(hms.vecSpan, [&](const HEXSPAN& hs) {
+			return hs.ullSize >= uzSizeRandBuff; });
 
 		if (fAnyLargeSpan) {
 			//Fill the uptrRandData buffer with random data of uzSizeRandBuff size.
@@ -3764,8 +3773,8 @@ void CHexCtrl::ModifyDataRand(const HEXMODIFY& hms) {
 	}
 
 	//Fallback / MODIFY_RAND_MT19937: 64-bit chunks across all spans >= 8 bytes, plus trailing byte remainders.
-	const bool fAnyUInt64Span = std::any_of(hms.vecSpan.begin(), hms.vecSpan.end(),
-		[](const HEXSPAN& hs) { return hs.ullSize >= sizeof(std::uint64_t); });
+	const bool fAnyUInt64Span = std::ranges::any_of(hms.vecSpan, [](const HEXSPAN& hs) {
+		return hs.ullSize >= sizeof(std::uint64_t); });
 
 	if (fAnyUInt64Span) {
 		if (!ModifyWorker(hms, lmbRandUInt64, { static_cast<std::byte*>(nullptr), sizeof(std::uint64_t) })) {
@@ -3797,8 +3806,8 @@ void CHexCtrl::ModifyDataRepeat(const HEXMODIFY& hms) {
 	}
 
 	const auto u64SizeToFillWith = hms.spnData.size();
-	const bool fAnyFit = std::any_of(hms.vecSpan.begin(), hms.vecSpan.end(),
-		[&](const HEXSPAN& hs) { return hs.ullSize >= u64SizeToFillWith; });
+	const bool fAnyFit = std::ranges::any_of(hms.vecSpan, [&](const HEXSPAN& hs) {
+		return hs.ullSize >= u64SizeToFillWith; });
 	if (!fAnyFit) {
 		return;
 	}
@@ -3814,8 +3823,8 @@ void CHexCtrl::ModifyDataRepeat(const HEXMODIFY& hms) {
 	//256-byte buffer to amortize call overhead across all qualifying spans, then fill
 	//any trailing remainders (and spans < 256 bytes) directly.
 	constexpr auto ulSizeBuffFastFill { 256U };
-	const bool fAnyLargeSpan = std::any_of(hms.vecSpan.begin(), hms.vecSpan.end(),
-		[&](const HEXSPAN& hs) { return hs.ullSize >= ulSizeBuffFastFill; });
+	const bool fAnyLargeSpan = std::ranges::any_of(hms.vecSpan, [&](const HEXSPAN& hs) {
+		return hs.ullSize >= ulSizeBuffFastFill; });
 
 	//Keeping u64SizeToFillWith < ulSizeBuffFastFill ensures the stack tiling buffer is only created
 	//when it actually expands a smaller pattern (1, 2, 4, 8, 16, 32, 64, or 128 bytes) into a larger 256-byte block.
@@ -3859,7 +3868,7 @@ bool CHexCtrl::ModifyWorker(const HEXMODIFY& hms, const auto& FuncWorker, const 
 	const auto& vecSpan = hms.vecSpan;
 	if (vecSpan.empty()) { return false; }
 
-	const auto u64TotalSize = std::reduce(vecSpan.begin(), vecSpan.end(), std::uint64_t { 0 },
+	const auto u64TotalSize = std::accumulate(vecSpan.begin(), vecSpan.end(), std::uint64_t { 0 },
 		[](std::uint64_t u64Summ, const HEXSPAN& hs) { return u64Summ + hs.ullSize; });
 	const auto u64DataSize = GetDataSizeImpl();
 	assert(u64TotalSize <= u64DataSize);
@@ -4088,7 +4097,7 @@ void CHexCtrl::Print() {
 	dcPrint.SetMapMode(MM_TEXT);
 
 	if (fPrintSelection) {
-		const auto ullSelStart = m_Selection.GetSelStart();
+		const auto ullSelStart = m_Selection.GetFirstOffset();
 		const auto ullLinesToPrint = GetSelectedLines();
 		const auto dwPagesToPrint = static_cast<DWORD>(ullLinesToPrint / iLinesInPage
 			+ ((ullLinesToPrint % iLinesInPage) > 0 ? 1 : 0));
@@ -4340,8 +4349,8 @@ void CHexCtrl::SelAll() {
 
 void CHexCtrl::SelAddDown() {
 	const auto fHasSel = HasSelection();
-	const auto ullSelStart = fHasSel ? m_Selection.GetSelStart() : m_ullCaretPos;
-	const auto ullSelSize = fHasSel ? m_Selection.GetSelSize() : 1;
+	const auto ullSelStart = fHasSel ? m_Selection.GetFirstOffset() : m_ullCaretPos;
+	const auto ullSelSize = fHasSel ? m_Selection.GetTotalSize() : 1;
 	const auto dwCapacity = GetCapacityImpl();
 	ULONGLONG ullClick { };
 	ULONGLONG ullStart { };
@@ -4371,7 +4380,7 @@ void CHexCtrl::SelAddDown() {
 		}
 		};
 
-	if (m_ullCaretPos == m_ullCursorPrev || m_ullCaretPos == ullSelStart || m_ullCaretPos == m_Selection.GetSelEnd()) {
+	if (m_ullCaretPos == m_ullCursorPrev || m_ullCaretPos == ullSelStart || m_ullCaretPos == m_Selection.GetLastOffset()) {
 		lmbSelection();
 	}
 	else {
@@ -4402,8 +4411,8 @@ void CHexCtrl::SelAddDown() {
 
 void CHexCtrl::SelAddLeft() {
 	const auto fHasSel = HasSelection();
-	const auto ullSelStart = fHasSel ? m_Selection.GetSelStart() : m_ullCaretPos;
-	const auto ullSelSize = fHasSel ? m_Selection.GetSelSize() : 1;
+	const auto ullSelStart = fHasSel ? m_Selection.GetFirstOffset() : m_ullCaretPos;
+	const auto ullSelSize = fHasSel ? m_Selection.GetTotalSize() : 1;
 	ULONGLONG ullClick { };
 	ULONGLONG ullStart { };
 	ULONGLONG ullSize { 0ULL };
@@ -4426,7 +4435,7 @@ void CHexCtrl::SelAddLeft() {
 		}
 		};
 
-	if (m_ullCaretPos == m_ullCursorPrev || m_ullCaretPos == ullSelStart || m_ullCaretPos == m_Selection.GetSelEnd()) {
+	if (m_ullCaretPos == m_ullCursorPrev || m_ullCaretPos == ullSelStart || m_ullCaretPos == m_Selection.GetLastOffset()) {
 		lmbSelection();
 	}
 	else {
@@ -4457,8 +4466,8 @@ void CHexCtrl::SelAddLeft() {
 
 void CHexCtrl::SelAddRight() {
 	const auto fHasSel = HasSelection();
-	const auto ullSelStart = fHasSel ? m_Selection.GetSelStart() : m_ullCaretPos;
-	const auto ullSelSize = fHasSel ? m_Selection.GetSelSize() : 1;
+	const auto ullSelStart = fHasSel ? m_Selection.GetFirstOffset() : m_ullCaretPos;
+	const auto ullSelSize = fHasSel ? m_Selection.GetTotalSize() : 1;
 	ULONGLONG ullClick { };
 	ULONGLONG ullStart { };
 	ULONGLONG ullSize { 0ULL };
@@ -4483,7 +4492,7 @@ void CHexCtrl::SelAddRight() {
 		}
 		};
 
-	if (m_ullCaretPos == m_ullCursorPrev || m_ullCaretPos == ullSelStart || m_ullCaretPos == m_Selection.GetSelEnd()) {
+	if (m_ullCaretPos == m_ullCursorPrev || m_ullCaretPos == ullSelStart || m_ullCaretPos == m_Selection.GetLastOffset()) {
 		lmbSelection();
 	}
 	else {
@@ -4518,8 +4527,8 @@ void CHexCtrl::SelAddRight() {
 
 void CHexCtrl::SelAddUp() {
 	const auto fHasSel = HasSelection();
-	const auto ullSelStart = fHasSel ? m_Selection.GetSelStart() : m_ullCaretPos;
-	const auto ullSelSize = fHasSel ? m_Selection.GetSelSize() : 1;
+	const auto ullSelStart = fHasSel ? m_Selection.GetFirstOffset() : m_ullCaretPos;
+	const auto ullSelSize = fHasSel ? m_Selection.GetTotalSize() : 1;
 	const auto dwCapacity = GetCapacityImpl();
 	ULONGLONG ullClick { };
 	ULONGLONG ullStart { };
@@ -4562,7 +4571,7 @@ void CHexCtrl::SelAddUp() {
 		}
 		};
 
-	if (m_ullCaretPos == m_ullCursorPrev || m_ullCaretPos == ullSelStart || m_ullCaretPos == m_Selection.GetSelEnd()) {
+	if (m_ullCaretPos == m_ullCursorPrev || m_ullCaretPos == ullSelStart || m_ullCaretPos == m_Selection.GetLastOffset()) {
 		lmbSelection();
 	}
 	else {
@@ -5024,7 +5033,7 @@ void CHexCtrl::SetUnprintableCharImpl(wchar_t wch, bool fRedraw) {
 
 void CHexCtrl::SnapshotDataForUndo(SpanCHexSpan spnHexSpan) {
 	constexpr auto dwUndoMax { 512U }; //Undo's max limit.
-	const auto u64TotalSize = std::reduce(spnHexSpan.begin(), spnHexSpan.end(), std::uint64_t { 0 },
+	const auto u64TotalSize = std::accumulate(spnHexSpan.begin(), spnHexSpan.end(), std::uint64_t { 0 },
 		[](std::uint64_t u64Summ, const HEXSPAN& hs) { return u64Summ + hs.ullSize; });
 
 	//If modification exceeds max undo size (10MB), clear undo stack to keep history consistent.

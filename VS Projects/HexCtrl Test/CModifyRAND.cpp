@@ -6,7 +6,7 @@ namespace TestHexCtrl {
 	TEST_CLASS(CModifyRAND) {
 private:
 	[[nodiscard]] static bool IsOffsetInSpans(std::uint64_t u64Offset, const VecHexSpan& vecSpan) {
-		return std::any_of(vecSpan.begin(), vecSpan.end(), [u64Offset](const HEXSPAN& hs) {
+		return std::ranges::any_of(vecSpan, [u64Offset](const HEXSPAN& hs) {
 			return u64Offset >= hs.ullOffset && u64Offset < (hs.ullOffset + hs.ullSize);
 		});
 	}

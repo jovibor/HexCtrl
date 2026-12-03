@@ -259,8 +259,8 @@ auto CHexTemplates::ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64
 
 	pTemplate->vecFields = std::move(*optVec);
 	const auto& vecFields = pTemplate->vecFields;
-	pTemplate->iSizeTotal = std::reduce(vecFields.cbegin(), vecFields.cend(), 0,
-		[](auto iTotal, const std::unique_ptr<HEXTEMPLFIELD>& pData) { return iTotal + pData->iSize; });
+	pTemplate->iSizeTotal = std::accumulate(vecFields.cbegin(), vecFields.cend(), 0,
+		[](int iSumm, const std::unique_ptr<HEXTEMPLFIELD>& pData) { return iSumm + pData->iSize; });
 	pTemplate->iTemplateID = CreateIDForNewTemplate();
 	m_vecTemplates.emplace_back(std::move(pTemplateUtr));
 
@@ -1010,11 +1010,12 @@ auto CHexTemplates::TMPLFindFieldName(const VecHexTemplFields& vecFields, std::w
 
 auto CHexTemplates::TMPLGetFieldsTotalSize(const VecHexTemplFields& vecFields)->int {
 	//This method counts total size of all fields in the vecFields recursively.
-	return std::reduce(vecFields.begin(), vecFields.end(), 0, [](auto ullTotal, const std::unique_ptr<HEXTEMPLFIELD>& pField) {
+	return std::accumulate(vecFields.begin(), vecFields.end(), 0, 
+		[](int iSumm, const std::unique_ptr<HEXTEMPLFIELD>& pField) {
 		if (!pField->vecNested.empty()) {
-			return ullTotal + TMPLGetFieldsTotalSize(pField->vecNested);
+			return iSumm + TMPLGetFieldsTotalSize(pField->vecNested);
 		}
-		return ullTotal + pField->iSize; });
+		return iSumm + pField->iSize; });
 }
 
 

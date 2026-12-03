@@ -14,6 +14,7 @@ module;
 #include <format>
 #include <numeric>
 #include <ranges>
+#include <string>
 #include <vector>
 export module HEXCTRL:CHexDlgBkmMgr;
 
@@ -372,7 +373,7 @@ bool CHexDlgBkmMgr::IsNoEsc()const {
 }
 
 bool CHexDlgBkmMgr::IsShowAsHex()const {
-	return m_WndBtnHex.IsChecked();
+	return m_WndBtnHex.IsWindow() && m_WndBtnHex.IsChecked();
 }
 
 void CHexDlgBkmMgr::OnCancel() {
@@ -474,14 +475,13 @@ auto CHexDlgBkmMgr::WMCommand(const MSG& msg) -> INT_PTR {
 }
 
 auto CHexDlgBkmMgr::WMDestroy()->INT_PTR {
-	if (m_pVirtBkm == nullptr) { //Remove only local bookmarks on WMDestroy.
-		RemoveAll();
-	}
+	m_vecBookmarks.clear();
 	m_menuList.DestroyMenu();
-	m_u64Flags = { };
-	m_u64IndexCurr = 0;
 	m_DynLayout.Uninitialize();
 	m_Wnd.Detach();
+	m_u64NextBkmID = 1;
+	m_u64IndexCurr = 0;
+	m_u64Flags = { };
 
 	return TRUE;
 }
@@ -560,20 +560,22 @@ auto CHexDlgBkmMgr::WMNotify(const MSG& msg)->INT_PTR {
 	switch (pNMHDR->idFrom) {
 	case IDC_HEXCTRL_BKMMGR_LIST:
 		switch (pNMHDR->code) {
-		case LVN_COLUMNCLICK: WMNotifyListColumnClick(); break;
-		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); break;
-		case LVN_ITEMCHANGED: WMNotifyListItemChanged(pNMHDR); break;
-		case NM_DBLCLK: WMNotifyListDblClick(pNMHDR); break;
-		case NM_RCLICK: WMNotifyListRClick(pNMHDR); break;
-		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); break;
-		case LISTEX::LISTEX_MSG_SETDATA: WMNotifyListSetData(pNMHDR); break;
-		default: break;
+		case LVN_COLUMNCLICK: WMNotifyListColumnClick(); return TRUE;
+		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); return TRUE;
+		case LVN_ITEMCHANGED: WMNotifyListItemChanged(pNMHDR); return TRUE;
+		case NM_DBLCLK: WMNotifyListDblClick(pNMHDR); return TRUE;
+		case NM_RCLICK: WMNotifyListRClick(pNMHDR); return TRUE;
+		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); return TRUE;
+		case LISTEX::LISTEX_MSG_SETDATA: WMNotifyListSetData(pNMHDR); return TRUE;
+		default:
+			break;
 		}
 		break;
-	default: break;
+	default:
+		break;
 	}
 
-	return TRUE;
+	return FALSE;
 }
 
 void CHexDlgBkmMgr::WMNotifyListColumnClick() {
@@ -821,8 +823,8 @@ void CHexDlgBkmMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 }
 
 auto CHexDlgBkmMgr::GetBkmSize(const HEXBKM& bkm)->std::uint64_t {
-	return std::reduce(bkm.vecSpan.begin(), bkm.vecSpan.end(), 0ULL,
-		[](auto u64Total, const HEXSPAN& hs) { return u64Total + hs.ullSize; });
+	return std::accumulate(bkm.vecSpan.begin(), bkm.vecSpan.end(), std::uint64_t { 0 },
+		[](std::uint64_t u64Summ, const HEXSPAN& hs) { return u64Summ + hs.ullSize; });
 }
 
 bool CHexDlgBkmMgr::IsOffsetInBkm(const HEXBKM& bkm, std::uint64_t u64Offset) {
