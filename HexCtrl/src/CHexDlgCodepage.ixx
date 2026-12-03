@@ -12,6 +12,8 @@ module;
 #include <commctrl.h>
 #include <algorithm>
 #include <format>
+#include <string>
+#include <vector>
 export module HEXCTRL:CHexDlgCodepage;
 
 import :HexUtility;
@@ -29,10 +31,11 @@ namespace HEXCTRL::INTERNAL {
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void ShowWindow(int iCmdShow);
 	private:
+		void EnumCodePages();
 		[[nodiscard]] auto GetHexCtrl()const -> IHexCtrl*;
 		[[nodiscard]] bool IsNoEsc()const;
 		void OnCancel();
-		void UpdateListSelection();
+		void UpdateListSelection(bool fEnsureVisible = true);
 		auto WMActivate(const MSG& msg) -> INT_PTR;
 		auto WMClose() -> INT_PTR;
 		auto WMCommand(const MSG& msg) -> INT_PTR;
@@ -49,14 +52,12 @@ namespace HEXCTRL::INTERNAL {
 		void WMNotifyListGetDispInfo(NMHDR* pNMHDR);
 		void WMNotifyListItemChanged(NMHDR* pNMHDR);
 		void WMNotifyListLinkClick(NMHDR* pNMHDR);
-		static BOOL CALLBACK EnumCodePagesProc(LPWSTR pwszCP);
 	private:
 		struct CODEPAGE {
 			int iCPID { };
 			std::wstring wstrName;
 			UINT uMaxChars { };
 		};
-		inline static CHexDlgCodepage* m_pThis { };
 		HINSTANCE m_hInstRes { };
 		GDIUT::CWnd m_Wnd;
 		GDIUT::CDynLayout m_DynLayout;
@@ -138,6 +139,20 @@ void CHexDlgCodepage::ShowWindow(int iCmdShow) {
 
 //Private methods.
 
+void CHexDlgCodepage::EnumCodePages() {
+	static thread_local CHexDlgCodepage* pThis { };
+	if (pThis != nullptr) {
+		return;
+	}
+	pThis = this;
+	::EnumSystemCodePagesW([](LPWSTR pwszCP) -> BOOL {
+		if (pThis != nullptr && pwszCP != nullptr) {
+			pThis->AddCP(pwszCP);
+		}
+		return TRUE; }, CP_INSTALLED);
+	pThis = nullptr;
+}
+
 auto CHexDlgCodepage::GetHexCtrl()const->IHexCtrl* {
 	return m_pHexCtrl;
 }
@@ -153,14 +168,16 @@ void CHexDlgCodepage::OnCancel() {
 	WMClose();
 }
 
-void CHexDlgCodepage::UpdateListSelection() {
+void CHexDlgCodepage::UpdateListSelection(bool fEnsureVisible) {
 	m_ListEx.SetItemState(-1, 0, LVIS_SELECTED);
-	if (const auto it = std::find_if(m_vecCodePage.begin(), m_vecCodePage.end(),
-		[this](const CODEPAGE& cp) { return cp.iCPID == GetHexCtrl()->GetCodepage(); });
+	if (const auto it = std::ranges::find_if(m_vecCodePage, [this](const CODEPAGE& cp) {
+		return cp.iCPID == GetHexCtrl()->GetCodepage(); });
 		it != m_vecCodePage.end()) {
-		const auto iItem = static_cast<int>(it - m_vecCodePage.begin());
+		const auto iItem = static_cast<int>(std::distance(m_vecCodePage.begin(), it));
 		m_ListEx.SetItemState(iItem, LVIS_SELECTED, LVIS_SELECTED);
-		m_ListEx.EnsureVisible(iItem, FALSE);
+		if (fEnsureVisible) {
+			m_ListEx.EnsureVisible(iItem, FALSE);
+		}
 	}
 }
 
@@ -233,8 +250,7 @@ auto CHexDlgCodepage::WMInitDialog(const MSG& msg)->INT_PTR {
 
 	m_vecCodePage.emplace_back(-1, L"<link=\"https://en.wikipedia.org/wiki/ASCII\">ASCII 7-bit</link> (default)", 1);
 	m_vecCodePage.emplace_back(0, L"Windows Internal UTF-16 (wchar_t)", 4);
-	m_pThis = this;
-	::EnumSystemCodePagesW(EnumCodePagesProc, CP_INSTALLED);
+	EnumCodePages();
 	m_ListEx.SetItemCountEx(static_cast<int>(m_vecCodePage.size()), LVSICF_NOSCROLL);
 
 	m_DynLayout.Initialize(m_Wnd);
@@ -263,42 +279,49 @@ auto CHexDlgCodepage::WMNotify(const MSG& msg)->INT_PTR {
 	const auto pNMHDR = reinterpret_cast<NMHDR*>(msg.lParam);
 	if (pNMHDR->idFrom == IDC_HEXCTRL_CODEPAGE_LIST) {
 		switch (pNMHDR->code) {
-		case LVN_COLUMNCLICK: WMNotifyListColumnClick(); break;
-		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); break;
-		case LVN_ITEMCHANGED: WMNotifyListItemChanged(pNMHDR); break;
-		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); break;
-		case LISTEX::LISTEX_MSG_LINKCLICK: WMNotifyListLinkClick(pNMHDR); break;
+		case LVN_COLUMNCLICK: WMNotifyListColumnClick(); return TRUE;
+		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); return TRUE;
+		case LVN_ITEMCHANGED: WMNotifyListItemChanged(pNMHDR); return TRUE;
+		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); return TRUE;
+		case LISTEX::LISTEX_MSG_LINKCLICK: WMNotifyListLinkClick(pNMHDR); return TRUE;
 		default: break;
 		}
 	}
 
-	return TRUE;
+	return FALSE;
 }
 
 void CHexDlgCodepage::WMNotifyListGetColor(NMHDR* pNMHDR) {
-	if (const auto pLCI = reinterpret_cast<LISTEX::PLISTEXCOLORINFO>(pNMHDR);
-		m_vecCodePage[static_cast<std::size_t>(pLCI->iItem)].uMaxChars > 1) {
-		pLCI->stClr = { RGB(200, 80, 80), RGB(255, 255, 255) };
+	const auto pLCI = reinterpret_cast<LISTEX::PLISTEXCOLORINFO>(pNMHDR);
+	if (pLCI->iItem < 0 || static_cast<std::size_t>(pLCI->iItem) >= m_vecCodePage.size())
 		return;
+
+	if (m_vecCodePage[static_cast<std::size_t>(pLCI->iItem)].uMaxChars > 1) {
+		pLCI->stClr = { RGB(200, 80, 80), RGB(255, 255, 255) };
 	}
 }
 
 void CHexDlgCodepage::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 	const auto pDispInfo = reinterpret_cast<NMLVDISPINFOW*>(pNMHDR);
 	const auto pItem = &pDispInfo->item;
-	if ((pItem->mask & LVIF_TEXT) == 0)
+	if ((pItem->mask & LVIF_TEXT) == 0 || pItem->pszText == nullptr || pItem->cchTextMax <= 0)
 		return;
 
-	const auto iItem = static_cast<std::size_t>(pItem->iItem);
+	if (pItem->iItem < 0 || static_cast<std::size_t>(pItem->iItem) >= m_vecCodePage.size())
+		return;
+
+	const auto& cp = m_vecCodePage[static_cast<std::size_t>(pItem->iItem)];
+	const auto cchMax = static_cast<std::size_t>(pItem->cchTextMax - 1);
+
 	switch (pItem->iSubItem) {
 	case 0: //Code page ID.
-		*std::format_to(pItem->pszText, L"{}", m_vecCodePage[iItem].iCPID) = L'\0';
+		*std::format_to_n(pItem->pszText, cchMax, L"{}", cp.iCPID).out = L'\0';
 		break;
 	case 1: //Name.
-		pItem->pszText = m_vecCodePage[iItem].wstrName.data();
+		pItem->pszText = const_cast<LPWSTR>(cp.wstrName.c_str());
 		break;
 	case 2: //Max chars.
-		*std::format_to(pItem->pszText, L"{}", m_vecCodePage[iItem].uMaxChars) = L'\0';
+		*std::format_to_n(pItem->pszText, cchMax, L"{}", cp.uMaxChars).out = L'\0';
 		break;
 	default:
 		break;
@@ -306,9 +329,14 @@ void CHexDlgCodepage::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 }
 
 void CHexDlgCodepage::WMNotifyListItemChanged(NMHDR* pNMHDR) {
-	if (const auto pLV = reinterpret_cast<LPNMLISTVIEW>(pNMHDR);
-		pLV->iItem != -1 && pLV->iSubItem != -1 && (pLV->uNewState & LVIS_SELECTED)) {
-		GetHexCtrl()->SetCodepage(m_vecCodePage[static_cast<std::size_t>(pLV->iItem)].iCPID);
+	const auto pLV = reinterpret_cast<LPNMLISTVIEW>(pNMHDR);
+	if (pLV->iItem < 0 || static_cast<std::size_t>(pLV->iItem) >= m_vecCodePage.size())
+		return;
+
+	if (pLV->iSubItem != -1 && (pLV->uNewState & LVIS_SELECTED) != 0) {
+		if (const auto pHex = GetHexCtrl(); pHex != nullptr) {
+			pHex->SetCodepage(m_vecCodePage[static_cast<std::size_t>(pLV->iItem)].iCPID);
+		}
 	}
 }
 
@@ -318,6 +346,10 @@ void CHexDlgCodepage::WMNotifyListLinkClick(NMHDR* pNMHDR) {
 }
 
 void CHexDlgCodepage::WMNotifyListColumnClick() {
+	if (m_vecCodePage.size() <= 1) {
+		return;
+	}
+
 	const auto iColumn = m_ListEx.GetSortColumn();
 	const auto fAscending = m_ListEx.GetSortAscending();
 	std::sort(m_vecCodePage.begin() + 1, m_vecCodePage.end(),
@@ -341,11 +373,7 @@ void CHexDlgCodepage::WMNotifyListColumnClick() {
 	});
 
 	if (::IsWindow(m_ListEx.GetHWND())) {
+		UpdateListSelection(false);
 		m_ListEx.RedrawWindow();
 	}
-}
-
-BOOL CHexDlgCodepage::EnumCodePagesProc(LPWSTR pwszCP) {
-	m_pThis->AddCP(pwszCP);
-	return TRUE;
 }
