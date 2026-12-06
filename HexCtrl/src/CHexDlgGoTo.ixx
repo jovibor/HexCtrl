@@ -10,7 +10,6 @@ module;
 #include "res/HexCtrlRes.h"
 #include <Windows.h>
 #include <commctrl.h>
-#include <format>
 export module HEXCTRL:CHexDlgGoTo;
 
 import :HexUtility;
@@ -133,7 +132,17 @@ auto CHexDlgGoTo::GetHexCtrl()const->IHexCtrl* {
 }
 
 auto CHexDlgGoTo::GetGoMode()const->EGoMode {
-	return static_cast<EGoMode>(m_WndCmbMode.GetItemData(m_WndCmbMode.GetCurSel()));
+	const auto iCurSel = m_WndCmbMode.GetCurSel();
+	if (iCurSel == CB_ERR) {
+		return EGoMode::MODE_OFFSET;
+	}
+
+	const auto dwData = m_WndCmbMode.GetItemData(iCurSel);
+	if (dwData == static_cast<DWORD_PTR>(CB_ERR)) {
+		return EGoMode::MODE_OFFSET;
+	}
+
+	return static_cast<EGoMode>(dwData);
 }
 
 void CHexDlgGoTo::GoTo(bool fForward) {
@@ -152,58 +161,108 @@ void CHexDlgGoTo::GoTo(bool fForward) {
 
 	const auto optGoTo = stn::StrToUInt64(wndEdit.GetWndText());
 	if (!optGoTo) {
+		::MessageBoxW(m_Wnd, L"Incorrect number", L"Error", MB_ICONERROR);
 		wndEdit.SetFocus();
-		::MessageBoxW(m_Wnd, L"Invalid number", L"Error", MB_ICONERROR);
+		wndEdit.SendMsg(EM_SETSEL, 0, -1);
 		return;
 	}
 
-	const auto ullGoTo = *optGoTo;
-	const auto iFwdBack = fForward ? 1 : -1;
-	const auto ullOffsetCurr = pHexCtrl->GetCaretPos();
-	const auto ullDataSize = pHexCtrl->GetDataSize();
-	const auto llPageSize = static_cast<LONGLONG>(pHexCtrl->GetPageSize()); //Cast to signed.
-	const auto ullPageRem = llPageSize > 0 ? (ullDataSize % llPageSize) : 0; //Page remaining size. Zero division check.
-	auto ullOffsetResult { 0ULL };
+	const auto u64GoTo = *optGoTo;
+	const auto u64OffsetCurr = pHexCtrl->GetCaretPos();
+	const auto u64DataSize = pHexCtrl->GetDataSize();
+	if (u64DataSize == 0 || u64OffsetCurr >= u64DataSize) {
+		return;
+	}
+
+	const auto u64PageSize = pHexCtrl->GetPageSize();
+	const auto u64PageRem = u64PageSize > 0 ? (u64DataSize % u64PageSize) : 0ULL;
+	auto u64OffsetResult { 0ULL };
+
+	auto lmbAddOffset = [&](std::uint64_t u64Delta) -> bool {
+		if (u64Delta >= u64DataSize - u64OffsetCurr) {
+			return false;
+		}
+		u64OffsetResult = u64OffsetCurr + u64Delta;
+		return true;
+		};
+
+	auto lmbSubOffset = [&](std::uint64_t u64Delta) -> bool {
+		if (u64Delta > u64OffsetCurr) {
+			return false;
+		}
+		u64OffsetResult = u64OffsetCurr - u64Delta;
+		return true;
+		};
 
 	using enum EGoMode;
 	switch (GetGoMode()) {
 	case MODE_OFFSET:
-		ullOffsetResult = pHexCtrl->GetOffset(ullGoTo, false); //Always use flat offset.
+		u64OffsetResult = pHexCtrl->GetOffset(u64GoTo, false); //Always use flat offset.
+		if (u64OffsetResult >= u64DataSize) {
+			return;
+		}
 		break;
 	case MODE_OFFSETFWD:
-		ullOffsetResult = ullOffsetCurr + ullGoTo * iFwdBack;
+		if (!(fForward ? lmbAddOffset(u64GoTo) : lmbSubOffset(u64GoTo))) {
+			return;
+		}
 		break;
 	case MODE_OFFSETBACK:
-		ullOffsetResult = ullOffsetCurr - ullGoTo * iFwdBack;
+		if (!(fForward ? lmbSubOffset(u64GoTo) : lmbAddOffset(u64GoTo))) {
+			return;
+		}
 		break;
 	case MODE_OFFSETEND:
-		ullOffsetResult = ullDataSize - ullGoTo - 1;
+		if (u64GoTo >= u64DataSize) {
+			return;
+		}
+		u64OffsetResult = u64DataSize - u64GoTo - 1;
 		break;
 	case MODE_PAGE:
-		ullOffsetResult = ullGoTo * llPageSize;
+		if (u64PageSize == 0 || u64GoTo > (u64DataSize - 1) / u64PageSize) {
+			return;
+		}
+		u64OffsetResult = u64GoTo * u64PageSize;
 		break;
 	case MODE_PAGEFWD:
-		ullOffsetResult = ullOffsetCurr + ullGoTo * llPageSize * iFwdBack;
+		if (u64PageSize == 0 || u64GoTo > u64DataSize / u64PageSize) {
+			return;
+		}
+		if (!(fForward ? lmbAddOffset(u64GoTo * u64PageSize) : lmbSubOffset(u64GoTo * u64PageSize))) {
+			return;
+		}
 		break;
 	case MODE_PAGEBACK:
-		ullOffsetResult = ullOffsetCurr - ullGoTo * llPageSize * iFwdBack;
+		if (u64PageSize == 0 || u64GoTo > u64DataSize / u64PageSize) {
+			return;
+		}
+		if (!(fForward ? lmbSubOffset(u64GoTo * u64PageSize) : lmbAddOffset(u64GoTo * u64PageSize))) {
+			return;
+		}
 		break;
-	case MODE_PAGEEND:
-		ullOffsetResult = ullDataSize - (ullPageRem > 0 ? ullPageRem : llPageSize) - ullGoTo * llPageSize;
+	case MODE_PAGEEND: {
+		if (u64PageSize == 0) {
+			return;
+		}
+		const auto u64LastPageSize = u64PageRem > 0 ? u64PageRem : u64PageSize;
+		if (u64LastPageSize > u64DataSize) {
+			return;
+		}
+		const auto u64LastPageStart = u64DataSize - u64LastPageSize;
+		if (u64GoTo > u64LastPageStart / u64PageSize) {
+			return;
+		}
+		u64OffsetResult = u64LastPageStart - u64GoTo * u64PageSize;
 		break;
+	}
 	default:
-		break;
-	};
-
-	m_fRepeat = true;
-
-	if (ullOffsetResult >= ullDataSize) { //Overflow.
 		return;
 	}
 
-	pHexCtrl->SetCaretPos(ullOffsetResult);
-	if (!pHexCtrl->IsOffsetVisible(ullOffsetResult)) {
-		pHexCtrl->GoToOffset(ullOffsetResult);
+	m_fRepeat = true;
+	pHexCtrl->SetCaretPos(u64OffsetResult);
+	if (!pHexCtrl->IsOffsetVisible(u64OffsetResult)) {
+		pHexCtrl->GoToOffset(u64OffsetResult);
 	}
 }
 
