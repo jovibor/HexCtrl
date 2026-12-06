@@ -97,6 +97,7 @@
   * [HEXMENUINFO](#hexmenuinfo)
   * [HEXMODIFY](#hexmodify)
   * [HEXSPAN](#hexspan)
+  * [HEXTEMPLATEAPPLIED](#hextemplateapplied)
   * [HEXTEMPLATELIMIT](#hextemplatelimit)
   * [HEXVISION](#hexvision)
   </details>
@@ -173,7 +174,7 @@ To build **HexCtrl** from the sources:
 1. Add all files from the `HexCtrl` folder into your project
 1. Make sure to disable the **Precompiled Header** usage for all `*.ixx` files in the project
 1. Add `#include "HexCtrl.h"`
-1. Declare **HexCtrl** object: `auto myHex { HEXCTRL::CreateHexCtrl() };`
+1. Declare **HexCtrl** object: `auto m_myHex { HEXCTRL::CreateHexCtrl() };`
 1. [Create](#creating) control instance
 
 > [!NOTE]
@@ -213,7 +214,7 @@ You can do it manually in your project settings, or with the help of this macro,
 ### [](#)Classic Approach
 First you need to create **HexCtrl** object:
 ```cpp
-auto myHex { HEXCTRL::CreateHexCtrl() };
+auto m_myHex { HEXCTRL::CreateHexCtrl() };
 ```
 Then call the [`Create`](#create) method, which takes the [`HEXCREATE`](#hexcreate) struct with the all necessary information for the **HexCtrl** creation. The `HEXCREATE::dwStyle` and `dwExStyle` are [window](https://docs.microsoft.com/en-us/windows/win32/winmsg/window-styles) and [extended window](https://docs.microsoft.com/en-us/windows/win32/winmsg/extended-window-styles) styles respectively, set these styles according to your needs. For all available options see the [`HEXCREATE`](#hexcreate) struct description.
 
@@ -246,23 +247,23 @@ This is the main factory function for creating **HexCtrl** object. The `IHexCtrl
 ## [](#)Setting Data
 To set a data for the **HexCtrl** the [`SetData`](#setdata) method is used. The code below shows how to construct `HexCtrl` object and display first `0x1FF` bytes of the current app's memory:
 ```cpp
-IHexCtrlPtr myHex { CreateHexCtrl() };
+IHexCtrlPtr m_myHex { CreateHexCtrl() };
 
 HEXCREATE hcs;
 hcs.hWndParent = m_hWnd;
 hcs.rect = {0, 0, 600, 400}; //Window rect.
-myHex->Create(hcs);
+m_myHex->Create(hcs);
 
 HEXDATA hds;
 hds.spnData = { reinterpret_cast<std::byte*>(GetModuleHandle(nullptr)), 0x1FF };
-myHex->SetData(hds);
+m_myHex->SetData(hds);
 ```
 The next example shows how to display `std::string`'s text as hex data:
 ```cpp
 std::string str = "My string";
 HEXDATA hds;
 hds.spnData = { reinterpret_cast<std::byte*>(str.data()), str.size() };
-myHex->SetData(hds);
+m_myHex->SetData(hds);
 ```
 
 ## [](#)Virtual Data Mode
@@ -446,7 +447,7 @@ This is the main initialization method. It takes a [`HEXCREATE`](#hexcreate) str
 
 ### [](#)CreateDialogCtrl
 ```cpp
-bool CreateDialogCtrl(UINT uCtrlID, HWND hwndDlg);
+bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent);
 ```
 Creates **HexCtrl** from a **Custom Control** dialog's template. It takes the control ID and dialog's window handle as arguments. See **[Creating](#in-dialog)** section for more info.
 
@@ -709,7 +710,7 @@ The **HexCtrl** has many internal dialog windows. In order for dialog keyboard n
 ```cpp
 while (GetMessageW(&msg, nullptr, 0, 0)) {
     if (!TranslateAcceleratorW(msg.hwnd, hAccelTable, &msg)) {
-        if (!m_pHexCtrl->PreTranslateMsg(&msg)) { //Process further only if it returns false.
+        if (!m_myHex->PreTranslateMsg(&msg)) { //Process further only if it returns false.
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
@@ -744,7 +745,7 @@ Sets extra space to add between chars, in pixels.
 
 ### [](#)SetCodepage
 ```cpp
-void SetCodepage(int iCodePage);
+void SetCodepage(int iCodepage);
 ```
 Sets the code page for the **HexCtrl**'s text area. Takes [code page identifier](https://docs.microsoft.com/en-us/windows/win32/intl/code-page-identifiers) as an argument, or `-1` for default ASCII-only characters.  
 
@@ -753,7 +754,7 @@ Code page identifier must represent [Single-byte Character Set](https://docs.mic
 
 ### [](#)SetColors
 ```cpp
-void SetColors(const HEXCOLORS& clr);
+void SetColors(const HEXCOLORS& hc);
 ```
 Sets all the colors for the control. Takes [`HEXCOLORS`](#hexcolors) as the argument.
 
@@ -851,7 +852,7 @@ Sets the scroll amount for one scroll-page. Page is the one mouse-wheel tick or 
 
 ### [](#)SetSelection
 ```cpp
-void SetSelection(SpanHexSpan spnSel, bool fRedraw = true, bool fHighlight = false);
+void SetSelection(SpanCHexSpan spnSel, bool fRedraw = true, bool fHighlight = false);
 ```
 Sets current selection or highlight in the selection, if `fHighlight` is `true`.
 
@@ -896,8 +897,8 @@ The member `vecSpan` is of a `std::vector<HEXSPAN>` type because a bookmark may 
 Bookmark information struct.
 ```cpp
 struct HEXBKMINFO {
-    NMHDR   hdr { };  //Standard Windows header.
-    PHEXBKM pBkm { }; //Bookmark pointer.
+    NMHDR    hdr { };  //Standard Windows header.
+    PCHEXBKM pBkm { }; //Bookmark pointer.
 };
 using PHEXBKMINFO = HEXBKMINFO*;
 ```
@@ -917,9 +918,9 @@ using PHEXCOLOR = HEXCOLOR*;
 Struct for hex chunks' color information.
 ```cpp
 struct HEXCOLORINFO {
-    NMHDR     hdr { };       //Standard Windows header.
-    ULONGLONG ullOffset { }; //Offset for the color.
-    HEXCOLOR  stClr;         //Colors of the given offset.
+    NMHDR         hdr { };       //Standard Windows header.
+    std::uint64_t ullOffset { }; //Offset for the color.
+    HEXCOLOR      stClr;         //Colors of the given offset.
 };
 ```
 
@@ -1004,7 +1005,7 @@ struct HEXDATA {
 };
 ```
 #### Members:
-**ULONGLONG ullMaxVirtOffset**  
+**std::uint64_t ullMaxVirtOffset**  
 
 Used to set maximum virtual data offset in virtual data mode. This is needed for the offset digits amount calculation.
 
@@ -1029,24 +1030,14 @@ struct HEXHITTEST {
 ```
 
 ### [](#)HEXINFOBAR
-This tiny flag structure is used in the [ShowInfoBar](#showinfobar) method to set what data to show in the InfoBar.
-
-### [](#)HEXMODIFY
-This struct is used to represent data modification parameters.  
-When eModifyMode is set to `MODIFY_ONCE`, bytes from `spnData.data()` just replace corresponding data bytes as is.
-If `eModifyMode` is equal to `MODIFY_REPEAT` then block by block replacement takes place within each span in `vecSpan`.
-> [!NOTE]
-> If a span in the vecSpan has `ullSize` == 7, `spnData` is `030405`, and the original bytes are all zeros, then after the modification the bytes in that span will be `03040503040500`.
-
-If `eModifyMode` is equal to `MODIFY_OPERATION`, then eOperMode shows what operation is performed on the data. 
+This tiny flag structure is used in the [`ShowInfoBar`](#showinfobar) method to set what data to show in the InfoBar.
 ```cpp
-struct HEXMODIFY {
-    EHexModifyMode eModifyMode { };      //Modify mode.
-    EHexOperMode   eOperMode { };        //Operation mode, used if eModifyMode == MODIFY_OPERATION.
-    EHexDataType   eDataType { };        //Data type of the underlying data, used if eModifyMode == MODIFY_OPERATION.
-    SpanCByte      spnData;              //Span of the data to modify with.
-    VecHexSpan     vecSpan;              //Vector of data offsets and sizes to modify.
-    bool           fBigEndian { false }; //Treat data as the big endian, used if eModifyMode == MODIFY_OPERATION.
+struct HEXINFOBAR {
+    bool fCaret : 1 {true};
+    bool fPage : 1 {true};
+    bool fSelection : 1 {true};
+    bool fMutable : 1 {true};
+    bool fDataSize : 1 {true};
 };
 ```
 
@@ -1062,6 +1053,25 @@ struct HEXMENUINFO {
 using PHEXMENUINFO = HEXMENUINFO*;
 ```
 
+### [](#)HEXMODIFY
+This struct is used to represent data modification parameters.  
+When eModifyMode is set to `MODIFY_ONCE`, bytes from `spnData.data()` just replace corresponding data bytes as is.
+If `eModifyMode` is equal to `MODIFY_REPEAT` then block by block replacement takes place within each span in `vecSpan`.
+> [!NOTE]
+> If a span in the vecSpan has `ullSize` == 7, `spnData` is `030405`, and the original bytes are all zeros, then after the modification the bytes in that span will be `03040503040500`.
+
+If `eModifyMode` is equal to `MODIFY_OPERATION`, then eOperMode shows what operation is performed on the data. 
+```cpp
+struct HEXMODIFY {
+    EHexModifyMode eModifyMode { };      //Modify mode.
+    EHexOperMode   eOperMode { };        //Operation mode, used if eModifyMode == MODIFY_OPERATION.
+    EHexDataType   eDataType { };        //Data type of the underlying data, used if eModifyMode == MODIFY_OPERATION.
+    SpanCByte      spnData;              //Span of the data to modify with, operation data.
+    VecHexSpan     vecSpan;              //Vector of data offsets and sizes to modify.
+    bool           fBigEndian { false }; //Treat data as the big endian, used if eModifyMode == MODIFY_OPERATION.
+};
+```
+
 ### [](#)HEXSPAN
 This struct is used mostly in selection and bookmarking routines. It holds offset and size of the data region.
 ```cpp
@@ -1071,6 +1081,16 @@ struct HEXSPAN {
 };
 using VecHexSpan = std::vector<HEXSPAN>;
 using SpanCHexSpan = std::span<const HEXSPAN>;
+```
+
+### [](#)HEXTEMPLATEAPPLIED
+This struct holds the template file path and applied offset, returned by [`IHexTemplates::GetAllApplied`](#ihextemplatesgetallapplied).
+```cpp
+struct HEXTEMPLATEAPPLIED {
+    std::wstring  wstrFilePath;
+    std::uint64_t u64Offset { };
+};
+using VecHexTemplatesApplied = std::vector<HEXTEMPLATEAPPLIED>;
 ```
 
 ### [](#)HEXTEMPLATELIMIT
@@ -1122,36 +1142,36 @@ hbs.vecSpan.emplace_back(0x1, 10);
 hbs.stClr.clrBk = RGB(0, 255, 0);
 hbs.stClr.clrText = RGB(255, 255, 255);
 hbs.wstrDesc = L"My bookmark, with green bk and white text.";
-myHex->GetBookmarks()->AddBkm(hbs);
+m_myHex->GetBookmarks()->AddBkm(hbs);
 ```
 
 #### [](#)IHexBookmarks::GetAllBkms
 ```cpp
-auto GetAllBkms()const->SpanCHexBkm;
+[[nodiscard]] auto GetAllBkms()const->SpanCHexBkm;
 ```
 Returns span of all bookmarks.
 
 #### [](#)IHexBookmarks::GetByID
 ```cpp
-auto GetByID(ULONGLONG ullID)->PCHEXBKM;
+[[nodiscard]] auto GetByID(std::uint64_t u64ID)const->PCHEXBKM;
 ```
 Get bookmark by ID.
 
 #### [](#)IHexBookmarks::GetByIndex
 ```cpp
-auto GetByIndex(ULONGLONG ullIndex)->PCHEXBKM;
+[[nodiscard]] auto GetByIndex(std::uint64_t u64Index)const->PCHEXBKM;
 ```
 Get bookmark by index.
 
 #### [](#)IHexBookmarks::GetCount
 ```cpp
-ULONGLONG GetCount()const;
+[[nodiscard]] auto GetCount()const->std::uint64_t;
 ```
 Get bookmarks' count.
 
 #### [](#)IHexBookmarks::HitTest
 ```cpp
-auto HitTest(ULONGLONG ullOffset)->PCHEXBKM;
+[[nodiscard]] auto HitTest(std::uint64_t u64Offset)const->PCHEXBKM;
 ```
 Test given offset and retrieves a pointer to [`HEXBKM`](#hexbkm) if offset contains a bookmark.
 
@@ -1163,7 +1183,7 @@ Removes all bookmarks.
 
 #### [](#)IHexBookmarks::RemoveByID
 ```cpp
-void RemoveByID(ULONGLONG ullID);
+void RemoveByID(std::uint64_t u64ID);
 ```
 Removes bookmark with the given ID.
 
@@ -1173,12 +1193,125 @@ void SetVirtualBkm(IHexVirtBookmarks* pVirtBkm);
 ```
 Sets a pointer for working in the [Virtual Bookmarks](#virtual-bookmarks) mode. To disable this mode and revert back to classical approach set the `nullptr`.
 
+#### [](#)IHexBookmarks::UpdateBkm
+```cpp
+void UpdateBkm(const HEXBKM& bkm);
+```
+Updates given bookmark.
 
 ### [](#)IHexTemplates
 This interface is responsible for templates machinery in the **HexCtrl**. It can be obtained using the [`GetTemplates`](#gettemplates) method.
 
+#### [](#)IHexTemplates::AddTemplateFile
+```cpp
+bool AddTemplateFile(const wchar_t* pwszFilePath);
+```
+Adds a template `.json` file to the internal list of templates. Returns `true` on success.
+
+#### [](#)IHexTemplates::ApplyTemplate
+```cpp
+auto ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset)->std::optional<std::uint64_t>;
+```
+Applies the specified template starting at `u64Offset` and returns an optional applied template ID (`u64TemplateID`) on success.
+
+#### [](#)IHexTemplates::DisapplyAll
+```cpp
+void DisapplyAll();
+```
+Disapplies all currently applied templates from the data.
+
+#### [](#)IHexTemplates::DisapplyByID
+```cpp
+void DisapplyByID(std::uint64_t u64TemplateID);
+```
+Disapplies an applied template by its `u64TemplateID` (returned by [`ApplyTemplate`](#ihextemplatesapplytemplate)).
+
+#### [](#)IHexTemplates::DisapplyByOffset
+```cpp
+void DisapplyByOffset(std::uint64_t u64Offset);
+```
+Disapplies any template applied at the given `u64Offset`.
+
+#### [](#)IHexTemplates::GetAllApplied
+```cpp
+[[nodiscard]] auto GetAllApplied()const->VecHexTemplatesApplied;
+```
+Returns a `std::vector<HEXTEMPLATEAPPLIED>` containing the file paths and offsets of all currently applied templates.
+
+#### [](#)IHexTemplates::GetTemplateFilesList
+```cpp
+[[nodiscard]] auto GetTemplateFilesList()const->std::vector<std::wstring>;
+```
+Returns a list of file paths for all templates currently loaded in the internal list.
+
+#### [](#)IHexTemplates::RemoveAllTemplates
+```cpp
+void RemoveAllTemplates();
+```
+Disapplies all active templates and clears the internal template files list.
+
+#### [](#)IHexTemplates::RemoveTemplateFile
+```cpp
+void RemoveTemplateFile(const wchar_t* pwszFilePath);
+```
+Removes the specified template file from the internal list.
+
+#### [](#)IHexTemplates::ShowTooltips
+```cpp
+void ShowTooltips(bool fShow);
+```
+Enables or disables tooltips when hovering over applied template fields.
+
 ### [](#)IHexVirtBookmarks
-This interface is used in the `IHexBookmarks::SetVirtualBkm` method, to enable [Virtual Bookmarks](#virtual-bookmarks) mode.
+This interface is used in the [`IHexBookmarks::SetVirtualBkm`](#ihexbookmarkssetvirtualbkm) method to enable [Virtual Bookmarks](#virtual-bookmarks) mode. Derive your own class from `IHexVirtBookmarks` and implement all of its pure virtual methods to manage bookmark storage externally.
+
+#### [](#)IHexVirtBookmarks::OnHexBkmAdd
+```cpp
+virtual auto OnHexBkmAdd(const HEXBKM& bkm)->std::uint64_t = 0;
+```
+Called when a new bookmark is added. Should store the bookmark and return its unique ID.
+
+#### [](#)IHexVirtBookmarks::OnHexBkmGetByID
+```cpp
+[[nodiscard]] virtual auto OnHexBkmGetByID(std::uint64_t u64ID)->PCHEXBKM = 0;
+```
+Called to retrieve a pointer to a [`HEXBKM`](#hexbkm) structure by its ID, or `nullptr` if not found.
+
+#### [](#)IHexVirtBookmarks::OnHexBkmGetByIndex
+```cpp
+[[nodiscard]] virtual auto OnHexBkmGetByIndex(std::uint64_t u64Index)->PCHEXBKM = 0;
+```
+Called to retrieve a pointer to a [`HEXBKM`](#hexbkm) structure by its zero-based index, or `nullptr` if out of range.
+
+#### [](#)IHexVirtBookmarks::OnHexBkmGetCount
+```cpp
+[[nodiscard]] virtual auto OnHexBkmGetCount()->std::uint64_t = 0;
+```
+Called to retrieve the total count of bookmarks.
+
+#### [](#)IHexVirtBookmarks::OnHexBkmHitTest
+```cpp
+[[nodiscard]] virtual auto OnHexBkmHitTest(std::uint64_t u64Offset)->PCHEXBKM = 0;
+```
+Called to check whether `u64Offset` falls within any bookmark. Should return a pointer to the matching [`HEXBKM`](#hexbkm), or `nullptr` otherwise.
+
+#### [](#)IHexVirtBookmarks::OnHexBkmRemoveAll
+```cpp
+virtual void OnHexBkmRemoveAll() = 0;
+```
+Called when all bookmarks are requested to be removed.
+
+#### [](#)IHexVirtBookmarks::OnHexBkmRemoveByID
+```cpp
+virtual void OnHexBkmRemoveByID(std::uint64_t u64ID) = 0;
+```
+Called to remove the bookmark matching `u64ID`.
+
+#### [](#)IHexVirtBookmarks::OnHexBkmUpdate
+```cpp
+virtual void OnHexBkmUpdate(const HEXBKM& bkm) = 0;
+```
+Called when an existing bookmark's properties (such as description, spans, or colors) are updated.
 
 ### [](#)IHexVirtColors
 ```cpp

@@ -422,8 +422,7 @@ void CHexDlgSearch::ShowWindow(int iCmdShow) {
 
 void CHexDlgSearch::AddToList(ULONGLONG ullOffset) {
 	int iHighlight { -1 };
-	if (const auto it = std::find(m_vecSearchRes.begin(), m_vecSearchRes.end(), ullOffset);
-		it == m_vecSearchRes.end()) { //Max-found search occurences.
+	if (const auto it = std::ranges::find(m_vecSearchRes, ullOffset); it == m_vecSearchRes.end()) { //Max-found search occurences.
 		if (m_vecSearchRes.size() < static_cast<std::size_t>(m_dwLimit)) {
 			m_vecSearchRes.emplace_back(ullOffset);
 			iHighlight = static_cast<int>(m_vecSearchRes.size());
@@ -1682,8 +1681,8 @@ void CHexDlgSearch::Search() {
 	m_fFound = false;
 	bool fReplacedSingle { false };
 
-	{ //ut::SafeSetRedraw scope.
-		const ut::SafeSetRedraw srguard(pHexCtrl);
+	{ //ut::CSafeRedraw scope.
+		const ut::CSafeRedraw srguard(pHexCtrl);
 		if (m_fReplace) {
 			if (m_fAll) {
 				ReplaceAll();
@@ -1720,7 +1719,7 @@ void CHexDlgSearch::Search() {
 			if (m_fReplace) {
 				wstrInfo = std::format(ut::GetLocale(), L"{:L} occurrence(s) replaced.", m_dwReplaced);
 				m_dwReplaced = 0;
-				pHexCtrl->Redraw(); //Redraw after SafeSetRedraw has restored drawing.
+				pHexCtrl->Redraw(); //Redraw after CSafeRedraw has restored drawing.
 			}
 			else {
 				wstrInfo = std::format(ut::GetLocale(), L"Found {:L} occurrences.", m_dwCount);

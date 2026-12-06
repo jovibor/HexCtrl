@@ -10,7 +10,9 @@ module;
 #include "res/HexCtrlRes.h"
 #include <Windows.h>
 #include <commctrl.h>
+#include <algorithm>
 #include <bit>
+#include <concepts>
 #include <format>
 #include <limits>
 export module HEXCTRL:CHexDlgDataInterp;
@@ -25,7 +27,7 @@ namespace HEXCTRL::INTERNAL {
 		void DestroyDlg();
 		void DisableHighlight();
 		[[nodiscard]] auto GetDlgItemHandle(EHexDlgItem eItem)const -> HWND;
-		[[nodiscard]] auto GetHighlightSize()const -> DWORD;
+		[[nodiscard]] auto GetHighlightSize()const -> std::uint32_t;
 		[[nodiscard]] auto GetHWND()const -> HWND;
 		void Initialize(IHexCtrl &HexCtrl, HINSTANCE hInstRes);
 		[[nodiscard]] bool HasHighlight()const;
@@ -51,10 +53,11 @@ namespace HEXCTRL::INTERNAL {
 		void OnCheckBigEndian();
 		void RedrawHexCtrl()const;
 		[[nodiscard]] bool SetDataBinary(std::wstring_view wsv)const;
-		template<typename T> requires ut::TSize1248<T>
+		template<ut::TSize1248 T>
 		[[nodiscard]] bool SetDataNUMBER(std::wstring_view wsv)const;
-		[[nodiscard]] bool SetDataTime32(std::wstring_view wsv)const;
-		[[nodiscard]] bool SetDataTime64(std::wstring_view wsv)const;
+		template<typename T>
+			requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+		[[nodiscard]] bool SetDataTimeT(std::wstring_view wsv)const;
 		[[nodiscard]] bool SetDataFILETIME(std::wstring_view wsv)const;
 		[[nodiscard]] bool SetDataOLEDATETIME(std::wstring_view wsv)const;
 		[[nodiscard]] bool SetDataJAVATIME(std::wstring_view wsv)const;
@@ -66,33 +69,28 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool SetDataASCII(std::wstring_view wsv)const;
 		[[nodiscard]] bool SetDataUTF8(std::wstring_view wsv)const;
 		[[nodiscard]] bool SetDataUTF16(std::wstring_view wsv)const;
-		template <ut::TSize1248 T> void SetTData(T tData)const;
+		template <ut::TSize1248 T>
+		void SetTData(T tData)const;
 		void SetHighlightSize(std::uint32_t u32Size);
-		void ShowValueBinary();
-		void ShowValueInt8(SpanCByte spn);
-		void ShowValueUInt8(SpanCByte spn);
-		void ShowValueInt16(SpanCByte spn);
-		void ShowValueUInt16(SpanCByte spn);
-		void ShowValueInt32(SpanCByte spn);
-		void ShowValueUInt32(SpanCByte spn);
-		void ShowValueInt64(SpanCByte spn);
-		void ShowValueUInt64(SpanCByte spn);
-		void ShowValueFloat(SpanCByte spn);
-		void ShowValueDouble(SpanCByte spn);
-		void ShowValueTime32(SpanCByte spn);
-		void ShowValueTime64(SpanCByte spn);
-		void ShowValueFILETIME(SpanCByte spn);
-		void ShowValueOLEDATETIME(SpanCByte spn);
-		void ShowValueJAVATIME(SpanCByte spn);
-		void ShowValueMSDOSTIME(SpanCByte spn);
-		void ShowValueMSDTTMTIME(SpanCByte spn);
-		void ShowValueSYSTEMTIME(SpanCByte spn);
-		void ShowValueGUID(SpanCByte spn);
-		void ShowValueGUIDTIME(SpanCByte spn);
-		void ShowValueASCII(SpanCByte spn);
-		void ShowValueUTF8(SpanCByte spn);
-		void ShowValueUTF16(SpanCByte spn);
+		void ShowListDataBinary(SpanCByte spn);
+		template<ut::TSize1248 T>
+		void ShowListDataNUMBER(EName eName, SpanCByte spn);
+		template<typename T>
+			requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+		void ShowListDataTimeT(EName eName, SpanCByte spn);
+		void ShowListDataFILETIME(SpanCByte spn);
+		void ShowListDataOLEDATETIME(SpanCByte spn);
+		void ShowListDataJAVATIME(SpanCByte spn);
+		void ShowListDataMSDOSTIME(SpanCByte spn);
+		void ShowListDataMSDTTMTIME(SpanCByte spn);
+		void ShowListDataSYSTEMTIME(SpanCByte spn);
+		void ShowListDataGUID(SpanCByte spn);
+		void ShowListDataGUIDTIME(SpanCByte spn);
+		void ShowListDataASCII(SpanCByte spn);
+		void ShowListDataUTF8(SpanCByte spn);
+		void ShowListDataUTF16(SpanCByte spn);
 		void UpdateDateTimeFormat();
+		void UpdateHighlightSize();
 		void UpdateListData(); //Internal method without any window checks.
 		auto WMActivate(const MSG& msg) -> INT_PTR;
 		auto WMClose() -> INT_PTR;
@@ -110,6 +108,7 @@ namespace HEXCTRL::INTERNAL {
 		void WMNotifyListGetDispInfo(NMHDR* pNMHDR);
 		void WMNotifyListItemChanged(NMHDR* pNMHDR);
 		void WMNotifyListSetData(NMHDR* pNMHDR);
+		[[nodiscard]] static bool IsSingleUnicodeCodePoint(std::wstring_view wsv)noexcept;
 	private:
 		HINSTANCE m_hInstRes { };
 		GDIUT::CWnd m_Wnd;
@@ -119,10 +118,10 @@ namespace HEXCTRL::INTERNAL {
 		LISTEX::CListEx m_ListEx;
 		std::vector<LISTDATA> m_vecData;
 		IHexCtrl* m_pHexCtrl { };
-		ULONGLONG m_ullOffset { };
+		std::uint64_t m_u64Offset { };
 		std::uint64_t m_u64Flags { }; //Data from SetDlgProperties.
-		DWORD m_dwHighlightSize { };  //Size of the data to highlight in the HexCtrl.
-		DWORD m_dwDateFormat { };     //Date format.
+		std::uint32_t m_dwHighlightSize { };  //Size of the data to highlight in the HexCtrl.
+		std::uint32_t m_dwDateFormat { };     //Date format.
 		wchar_t m_wchDateSepar { };   //Date separator.
 		EName m_eCurrField { };       //Currently selected field in the list.
 	};
@@ -223,7 +222,7 @@ auto CHexDlgDataInterp::GetDlgItemHandle(EHexDlgItem eItem)const->HWND {
 	}
 }
 
-auto CHexDlgDataInterp::GetHighlightSize()const->DWORD {
+auto CHexDlgDataInterp::GetHighlightSize()const->std::uint32_t {
 	return m_dwHighlightSize;
 }
 
@@ -334,18 +333,11 @@ void CHexDlgDataInterp::OnCancel() {
 
 void CHexDlgDataInterp::OnCheckHex() {
 	UpdateListData();
-
-	//To ensure that data is highlighted in the HexCtrl, even if check-box was clicked on inactive dialog.
-	SetHighlightSize(GetCurrFieldSize());
 	RedrawHexCtrl();
 }
 
 void CHexDlgDataInterp::OnCheckBigEndian() {
-	UpdateListData();
-
-	//To ensure that data is highlighted in the HexCtrl, even if check-box was clicked on inactive dialog.
-	SetHighlightSize(GetCurrFieldSize());
-	RedrawHexCtrl();
+	OnCheckHex(); //They are the same.
 }
 
 void CHexDlgDataInterp::RedrawHexCtrl()const {
@@ -364,7 +356,7 @@ bool CHexDlgDataInterp::SetDataBinary(std::wstring_view wsv)const {
 
 	using enum EName;
 	switch (GetCurrFieldName()) {
-	case NAME_INT8: case NAME_UINT8:
+	case NAME_INT8: case NAME_UINT8: case NAME_ASCII:
 		SetTData(*stn::StrToUInt8(wstr, 2));
 		return true;
 	case NAME_INT16: case NAME_UINT16:
@@ -386,21 +378,17 @@ bool CHexDlgDataInterp::SetDataBinary(std::wstring_view wsv)const {
 			SetTData(*stn::StrToUInt8(wstr, 2));
 			return true;
 		case 2:
-			ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, ut::ByteSwap(*stn::StrToUInt16(wstr, 2)));
+			ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, ut::ByteSwap(*stn::StrToUInt16(wstr, 2)));
 			return true;
-		case 3:
-		{
-			const auto opt = stn::StrToUInt32(wstr, 2); //Convert to UInt32, then take first 3 bytes.
-			const auto u80 = static_cast<std::uint8_t>(*opt >> 16);
-			const auto u81 = static_cast<std::uint8_t>(*opt >> 8);
-			const auto u82 = static_cast<std::uint8_t>(*opt);
-			std::uint8_t arru8[3] { u80, u81, u82 };
-			SpanCByte spn { reinterpret_cast<const std::byte*>(arru8), 3 };
-			ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, spn);
+		case 3: {
+			const auto u32 = *stn::StrToUInt32(wstr, 2); //Convert to UInt32, then take first 3 bytes.
+			const std::byte arrBytes[3] { static_cast<std::byte>(u32 >> 16), static_cast<std::byte>(u32 >> 8),
+				static_cast<std::byte>(u32) };
+			ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, arrBytes);
+			return true;
 		}
-		return true;
 		case 4:
-			SetTData(*stn::StrToUInt32(wstr, 2));
+			ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, ut::ByteSwap(*stn::StrToUInt32(wstr, 2)));
 			return true;
 		default:
 			return false;
@@ -410,12 +398,11 @@ bool CHexDlgDataInterp::SetDataBinary(std::wstring_view wsv)const {
 		case 2:
 			SetTData(*stn::StrToUInt16(wstr, 2));
 			return true;
-		case 4:
-		{
+		case 4: {
 			const auto opt160 = stn::StrToUInt16(wstr.substr(0, 16), 2); //High surrogate.
 			const auto opt161 = stn::StrToUInt16(wstr.substr(16), 2);    //Low surrogate.
-			ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, IsBigEndian() ? ut::ByteSwap(*opt160) : *opt160);
-			ut::SetIHexTData(*m_pHexCtrl, m_ullOffset + sizeof(std::uint16_t), IsBigEndian() ? ut::ByteSwap(*opt161) : *opt161);
+			ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, IsBigEndian() ? ut::ByteSwap(*opt160) : *opt160);
+			ut::SetIHexTData(*m_pHexCtrl, m_u64Offset + sizeof(std::uint16_t), IsBigEndian() ? ut::ByteSwap(*opt161) : *opt161);
 			return true;
 		}
 		default:
@@ -426,13 +413,14 @@ bool CHexDlgDataInterp::SetDataBinary(std::wstring_view wsv)const {
 	}
 }
 
-template<typename T> requires ut::TSize1248<T>
+template<ut::TSize1248 T>
 bool CHexDlgDataInterp::SetDataNUMBER(std::wstring_view wsv)const {
 	if (IsShowAsHex()) {
-		using UT = std::conditional_t<sizeof(T) == 1, std::uint8_t,
+		using UT = //Interpret type as unsigned of the same size.
+			std::conditional_t<sizeof(T) == 1, std::uint8_t,
 			std::conditional_t<sizeof(T) == 2, std::uint16_t,
 			std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>>>;
-		if (const auto opt = stn::StrToNum<UT>(wsv); opt) {
+		if (const auto opt = stn::StrToNum<UT>(wsv, 16); opt) {
 			SetTData(*opt);
 			return true;
 		}
@@ -447,56 +435,14 @@ bool CHexDlgDataInterp::SetDataNUMBER(std::wstring_view wsv)const {
 	return false;
 }
 
-bool CHexDlgDataInterp::SetDataTime32(std::wstring_view wsv)const {
-	//The number of seconds since midnight January 1st 1970 UTC (32-bit). This wraps on 19 January 2038.
-	const auto optSysTime = ut::StringToSystemTime(wsv, m_dwDateFormat);
-	if (!optSysTime)
-		return false;
+template<typename T> requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+bool CHexDlgDataInterp::SetDataTimeT(std::wstring_view wsv)const {
+	if (const auto optTime = ut::StringToTimeT<T>(wsv, m_dwDateFormat); optTime) {
+		SetTData(*optTime);
+		return true;
+	}
 
-	//Unix times are signed but value before 1st January 1970 is not considered valid.
-	//This is apparently because early compilers didn't support unsigned types. _mktime32() has the same limit.
-	if (optSysTime->wYear < 1970)
-		return false;
-
-	FILETIME ftTime;
-	if (::SystemTimeToFileTime(&*optSysTime, &ftTime) == FALSE)
-		return false;
-
-	//Convert ticks to seconds and adjust epoch.
-	LARGE_INTEGER lTicks { .LowPart { ftTime.dwLowDateTime }, .HighPart { static_cast<LONG>(ftTime.dwHighDateTime) } };
-	lTicks.QuadPart /= ut::g_uFTTicksPerSec;
-	lTicks.QuadPart -= ut::g_ullUnixEpochDiff;
-	if (lTicks.QuadPart >= (std::numeric_limits<long>::max)())
-		return false;
-
-	const auto lTime32 = static_cast<__time32_t>(lTicks.QuadPart);
-	SetTData(lTime32);
-
-	return true;
-}
-
-bool CHexDlgDataInterp::SetDataTime64(std::wstring_view wsv)const {
-	//The number of seconds since midnight January 1st 1970 UTC (32-bit). This wraps on 19 January 2038.
-	const auto optSysTime = ut::StringToSystemTime(wsv, m_dwDateFormat);
-	if (!optSysTime)
-		return false;
-
-	//Unix times are signed but value before 1st January 1970 is not considered valid.
-	//This is apparently because early compilers didn't support unsigned types. _mktime64() has the same limit.
-	if (optSysTime->wYear < 1970)
-		return false;
-
-	FILETIME ftTime;
-	if (::SystemTimeToFileTime(&*optSysTime, &ftTime) == FALSE)
-		return false;
-
-	//Convert ticks to seconds and adjust epoch.
-	LARGE_INTEGER lTicks { .LowPart { ftTime.dwLowDateTime }, .HighPart { static_cast<LONG>(ftTime.dwHighDateTime) } };
-	lTicks.QuadPart /= ut::g_uFTTicksPerSec;
-	lTicks.QuadPart -= ut::g_ullUnixEpochDiff;
-	SetTData(lTicks.QuadPart);
-
-	return true;
+	return false;
 }
 
 bool CHexDlgDataInterp::SetDataFILETIME(std::wstring_view wsv)const {
@@ -529,14 +475,15 @@ bool CHexDlgDataInterp::SetDataJAVATIME(std::wstring_view wsv)const {
 	if (!optFileTime)
 		return false;
 
+	const auto u64Ticks = std::bit_cast<std::uint64_t>(*optFileTime);
+	if (u64Ticks > static_cast<std::uint64_t>((std::numeric_limits<std::int64_t>::max)())) {
+		return false;
+	}
+
 	//Number of milliseconds after/before January 1, 1970, 00:00:00 UTC.
-	const LARGE_INTEGER lJavaTicks { .LowPart { optFileTime->dwLowDateTime },
-		.HighPart { static_cast<LONG>(optFileTime->dwHighDateTime) } };
-	const LARGE_INTEGER lEpochTicks { .LowPart { ut::g_ulFileTime1970_LOW }, .HighPart { ut::g_ulFileTime1970_HIGH } };
-	const LONGLONG llDiffTicks { lEpochTicks.QuadPart > lJavaTicks.QuadPart ?
-		-(lEpochTicks.QuadPart - lJavaTicks.QuadPart) : lJavaTicks.QuadPart - lEpochTicks.QuadPart };
-	const auto llDiffMillis = llDiffTicks / ut::g_uFTTicksPerMS;
-	SetTData(llDiffMillis);
+	const auto i64JavaTicks = static_cast<std::int64_t>(u64Ticks);
+	const auto i64DiffMillis = (i64JavaTicks - ut::g_i64FileTime1970Ticks) / static_cast<std::int64_t>(ut::g_u32FTTicksPerMS);
+	SetTData(i64DiffMillis);
 
 	return true;
 }
@@ -550,8 +497,7 @@ bool CHexDlgDataInterp::SetDataMSDOSTIME(std::wstring_view wsv)const {
 	if (::FileTimeToDosDateTime(&*optFileTime, &msdosDateTime.TimeDate.wDate, &msdosDateTime.TimeDate.wTime) == FALSE)
 		return false;
 
-	//Note: Big-endian is not currently supported. This has never existed in the "wild".
-	ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, msdosDateTime.dwTimeDate);
+	SetTData(msdosDateTime.dwTimeDate);
 
 	return true;
 }
@@ -561,13 +507,14 @@ bool CHexDlgDataInterp::SetDataMSDTTMTIME(std::wstring_view wsv)const {
 	if (!optSysTime)
 		return false;
 
+	if (optSysTime->wYear < 1900 || optSysTime->wYear > 2411) //9-bit year field holds 0..511 (1900..2411).
+		return false;
+
 	//Microsoft UDTTM time (as used by Microsoft Compound Document format).
 	const UDTTM dttm { .components { .minute { optSysTime->wMinute }, .hour { optSysTime->wHour },
 		.dayofmonth { optSysTime->wDay }, .month { optSysTime->wMonth }, .year { optSysTime->wYear - 1900UL },
 		.weekday { optSysTime->wDayOfWeek } } };
-
-	//Note: Big-endian is not currently supported. This has never existed in the "wild".
-	ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, dttm.dwValue);
+	SetTData(dttm.dwValue);
 
 	return true;
 }
@@ -577,33 +524,30 @@ bool CHexDlgDataInterp::SetDataSYSTEMTIME(std::wstring_view wsv)const {
 	if (!optSysTime)
 		return false;
 
-	auto stSTime = *optSysTime;
+	auto st = *optSysTime;
 	if (IsBigEndian()) {
-		stSTime.wYear = ut::ByteSwap(stSTime.wYear);
-		stSTime.wMonth = ut::ByteSwap(stSTime.wMonth);
-		stSTime.wDayOfWeek = ut::ByteSwap(stSTime.wDayOfWeek);
-		stSTime.wDay = ut::ByteSwap(stSTime.wDay);
-		stSTime.wHour = ut::ByteSwap(stSTime.wHour);
-		stSTime.wMinute = ut::ByteSwap(stSTime.wMinute);
-		stSTime.wSecond = ut::ByteSwap(stSTime.wSecond);
-		stSTime.wMilliseconds = ut::ByteSwap(stSTime.wMilliseconds);
+		st = ut::ByteSwap(st);
 	}
-	ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, stSTime);
+	ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, st);
 
 	return true;
 }
 
 bool CHexDlgDataInterp::SetDataGUID(std::wstring_view wsv)const {
-	GUID stGUID;
-	if (::IIDFromString(wsv.data(), &stGUID) != S_OK)
+	if (wsv.size() != 38) //{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}
+		return false;
+
+	wchar_t szGuid[39] { };
+	std::ranges::copy(wsv, szGuid);
+
+	GUID guid;
+	if (::IIDFromString(szGuid, &guid) != S_OK)
 		return false;
 
 	if (IsBigEndian()) {
-		stGUID.Data1 = ut::ByteSwap(stGUID.Data1);
-		stGUID.Data2 = ut::ByteSwap(stGUID.Data2);
-		stGUID.Data3 = ut::ByteSwap(stGUID.Data3);
+		guid = ut::ByteSwap(guid);
 	}
-	ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, stGUID);
+	ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, guid);
 
 	return true;
 }
@@ -613,12 +557,9 @@ bool CHexDlgDataInterp::SetDataGUIDTIME(std::wstring_view wsv)const {
 	//We can not just set a NAME_GUIDTIME for data range if it's not 
 	//a valid NAME_GUID range, so checking first.
 
-	auto dqword = ut::GetIHexTData<GUID>(*m_pHexCtrl, m_ullOffset);
-
+	auto dqword = ut::GetIHexTData<GUID>(*m_pHexCtrl, m_u64Offset);
 	if (IsBigEndian()) { //Swap before any processing.
-		dqword.Data1 = ut::ByteSwap(dqword.Data1);
-		dqword.Data2 = ut::ByteSwap(dqword.Data2);
-		dqword.Data3 = ut::ByteSwap(dqword.Data3);
+		dqword = ut::ByteSwap(dqword);
 	}
 
 	const unsigned short unGuidVersion = (dqword.Data3 & 0xF000UL) >> 12;
@@ -634,24 +575,25 @@ bool CHexDlgDataInterp::SetDataGUIDTIME(std::wstring_view wsv)const {
 	if (!optFTime)
 		return false;
 
-	const auto ftTime = *optFTime;
-	LARGE_INTEGER qwGUIDTime { .LowPart { ftTime.dwLowDateTime }, .HighPart { static_cast<LONG>(ftTime.dwHighDateTime) } };
-	const ULARGE_INTEGER ullAddTicks { .QuadPart = static_cast<std::uint64_t>(ut::g_uFTTicksPerSec) *
-		static_cast<std::uint64_t>(ut::g_uSecondsPerHour) * static_cast<std::uint64_t>(ut::g_uHoursPerDay)
-		* static_cast<std::uint64_t>(ut::g_uFileTime1582OffsetDays) };
-	qwGUIDTime.QuadPart += ullAddTicks.QuadPart;
+	const auto u64FileTime = std::bit_cast<std::uint64_t>(*optFTime);
+	constexpr auto u64AddTicks = static_cast<std::uint64_t>(ut::g_u32FTTicksPerSec)
+		* static_cast<std::uint64_t>(ut::g_u32SecondsPerHour) * static_cast<std::uint64_t>(ut::g_u32HoursPerDay)
+		* static_cast<std::uint64_t>(ut::g_u32FileTime1582OffsetDays);
+	constexpr auto u64MaxUUIDTime = 0x0FFFFFFFFFFFFFFFULL; //60-bit maximum timestamp.
+	if (u64FileTime > u64MaxUUIDTime - u64AddTicks)
+		return false;
+
+	const auto u64GUIDTime = u64FileTime + u64AddTicks;
 
 	//Encode version 1 GUID with time.
-	dqword.Data1 = qwGUIDTime.LowPart;
-	dqword.Data2 = qwGUIDTime.HighPart & 0xFFFFUL;
-	dqword.Data3 = ((qwGUIDTime.HighPart >> 16) & 0x0FFFUL) | 0x1000UL; //Including Type 1 flag (0x1000).
+	dqword.Data1 = static_cast<unsigned long>(u64GUIDTime & 0xFFFFFFFFULL);
+	dqword.Data2 = static_cast<unsigned short>((u64GUIDTime >> 32) & 0xFFFFULL);
+	dqword.Data3 = static_cast<unsigned short>(((u64GUIDTime >> 48) & 0x0FFFULL) | 0x1000ULL); //Including Type 1 flag (0x1000).
 
 	if (IsBigEndian()) { //After processing swap back.
-		dqword.Data1 = ut::ByteSwap(dqword.Data1);
-		dqword.Data2 = ut::ByteSwap(dqword.Data2);
-		dqword.Data3 = ut::ByteSwap(dqword.Data3);
+		dqword = ut::ByteSwap(dqword);
 	}
-	ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, dqword);
+	ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, dqword);
 
 	return true;
 }
@@ -673,25 +615,26 @@ bool CHexDlgDataInterp::SetDataASCII(std::wstring_view wsv)const {
 
 bool CHexDlgDataInterp::SetDataUTF8(std::wstring_view wsv)const {
 	const auto u8Size = GetFieldSize(EName::NAME_UTF8);
-	if (u8Size == 0) {
+	if (u8Size == 0 || !IsSingleUnicodeCodePoint(wsv)) {
 		return false;
 	}
 
 	//New UTF-8 code point can occupy less bytes than the current.
 	char buff[8] { };
-	if (const auto iBytesToSet = ::WideCharToMultiByte(CP_UTF8, 0, wsv.data(),
-		static_cast<int>(wsv.size()), buff, 8, nullptr, nullptr); iBytesToSet <= u8Size) {
-		SpanCByte spn { reinterpret_cast<const std::byte*>(buff), static_cast<std::size_t>(iBytesToSet) };
-		ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, spn);
-		return true;
+	const auto iBytesToSet = ::WideCharToMultiByte(CP_UTF8, 0, wsv.data(), static_cast<int>(wsv.size()),
+		buff, 8, nullptr, nullptr);
+	if (iBytesToSet == 0 || iBytesToSet > u8Size) {
+		return false;
 	}
 
-	return false;
+	SpanCByte spn { reinterpret_cast<const std::byte*>(buff), static_cast<std::size_t>(iBytesToSet) };
+	ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, spn);
+	return true;
 }
 
 bool CHexDlgDataInterp::SetDataUTF16(std::wstring_view wsv)const {
 	const auto u8Size = GetFieldSize(EName::NAME_UTF16);
-	if (u8Size == 0 || wsv.size() > u8Size) {
+	if (u8Size == 0 || (wsv.size() * sizeof(wchar_t)) > u8Size || !IsSingleUnicodeCodePoint(wsv)) {
 		return false;
 	}
 
@@ -707,69 +650,67 @@ bool CHexDlgDataInterp::SetDataUTF16(std::wstring_view wsv)const {
 	}
 
 	SpanCByte spn { reinterpret_cast<const std::byte*>(buff), dwSizeToSet };
-	ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, spn);
+	ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, spn);
 
 	return true;
 }
 
 template<ut::TSize1248 T>
 void CHexDlgDataInterp::SetTData(T tData)const {
-	ut::SetIHexTData(*m_pHexCtrl, m_ullOffset, IsBigEndian() ? ut::ByteSwap(tData) : tData);
+	ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, IsBigEndian() ? ut::ByteSwap(tData) : tData);
 }
 
 void CHexDlgDataInterp::SetHighlightSize(std::uint32_t u32Size) {
 	m_dwHighlightSize = u32Size;
 }
 
-void CHexDlgDataInterp::ShowValueBinary() {
+void CHexDlgDataInterp::ShowListDataBinary(SpanCByte spn) {
 	const auto pListCurr = GetListData(GetCurrFieldName());
 	if (pListCurr->eName == EName::NAME_BINARY) //Show binary form only for other fields, not for self.
 		return;
 
-	const auto ullOffset = m_pHexCtrl->GetCaretPos();
 	const auto u8SizeCurr = pListCurr->u8Size;
 	const auto& wstr = pListCurr->wstrTypeName;
 	const auto pListBin = GetListData(EName::NAME_BINARY);
-	std::wstring_view wsv(wstr.begin(), wstr.end() - 1); //Name without end colon.
+	std::wstring_view wsv { wstr };
+	if (wsv.ends_with(L':')) {
+		wsv.remove_suffix(1); //Name without end colon.
+	}
+
 	pListBin->wstrTypeName = std::format(L"Binary ({}):", wsv);
-	using enum EName;
 
 	//Show binary data only for 1-8 bytes sizes.
-	if (u8SizeCurr == 0 || u8SizeCurr > 8 || ((ullOffset + u8SizeCurr) > m_pHexCtrl->GetDataSize())) {
+	if (u8SizeCurr == 0 || u8SizeCurr > 8 || spn.size() < u8SizeCurr) {
 		pListBin->wstrValue = L"N/A";
 		pListBin->fAllowEdit = false;
 		return;
 	}
 
-	const auto spnData = m_pHexCtrl->GetData({ .ullOffset { ullOffset }, .ullSize { u8SizeCurr } });
-	pListBin->fAllowEdit = m_pHexCtrl->IsMutable();
+	const auto lmbFormatBytes = [](SpanCByte spnBytes, bool fReverse) {
+		std::wstring wstrBin;
+		wstrBin.reserve(spnBytes.size() * 9);
+		for (std::size_t i = 0; i < spnBytes.size(); ++i) {
+			if (i > 0) {
+				wstrBin += L' ';
+			}
+			const auto idx = fReverse ? (spnBytes.size() - 1 - i) : i;
+			wstrBin += std::format(L"{:08b}", static_cast<std::uint8_t>(spnBytes[idx]));
+		}
+		return wstrBin;
+		};
 
+	using enum EName;
 	switch (pListCurr->eName) {
 	case NAME_INT8:
 	case NAME_UINT8:
-		pListBin->wstrValue = std::format(L"{:08b}", static_cast<std::uint8_t>(spnData[0]));
-		break;
 	case NAME_INT16:
 	case NAME_UINT16:
-	{
-		const auto u80 = static_cast<std::uint8_t>(spnData[0]); const auto u81 = static_cast<std::uint8_t>(spnData[1]);
-		pListBin->wstrValue = IsBigEndian() ? std::format(L"{:08b} {:08b}", u80, u81)
-			: std::format(L"{:08b} {:08b}", u81, u80);
-	}
-	break;
 	case NAME_INT32:
 	case NAME_UINT32:
 	case NAME_FLOAT:
 	case NAME_TIME32T:
 	case NAME_MSDOSTIME:
 	case NAME_MSDTTMTIME:
-	{
-		const auto u80 = static_cast<std::uint8_t>(spnData[0]); const auto u81 = static_cast<std::uint8_t>(spnData[1]);
-		const auto u82 = static_cast<std::uint8_t>(spnData[2]); const auto u83 = static_cast<std::uint8_t>(spnData[3]);
-		pListBin->wstrValue = IsBigEndian() ? std::format(L"{:08b} {:08b} {:08b} {:08b}", u80, u81, u82, u83)
-			: std::format(L"{:08b} {:08b} {:08b} {:08b}", u83, u82, u81, u80);
-	}
-	break;
 	case NAME_INT64:
 	case NAME_UINT64:
 	case NAME_DOUBLE:
@@ -777,68 +718,24 @@ void CHexDlgDataInterp::ShowValueBinary() {
 	case NAME_FILETIME:
 	case NAME_OLEDATETIME:
 	case NAME_JAVATIME:
-	{
-		const auto u80 = static_cast<std::uint8_t>(spnData[0]); const auto u81 = static_cast<std::uint8_t>(spnData[1]);
-		const auto u82 = static_cast<std::uint8_t>(spnData[2]); const auto u83 = static_cast<std::uint8_t>(spnData[3]);
-		const auto u84 = static_cast<std::uint8_t>(spnData[4]); const auto u85 = static_cast<std::uint8_t>(spnData[5]);
-		const auto u86 = static_cast<std::uint8_t>(spnData[6]); const auto u87 = static_cast<std::uint8_t>(spnData[7]);
-		pListBin->wstrValue = IsBigEndian() ? std::format(L"{:08b} {:08b} {:08b} {:08b} {:08b} {:08b} {:08b} {:08b}",
-			u80, u81, u82, u83, u84, u85, u86, u87) : std::format(L"{:08b} {:08b} {:08b} {:08b} {:08b} {:08b} {:08b} {:08b}",
-			u87, u86, u85, u84, u83, u82, u81, u80);
-	}
-	break;
 	case NAME_ASCII:
-		pListBin->wstrValue = std::format(L"{:08b}", static_cast<std::uint8_t>(spnData[0]));
+		pListBin->wstrValue = lmbFormatBytes(spn.subspan(0, u8SizeCurr), !IsBigEndian());
+		pListBin->fAllowEdit = m_pHexCtrl->IsMutable();
 		break;
 	case NAME_UTF8:
-		switch (pListCurr->u8Size) {
-		case 1:
-			pListBin->wstrValue = std::format(L"{:08b}", static_cast<std::uint8_t>(spnData[0]));
-			break;
-		case 2:
-		{
-			const auto u80 = static_cast<std::uint8_t>(spnData[0]);	const auto u81 = static_cast<std::uint8_t>(spnData[1]);
-			pListBin->wstrValue = std::format(L"{:08b} {:08b}", u80, u81);
-		}
-		break;
-		case 3:
-		{
-			const auto u80 = static_cast<std::uint8_t>(spnData[0]);	const auto u81 = static_cast<std::uint8_t>(spnData[1]);
-			const auto u82 = static_cast<std::uint8_t>(spnData[2]);
-			pListBin->wstrValue = std::format(L"{:08b} {:08b} {:08b}", u80, u81, u82);
-		}
-		break;
-		case 4:
-		{
-			const auto u80 = static_cast<std::uint8_t>(spnData[0]); const auto u81 = static_cast<std::uint8_t>(spnData[1]);
-			const auto u82 = static_cast<std::uint8_t>(spnData[2]); const auto u83 = static_cast<std::uint8_t>(spnData[3]);
-			pListBin->wstrValue = std::format(L"{:08b} {:08b} {:08b} {:08b}", u80, u81, u82, u83);
-		}
-		break;
-		default:
-			break;
-		}
+		pListBin->wstrValue = lmbFormatBytes(spn.subspan(0, u8SizeCurr), false);
+		pListBin->fAllowEdit = m_pHexCtrl->IsMutable();
 		break;
 	case NAME_UTF16:
-		switch (pListCurr->u8Size) {
-		case 2:
-		{
-			const auto u80 = static_cast<std::uint8_t>(spnData[0]); const auto u81 = static_cast<std::uint8_t>(spnData[1]);
-			pListBin->wstrValue = IsBigEndian() ? std::format(L"{:08b} {:08b}", u80, u81)
-				: std::format(L"{:08b} {:08b}", u81, u80);
+		if (u8SizeCurr == 2) {
+			pListBin->wstrValue = lmbFormatBytes(spn.subspan(0, 2), !IsBigEndian());
 		}
-		break;
-		case 4:
-		{
-			const auto u80 = static_cast<std::uint8_t>(spnData[0]); const auto u81 = static_cast<std::uint8_t>(spnData[1]);
-			const auto u82 = static_cast<std::uint8_t>(spnData[2]); const auto u83 = static_cast<std::uint8_t>(spnData[3]);
-			pListBin->wstrValue = IsBigEndian() ? std::format(L"{:08b} {:08b} {:08b} {:08b}", u80, u81, u82, u83)
-				: std::format(L"{:08b} {:08b} {:08b} {:08b}", u81, u80, u83, u82);
+		else if (u8SizeCurr == 4) {
+			pListBin->wstrValue = std::format(L"{} {}",
+				lmbFormatBytes(spn.subspan(0, 2), !IsBigEndian()),
+				lmbFormatBytes(spn.subspan(2, 2), !IsBigEndian()));
 		}
-		break;
-		default:
-			break;
-		}
+		pListBin->fAllowEdit = m_pHexCtrl->IsMutable();
 		break;
 	default:
 		pListBin->wstrValue = L"N/A";
@@ -847,189 +744,25 @@ void CHexDlgDataInterp::ShowValueBinary() {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueInt8(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_INT8); spn.size() >= sizeof(std::int8_t)) {
-		const auto i8 = static_cast<std::int8_t>(spn[0]);
-		const auto u8 = static_cast<std::uint8_t>(spn[0]);
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{0:02X}" : L"{1}", std::make_wformat_args(u8, i8));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
+template<ut::TSize1248 T>
+void CHexDlgDataInterp::ShowListDataNUMBER(EName eName, SpanCByte spn) {
+	if (const auto pList = GetListData(eName); spn.size() >= sizeof(T)) {
+		using UTF = std::conditional_t<std::is_same_v<T, float>, std::uint32_t, std::uint64_t>;
+		using UT = typename std::conditional_t<std::is_integral_v<T>, std::make_unsigned<T>, std::type_identity<UTF>>::type;
 
-void CHexDlgDataInterp::ShowValueUInt8(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_UINT8); spn.size() >= sizeof(std::uint8_t)) {
-		const auto u8 = static_cast<std::uint8_t>(spn[0]);
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{:02X}" : L"{}", std::make_wformat_args(u8));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
-
-void CHexDlgDataInterp::ShowValueInt16(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_INT16); spn.size() >= sizeof(std::int16_t)) {
-		auto u16 = *reinterpret_cast<const std::uint16_t*>(spn.data());
-		if (IsBigEndian()) { u16 = ut::ByteSwap(u16); }
-		const auto i16 = static_cast<std::int16_t>(u16);
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{0:04X}" : L"{1}", std::make_wformat_args(u16, i16));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
-
-void CHexDlgDataInterp::ShowValueUInt16(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_UINT16); spn.size() >= sizeof(std::uint16_t)) {
-		auto u16 = *reinterpret_cast<const std::uint16_t*>(spn.data());
-		if (IsBigEndian()) { u16 = ut::ByteSwap(u16); }
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{:04X}" : L"{}", std::make_wformat_args(u16));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
-
-void CHexDlgDataInterp::ShowValueInt32(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_INT32); spn.size() >= sizeof(std::int32_t)) {
-		auto u32 = *reinterpret_cast<const std::uint32_t*>(spn.data());
-		if (IsBigEndian()) { u32 = ut::ByteSwap(u32); }
-		const auto i32 = static_cast<std::int32_t>(u32);
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{0:08X}" : L"{1}", std::make_wformat_args(u32, i32));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
-
-void CHexDlgDataInterp::ShowValueUInt32(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_UINT32); spn.size() >= sizeof(std::uint32_t)) {
-		auto u32 = *reinterpret_cast<const std::uint32_t*>(spn.data());
-		if (IsBigEndian()) { u32 = ut::ByteSwap(u32); }
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{:08X}" : L"{}", std::make_wformat_args(u32));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
-
-void CHexDlgDataInterp::ShowValueInt64(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_INT64); spn.size() >= sizeof(std::int64_t)) {
-		auto u64 = *reinterpret_cast<const std::uint64_t*>(spn.data());
-		if (IsBigEndian()) { u64 = ut::ByteSwap(u64); }
-		const auto i64 = static_cast<std::int64_t>(u64);
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{0:016X}" : L"{1}", std::make_wformat_args(u64, i64));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
-
-void CHexDlgDataInterp::ShowValueUInt64(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_UINT64); spn.size() >= sizeof(std::uint64_t)) {
-		auto u64 = *reinterpret_cast<const std::uint64_t*>(spn.data());
-		if (IsBigEndian()) { u64 = ut::ByteSwap(u64); }
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{:016X}" : L"{}", std::make_wformat_args(u64));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
-
-void CHexDlgDataInterp::ShowValueFloat(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_FLOAT); spn.size() >= sizeof(float)) {
-		auto u32 = *reinterpret_cast<const std::uint32_t*>(spn.data());
-		if (IsBigEndian()) { u32 = ut::ByteSwap(u32); }
-		const auto fl = std::bit_cast<float>(u32);
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{0:08X}" : L"{1:.9e}", std::make_wformat_args(u32, fl));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
-
-void CHexDlgDataInterp::ShowValueDouble(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_DOUBLE); spn.size() >= sizeof(double)) {
-		auto u64 = *reinterpret_cast<const std::uint64_t*>(spn.data());
-		if (IsBigEndian()) { u64 = ut::ByteSwap(u64); }
-		const auto dbl = std::bit_cast<double>(u64);
-		pList->wstrValue = std::vformat(IsShowAsHex() ? L"0x{0:016X}" : L"{1:.18e}", std::make_wformat_args(u64, dbl));
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
-
-void CHexDlgDataInterp::ShowValueTime32(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_TIME32T); spn.size() >= sizeof(std::uint32_t)) {
-		auto u32 = *reinterpret_cast<const std::uint32_t*>(spn.data());
-		if (IsBigEndian()) { u32 = ut::ByteSwap(u32); }
-
-		std::wstring wstrTime = L"N/A";
-		//The number of seconds since midnight January 1st 1970 UTC (32-bit). This is signed and wraps on 19 January 2038.
-		const auto lTime32 = static_cast<__time32_t>(u32);
-
-		//Unix times are signed and value before 1st January 1970 is not considered valid.
-		//This is apparently because early compilers didn't support unsigned types. _mktime32() has the same limit.
-		if (lTime32 >= 0) {
-			//Add seconds from epoch time.
-			LARGE_INTEGER Time { .LowPart { ut::g_ulFileTime1970_LOW }, .HighPart { ut::g_ulFileTime1970_HIGH } };
-			Time.QuadPart += static_cast<LONGLONG>(lTime32) * ut::g_uFTTicksPerSec;
-
-			//Convert to FILETIME.
-			const FILETIME ftTime { .dwLowDateTime { Time.LowPart }, .dwHighDateTime { static_cast<DWORD>(Time.HighPart) } };
-			wstrTime = ut::FileTimeToString(ftTime, m_dwDateFormat, m_wchDateSepar);
+		auto uVal = ut::LoadUnaligned<UT>(spn.data());
+		if constexpr (sizeof(T) > 1) {
+			if (IsBigEndian()) {
+				uVal = ut::ByteSwap(uVal);
+			}
 		}
-		pList->wstrValue = std::move(wstrTime);
-		pList->fAllowEdit = m_pHexCtrl->IsMutable();
-	}
-	else {
-		pList->wstrValue.clear();
-		pList->fAllowEdit = false;
-	}
-}
 
-void CHexDlgDataInterp::ShowValueTime64(SpanCByte spn) {
-	if (const auto pList = GetListData(EName::NAME_TIME64T); spn.size() >= sizeof(std::uint64_t)) {
-		auto u64 = *reinterpret_cast<const std::uint64_t*>(spn.data());
-		if (IsBigEndian()) { u64 = ut::ByteSwap(u64); }
-
-		std::wstring wstrTime = L"N/A";
-		const auto llTime64 = static_cast<__time64_t>(u64); //The number of seconds since midnight January 1st 1970 UTC (64-bit).
-
-		//Unix times are signed and value before 1st January 1970 is not considered valid.
-		//This is apparently because early compilers didn't support unsigned types. _mktime64() has the same limit.
-		if (llTime64 >= 0) {
-			//Add seconds from epoch time.
-			LARGE_INTEGER Time { { .LowPart { ut::g_ulFileTime1970_LOW }, .HighPart { ut::g_ulFileTime1970_HIGH } } };
-			Time.QuadPart += llTime64 * ut::g_uFTTicksPerSec;
-
-			//Convert to FILETIME.
-			const FILETIME ftTime { .dwLowDateTime { Time.LowPart }, .dwHighDateTime { static_cast<DWORD>(Time.HighPart) } };
-			wstrTime = ut::FileTimeToString(ftTime, m_dwDateFormat, m_wchDateSepar);
+		if (IsShowAsHex()) {
+			pList->wstrValue = std::format(L"0x{:0{}X}", uVal, sizeof(T) * 2);
 		}
-		pList->wstrValue = std::move(wstrTime);
+		else {
+			pList->wstrValue = std::format(L"{}", std::bit_cast<T>(uVal));
+		}
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
 	}
 	else {
@@ -1038,10 +771,31 @@ void CHexDlgDataInterp::ShowValueTime64(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueFILETIME(SpanCByte spn) {
+template<typename T> requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+void CHexDlgDataInterp::ShowListDataTimeT(EName eName, SpanCByte spn) {
+	if (const auto pList = GetListData(eName); spn.size() >= sizeof(T)) {
+		using UT = std::make_unsigned_t<T>;
+		auto uVal = ut::LoadUnaligned<UT>(spn.data());
+		if (IsBigEndian()) {
+			uVal = ut::ByteSwap(uVal);
+		}
+
+		pList->wstrValue = ut::TimeTToString(static_cast<T>(uVal), m_dwDateFormat, m_wchDateSepar);
+		pList->fAllowEdit = m_pHexCtrl->IsMutable();
+	}
+	else {
+		pList->wstrValue.clear();
+		pList->fAllowEdit = false;
+	}
+}
+
+void CHexDlgDataInterp::ShowListDataFILETIME(SpanCByte spn) {
 	if (const auto pList = GetListData(EName::NAME_FILETIME); spn.size() >= sizeof(std::uint64_t)) {
-		auto u64 = *reinterpret_cast<const std::uint64_t*>(spn.data());
-		if (IsBigEndian()) { u64 = ut::ByteSwap(u64); }
+		auto u64 = ut::LoadUnaligned<std::uint64_t>(spn.data());
+		if (IsBigEndian()) {
+			u64 = ut::ByteSwap(u64);
+		}
+
 		pList->wstrValue = ut::FileTimeToString(std::bit_cast<FILETIME>(u64), m_dwDateFormat, m_wchDateSepar);
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
 	}
@@ -1051,9 +805,9 @@ void CHexDlgDataInterp::ShowValueFILETIME(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueOLEDATETIME(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataOLEDATETIME(SpanCByte spn) {
 	if (const auto pList = GetListData(EName::NAME_OLEDATETIME); spn.size() >= sizeof(std::uint64_t)) {
-		auto u64 = *reinterpret_cast<const std::uint64_t*>(spn.data());
+		auto u64 = ut::LoadUnaligned<std::uint64_t>(spn.data());
 		if (IsBigEndian()) { u64 = ut::ByteSwap(u64); }
 
 		//OLE (including MS Office) date/time.
@@ -1073,19 +827,26 @@ void CHexDlgDataInterp::ShowValueOLEDATETIME(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueJAVATIME(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataJAVATIME(SpanCByte spn) {
 	if (const auto pList = GetListData(EName::NAME_JAVATIME); spn.size() >= sizeof(std::uint64_t)) {
-		auto u64 = *reinterpret_cast<const std::uint64_t*>(spn.data());
-		if (IsBigEndian()) { u64 = ut::ByteSwap(u64); }
+		auto u64 = ut::LoadUnaligned<std::uint64_t>(spn.data());
+		if (IsBigEndian()) {
+			u64 = ut::ByteSwap(u64);
+		}
 
-		//Javatime (signed). Number of milliseconds after/before January 1, 1970, 00:00:00 UTC.
-		//Add/subtract milliseconds from epoch time.
-		LARGE_INTEGER Time { { .LowPart { ut::g_ulFileTime1970_LOW }, .HighPart { ut::g_ulFileTime1970_HIGH } } };
-		Time.QuadPart += u64 * ut::g_uFTTicksPerMS * (static_cast<LONGLONG>(u64) >= 0 ? 1 : -1);
+		const auto i64JavaMs = static_cast<std::int64_t>(u64);
+		constexpr auto i64TicksPerMs = static_cast<std::int64_t>(ut::g_u32FTTicksPerMS);
+		constexpr auto i64MinMs = -ut::g_i64FileTime1970Ticks / i64TicksPerMs;
+		constexpr auto i64MaxMs = ((std::numeric_limits<std::int64_t>::max)() - ut::g_i64FileTime1970Ticks) / i64TicksPerMs;
 
-		//Convert to FILETIME.
-		const FILETIME ftJavaTime { .dwLowDateTime { Time.LowPart }, .dwHighDateTime { static_cast<DWORD>(Time.HighPart) } };
-		pList->wstrValue = ut::FileTimeToString(ftJavaTime, m_dwDateFormat, m_wchDateSepar);
+		if (i64JavaMs >= i64MinMs && i64JavaMs <= i64MaxMs) {
+			const auto i64JavaTicks = ut::g_i64FileTime1970Ticks + (i64JavaMs * i64TicksPerMs);
+			const auto ftJavaTime = std::bit_cast<FILETIME>(static_cast<std::uint64_t>(i64JavaTicks));
+			pList->wstrValue = ut::FileTimeToString(ftJavaTime, m_dwDateFormat, m_wchDateSepar);
+		}
+		else {
+			pList->wstrValue = L"N/A";
+		}
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
 	}
 	else {
@@ -1094,10 +855,13 @@ void CHexDlgDataInterp::ShowValueJAVATIME(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueMSDOSTIME(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataMSDOSTIME(SpanCByte spn) {
 	if (const auto pList = GetListData(EName::NAME_MSDOSTIME); spn.size() >= sizeof(std::uint32_t)) {
-		auto u32 = *reinterpret_cast<const std::uint32_t*>(spn.data());
-		if (IsBigEndian()) { u32 = ut::ByteSwap(u32); }
+		auto u32 = ut::LoadUnaligned<std::uint32_t>(spn.data());
+		if (IsBigEndian()) {
+			u32 = ut::ByteSwap(u32);
+		}
+
 		std::wstring wstrTime = L"N/A";
 		const UMSDOSDateTime msdosDateTime { .dwTimeDate { u32 } };
 		if (FILETIME ftMSDOS;
@@ -1113,10 +877,12 @@ void CHexDlgDataInterp::ShowValueMSDOSTIME(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueMSDTTMTIME(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataMSDTTMTIME(SpanCByte spn) {
 	if (const auto pList = GetListData(EName::NAME_MSDTTMTIME); spn.size() >= sizeof(std::uint32_t)) {
-		auto u32 = *reinterpret_cast<const std::uint32_t*>(spn.data());
-		if (IsBigEndian()) { u32 = ut::ByteSwap(u32); }
+		auto u32 = ut::LoadUnaligned<std::uint32_t>(spn.data());
+		if (IsBigEndian()) {
+			u32 = ut::ByteSwap(u32);
+		}
 
 		//Microsoft UDTTM time (as used by Microsoft Compound Document format).
 		std::wstring wstrTime = L"N/A";
@@ -1140,20 +906,14 @@ void CHexDlgDataInterp::ShowValueMSDTTMTIME(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueSYSTEMTIME(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataSYSTEMTIME(SpanCByte spn) {
 	if (const auto pList = GetListData(EName::NAME_SYSTEMTIME); spn.size() >= sizeof(SYSTEMTIME)) {
-		auto syst = *reinterpret_cast<const SYSTEMTIME*>(spn.data());
+		auto st = ut::LoadUnaligned<SYSTEMTIME>(spn.data());
 		if (IsBigEndian()) {
-			syst.wYear = ut::ByteSwap(syst.wYear);
-			syst.wMonth = ut::ByteSwap(syst.wMonth);
-			syst.wDayOfWeek = ut::ByteSwap(syst.wDayOfWeek);
-			syst.wDay = ut::ByteSwap(syst.wDay);
-			syst.wHour = ut::ByteSwap(syst.wHour);
-			syst.wMinute = ut::ByteSwap(syst.wMinute);
-			syst.wSecond = ut::ByteSwap(syst.wSecond);
-			syst.wMilliseconds = ut::ByteSwap(syst.wMilliseconds);
+			st = ut::ByteSwap(st);
 		}
-		pList->wstrValue = ut::SystemTimeToString(syst, m_dwDateFormat, m_wchDateSepar);
+
+		pList->wstrValue = ut::SystemTimeToString(st, m_dwDateFormat, m_wchDateSepar);
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
 	}
 	else {
@@ -1162,14 +922,13 @@ void CHexDlgDataInterp::ShowValueSYSTEMTIME(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueGUID(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataGUID(SpanCByte spn) {
 	if (const auto pList = GetListData(EName::NAME_GUID); spn.size() >= sizeof(GUID)) {
-		auto guid = *reinterpret_cast<const GUID*>(spn.data());
+		auto guid = ut::LoadUnaligned<GUID>(spn.data());
 		if (IsBigEndian()) {
-			guid.Data1 = ut::ByteSwap(guid.Data1);
-			guid.Data2 = ut::ByteSwap(guid.Data2);
-			guid.Data3 = ut::ByteSwap(guid.Data3);
+			guid = ut::ByteSwap(guid);
 		}
+
 		pList->wstrValue = std::format(L"{{{:08X}-{:04X}-{:04X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}}}",
 			guid.Data1, guid.Data2, guid.Data3, guid.Data4[0],
 			guid.Data4[1], guid.Data4[2], guid.Data4[3], guid.Data4[4],
@@ -1182,13 +941,11 @@ void CHexDlgDataInterp::ShowValueGUID(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueGUIDTIME(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataGUIDTIME(SpanCByte spn) {
 	if (const auto pList = GetListData(EName::NAME_GUIDTIME); spn.size() >= sizeof(GUID)) {
-		auto guid = *reinterpret_cast<const GUID*>(spn.data());
+		auto guid = ut::LoadUnaligned<GUID>(spn.data());
 		if (IsBigEndian()) {
-			guid.Data1 = ut::ByteSwap(guid.Data1);
-			guid.Data2 = ut::ByteSwap(guid.Data2);
-			guid.Data3 = ut::ByteSwap(guid.Data3);
+			guid = ut::ByteSwap(guid);
 		}
 
 		//Guid v1 Datetime UTC. The time structure within the NAME_GUID.
@@ -1196,23 +953,23 @@ void CHexDlgDataInterp::ShowValueGUIDTIME(SpanCByte spn) {
 		std::wstring wstrTime = L"N/A";
 		const unsigned short unGuidVersion = (guid.Data3 & 0xF000UL) >> 12;
 		if (unGuidVersion == 1) {
-			LARGE_INTEGER qwGUIDTime { .LowPart { guid.Data1 }, .HighPart { guid.Data3 & 0x0FFFUL } };
-			qwGUIDTime.HighPart = (qwGUIDTime.HighPart << 16) | guid.Data2;
-
 			//RFC4122: The timestamp is a 60-bit value. For UUID version 1, this is represented by Coordinated Universal Time (UTC)
 			//as a count of 100-nanosecond intervals since 00:00:00.00, 15 October 1582 (the date of Gregorian reform to the Christian calendar).
 			//Both FILETIME and GUID time are based upon 100ns intervals.
 			//FILETIME is based upon 1 Jan 1601 whilst GUID time is from 1582. Subtract 6653 days to convert from GUID time.
 			//NB: 6653 days from 15 Oct 1582 to 1 Jan 1601.
-			const ULARGE_INTEGER ullSubtractTicks { .QuadPart = static_cast<std::uint64_t>(ut::g_uFTTicksPerSec)
-				* static_cast<std::uint64_t>(ut::g_uSecondsPerHour) * static_cast<std::uint64_t>(ut::g_uHoursPerDay)
-				* static_cast<std::uint64_t>(ut::g_uFileTime1582OffsetDays) };
-			qwGUIDTime.QuadPart -= ullSubtractTicks.QuadPart;
+			const auto u64GUIDTime = (static_cast<std::uint64_t>(guid.Data3 & 0x0FFFU) << 48)
+				| (static_cast<std::uint64_t>(guid.Data2) << 32)
+				| static_cast<std::uint64_t>(guid.Data1);
 
-			//Convert to SYSTEMTIME.
-			const FILETIME ftGUIDTime { .dwLowDateTime { qwGUIDTime.LowPart },
-				.dwHighDateTime { static_cast<DWORD>(qwGUIDTime.HighPart) } };
-			wstrTime = ut::FileTimeToString(ftGUIDTime, m_dwDateFormat, m_wchDateSepar);
+			constexpr auto u64SubtractTicks = static_cast<std::uint64_t>(ut::g_u32FTTicksPerSec)
+				* static_cast<std::uint64_t>(ut::g_u32SecondsPerHour) * static_cast<std::uint64_t>(ut::g_u32HoursPerDay)
+				* static_cast<std::uint64_t>(ut::g_u32FileTime1582OffsetDays);
+
+			if (u64GUIDTime >= u64SubtractTicks) {
+				const auto ftGUIDTime = std::bit_cast<FILETIME>(u64GUIDTime - u64SubtractTicks);
+				wstrTime = ut::FileTimeToString(ftGUIDTime, m_dwDateFormat, m_wchDateSepar);
+			}
 		}
 		pList->wstrValue = std::move(wstrTime);
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
@@ -1223,9 +980,9 @@ void CHexDlgDataInterp::ShowValueGUIDTIME(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueASCII(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataASCII(SpanCByte spn) {
 	if (const auto pList = GetListData(EName::NAME_ASCII); spn.size() >= sizeof(char)) {
-		if (const auto ch = *reinterpret_cast<const unsigned char*>(spn.data()); ch < 0x20 || ch > 0x7E) {
+		if (const auto ch = ut::LoadUnaligned<unsigned char>(spn.data()); ch < 0x20 || ch > 0x7E) {
 			pList->wstrValue = L"N/A";
 		}
 		else {
@@ -1239,7 +996,7 @@ void CHexDlgDataInterp::ShowValueASCII(SpanCByte spn) {
 	}
 }
 
-void CHexDlgDataInterp::ShowValueUTF8(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataUTF8(SpanCByte spn) {
 	const auto pListUTF8 = GetListData(EName::NAME_UTF8);
 	const auto lmbClear = [=] {
 		pListUTF8->wstrValue = L"N/A";
@@ -1303,17 +1060,18 @@ void CHexDlgDataInterp::ShowValueUTF8(SpanCByte spn) {
 	if (u64CP > 0x10FFFFU) { lmbClear(); return; }
 
 	wchar_t buff[4] { };
-	if (::MultiByteToWideChar(CP_UTF8, 0, reinterpret_cast<LPCCH>(spn.data()), u8UTF8Bytes, buff, 4) == 0) {
+	const auto cch = ::MultiByteToWideChar(CP_UTF8, 0, reinterpret_cast<LPCCH>(spn.data()), u8UTF8Bytes, buff, 4);
+	if (cch == 0) {
 		lmbClear();
 		return;
 	}
 
-	pListUTF8->wstrValue = std::format(L"{} (U+{:04X})", buff, u64CP);
+	pListUTF8->wstrValue = std::format(L"{} (U+{:04X})", std::wstring_view { buff, static_cast<std::size_t>(cch) }, u64CP);
 	pListUTF8->fAllowEdit = m_pHexCtrl->IsMutable();
 	pListUTF8->u8Size = u8UTF8Bytes;
 }
 
-void CHexDlgDataInterp::ShowValueUTF16(SpanCByte spn) {
+void CHexDlgDataInterp::ShowListDataUTF16(SpanCByte spn) {
 	const auto pListUTF16 = GetListData(EName::NAME_UTF16);
 	const auto lmbClear = [=] {
 		pListUTF16->wstrValue = L"N/A";
@@ -1323,7 +1081,7 @@ void CHexDlgDataInterp::ShowValueUTF16(SpanCByte spn) {
 	if (spn.size() < sizeof(wchar_t)) { lmbClear(); return; }
 
 	//First code unit in the UTF-16 code point. UTF-16 can occupy up to two wchar_t.
-	auto u160 = *reinterpret_cast<const std::uint16_t*>(spn.data());
+	auto u160 = ut::LoadUnaligned<std::uint16_t>(spn.data());
 	if (IsBigEndian()) { u160 = ut::ByteSwap(u160); }
 
 	//The [U+D800-U+DFFF] code points range is for UTF-16 surrogate pairs encoding.
@@ -1338,7 +1096,7 @@ void CHexDlgDataInterp::ShowValueUTF16(SpanCByte spn) {
 		u64CP = u160;
 		break;
 	case 4:
-		u161 = *reinterpret_cast<const std::uint16_t*>(spn.data() + sizeof(wchar_t));
+		u161 = ut::LoadUnaligned<std::uint16_t>(spn.data() + sizeof(wchar_t));
 		if (IsBigEndian()) { u161 = ut::ByteSwap(u161); }
 
 		if ((u161 & 0xFC00U) == 0xDC00U) { //Is it valid UTF-16 low surrogate [0xDC00U-0xDFFFU]?
@@ -1367,6 +1125,18 @@ void CHexDlgDataInterp::UpdateDateTimeFormat() {
 	m_ListEx.RedrawWindow();
 }
 
+void CHexDlgDataInterp::UpdateHighlightSize() {
+	if (m_pHexCtrl == nullptr || !m_pHexCtrl->IsCreated() || !m_pHexCtrl->IsDataSet()) {
+		SetHighlightSize(0);
+		return;
+	}
+
+	const auto u64DataSize = m_pHexCtrl->GetDataSize();
+	const auto u64Avail = m_u64Offset < u64DataSize ? (u64DataSize - m_u64Offset) : 0ULL;
+	const auto u32Size = static_cast<std::uint32_t>((std::min)(u64Avail, static_cast<std::uint64_t>(GetCurrFieldSize())));
+	SetHighlightSize(u32Size);
+}
+
 void CHexDlgDataInterp::UpdateListData() {
 	const auto pHex = GetHexCtrl();
 	if (!pHex->IsDataSet()) {
@@ -1374,36 +1144,38 @@ void CHexDlgDataInterp::UpdateListData() {
 		return;
 	}
 
-	const auto ullOffset = m_ullOffset = pHex->GetCaretPos();
-	const auto ullDataSize = pHex->GetDataSize();
-	const auto dwlGetSize = ullOffset + 16 <= ullDataSize ? 16U : (ullOffset + 8 <= ullDataSize ?
-		8U : (ullOffset + 4 <= ullDataSize ? 4U : (ullOffset + 3 <= ullDataSize ?
-			3U : (ullOffset + 2 <= ullDataSize ? 2U : (ullOffset + 1 <= ullDataSize ? 1U : 0U)))));
-	const auto spnData = pHex->GetData({ .ullOffset { ullOffset }, .ullSize { dwlGetSize } });
-	ShowValueInt8(spnData);
-	ShowValueUInt8(spnData);
-	ShowValueInt16(spnData);
-	ShowValueUInt16(spnData);
-	ShowValueInt32(spnData);
-	ShowValueUInt32(spnData);
-	ShowValueFloat(spnData);
-	ShowValueTime32(spnData);
-	ShowValueMSDOSTIME(spnData);
-	ShowValueMSDTTMTIME(spnData);
-	ShowValueInt64(spnData);
-	ShowValueUInt64(spnData);
-	ShowValueDouble(spnData);
-	ShowValueTime64(spnData);
-	ShowValueFILETIME(spnData);
-	ShowValueOLEDATETIME(spnData);
-	ShowValueJAVATIME(spnData);
-	ShowValueSYSTEMTIME(spnData);
-	ShowValueGUID(spnData);
-	ShowValueGUIDTIME(spnData);
-	ShowValueASCII(spnData);
-	ShowValueUTF8(spnData);
-	ShowValueUTF16(spnData);
-	ShowValueBinary();
+	const auto u64Offset = m_u64Offset = pHex->GetCaretPos();
+	const auto u64DataSize = pHex->GetDataSize();
+	const auto u64Avail = u64Offset < u64DataSize ? (u64DataSize - u64Offset) : 0ULL;
+	const auto dwSizeToGet = static_cast<std::uint32_t>((std::min)(u64Avail, 16ULL));
+	const auto spnData = pHex->GetData({ .ullOffset { u64Offset }, .ullSize { dwSizeToGet } });
+
+	using enum EName;
+	ShowListDataNUMBER<std::int8_t>(NAME_INT8, spnData);
+	ShowListDataNUMBER<std::uint8_t>(NAME_UINT8, spnData);
+	ShowListDataNUMBER<std::int16_t>(NAME_INT16, spnData);
+	ShowListDataNUMBER<std::uint16_t>(NAME_UINT16, spnData);
+	ShowListDataNUMBER<std::int32_t>(NAME_INT32, spnData);
+	ShowListDataNUMBER<std::uint32_t>(NAME_UINT32, spnData);
+	ShowListDataNUMBER<float>(NAME_FLOAT, spnData);
+	ShowListDataTimeT<__time32_t>(NAME_TIME32T, spnData);
+	ShowListDataMSDOSTIME(spnData);
+	ShowListDataMSDTTMTIME(spnData);
+	ShowListDataNUMBER<std::int64_t>(NAME_INT64, spnData);
+	ShowListDataNUMBER<std::uint64_t>(NAME_UINT64, spnData);
+	ShowListDataNUMBER<double>(NAME_DOUBLE, spnData);
+	ShowListDataTimeT<__time64_t>(NAME_TIME64T, spnData);
+	ShowListDataFILETIME(spnData);
+	ShowListDataOLEDATETIME(spnData);
+	ShowListDataJAVATIME(spnData);
+	ShowListDataSYSTEMTIME(spnData);
+	ShowListDataGUID(spnData);
+	ShowListDataGUIDTIME(spnData);
+	ShowListDataASCII(spnData);
+	ShowListDataUTF8(spnData);
+	ShowListDataUTF16(spnData);
+	ShowListDataBinary(spnData);
+	UpdateHighlightSize();
 	m_ListEx.RedrawWindow();
 }
 
@@ -1489,7 +1261,7 @@ auto CHexDlgDataInterp::WMInitDialog(const MSG& msg)->INT_PTR {
 		{ L"double:", L"", NAME_DOUBLE, 8U }, { L"time32_t:", L"", NAME_TIME32T, 4U },
 		{ L"time64_t:", L"", NAME_TIME64T, 8U }, { L"FILETIME:", L"", NAME_FILETIME, 8U },
 		{ L"OLE time:", L"", NAME_OLEDATETIME, 8U }, { L"Java time:", L"", NAME_JAVATIME, 8U },
-		{ L"MS-DOS time:", L"", NAME_MSDOSTIME, 8U }, { L"MS-UDTTM time:", L"", NAME_MSDTTMTIME, 4U },
+		{ L"MS-DOS time:", L"", NAME_MSDOSTIME, 4U }, { L"MS-UDTTM time:", L"", NAME_MSDTTMTIME, 4U },
 		{ L"Windows SYSTEMTIME:", L"", NAME_SYSTEMTIME, 16U }, { L"GUID v1 UTC time:", L"", NAME_GUIDTIME, 16U },
 		{ L"GUID:", L"", NAME_GUID, 16U }, { L"ASCII character:", L"", NAME_ASCII, 1U },
 		{ L"UTF-8 code point:", L"", NAME_UTF8, 0U }, { L"UTF-16 code point:", L"", NAME_UTF16, 0U }
@@ -1525,6 +1297,7 @@ auto CHexDlgDataInterp::WMMeasureItem(const MSG& msg)->INT_PTR {
 }
 
 auto CHexDlgDataInterp::WMMouseActivate([[maybe_unused]] const MSG& msg)->INT_PTR {
+	//This handler is used for cases when dialog becomes WS_CHILD, where WM_ACTIVATE never fires.
 	if (const auto pHex = GetHexCtrl(); pHex != nullptr && pHex->IsCreated() && pHex->IsDataSet()) {
 		UpdateDateTimeFormat();
 		UpdateListData();
@@ -1538,18 +1311,18 @@ auto CHexDlgDataInterp::WMNotify(const MSG& msg)->INT_PTR {
 	switch (pNMHDR->idFrom) {
 	case IDC_HEXCTRL_DATAINTERP_LIST:
 		switch (pNMHDR->code) {
-		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); break;
-		case LVN_ITEMCHANGED:
-		case NM_CLICK: WMNotifyListItemChanged(pNMHDR); break;
-		case LISTEX::LISTEX_MSG_EDITBEGIN: WMNotifyListEditBegin(pNMHDR); break;
-		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); break;
-		case LISTEX::LISTEX_MSG_SETDATA: WMNotifyListSetData(pNMHDR); break;
+		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); return TRUE;
+		case LVN_ITEMCHANGED: WMNotifyListItemChanged(pNMHDR); return TRUE;
+		case LISTEX::LISTEX_MSG_EDITBEGIN: WMNotifyListEditBegin(pNMHDR); return TRUE;
+		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); return TRUE;
+		case LISTEX::LISTEX_MSG_SETDATA: WMNotifyListSetData(pNMHDR); return TRUE;
 		default: break;
 		}
+		break;
 	default: break;
 	}
 
-	return TRUE;
+	return FALSE;
 }
 
 void CHexDlgDataInterp::WMNotifyListEditBegin(NMHDR* pNMHDR) {
@@ -1563,8 +1336,9 @@ void CHexDlgDataInterp::WMNotifyListEditBegin(NMHDR* pNMHDR) {
 	pLDI->fAllowEdit = m_pHexCtrl->IsDataSet() ? pField->fAllowEdit : false;
 	if (pLDI->fAllowEdit && (pField->eName == EName::NAME_UTF8 || pField->eName == EName::NAME_UTF16)) {
 		GDIUT::CWndEdit(pLDI->hWndEdit).SetCueBanner(L"Enter Unicode character:", true);
-		if (const auto u = pField->wstrValue.find_first_of(L" U+"); u != std::wstring::npos) {
-			pLDI->pwszData[u] = 0; //Null terminating the buffer to not show "U+" part in the edit box.
+		if (const auto u = pField->wstrValue.find(L" (U+");	u != std::wstring::npos
+			&& pLDI->pwszData != nullptr && u < std::wcslen(pLDI->pwszData)) {
+			pLDI->pwszData[u] = L'\0'; //Null terminating the buffer to not show the "(U+...)" part in the edit box.
 		}
 	}
 }
@@ -1573,7 +1347,7 @@ void CHexDlgDataInterp::WMNotifyListGetColor(NMHDR* pNMHDR) {
 	const auto pLCI = reinterpret_cast<LISTEX::PLISTEXCOLORINFO>(pNMHDR);
 	const auto iItem = pLCI->iItem;
 	const auto iSubItem = pLCI->iSubItem;
-	if (iItem < 0 || iSubItem < 0)
+	if (iItem < 0 || iSubItem < 0 || iItem >= static_cast<int>(m_vecData.size()))
 		return;
 
 	const auto pField = GetListData(iItem);
@@ -1592,10 +1366,15 @@ void CHexDlgDataInterp::WMNotifyListGetColor(NMHDR* pNMHDR) {
 void CHexDlgDataInterp::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 	const auto pDispInfo = reinterpret_cast<NMLVDISPINFOW*>(pNMHDR);
 	const auto pItem = &pDispInfo->item;
-	if ((pItem->mask & LVIF_TEXT) == 0)
+	if ((pItem->mask & LVIF_TEXT) == 0) {
 		return;
+	}
 
 	const auto iItem = pItem->iItem;
+	if (iItem < 0 || iItem >= static_cast<int>(m_vecData.size())) {
+		return;
+	}
+
 	switch (pItem->iSubItem) {
 	case 0: //Data type.
 		pItem->pszText = GetListData(iItem)->wstrTypeName.data();
@@ -1608,6 +1387,13 @@ void CHexDlgDataInterp::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 }
 
 void CHexDlgDataInterp::WMNotifyListItemChanged(NMHDR* pNMHDR) {
+	if (pNMHDR->code == LVN_ITEMCHANGED) {
+		const auto pLV = reinterpret_cast<LPNMLISTVIEW>(pNMHDR);
+		if ((pLV->uChanged & LVIF_STATE) == 0 || (pLV->uNewState & LVIS_SELECTED) == 0) {
+			return;
+		}
+	}
+
 	const auto pLV = reinterpret_cast<LPNMLISTVIEW>(pNMHDR);
 	const auto iItem = pLV->iItem;
 	const auto iSubitem = pLV->iSubItem;
@@ -1620,8 +1406,12 @@ void CHexDlgDataInterp::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 		return;
 
 	m_eCurrField = pField->eName;
-	SetHighlightSize(pField->u8Size);
-	ShowValueBinary();
+	const auto u64DataSize = m_pHexCtrl->GetDataSize();
+	const auto u64Avail = m_u64Offset < u64DataSize ? (u64DataSize - m_u64Offset) : 0ULL;
+	const auto u32SizeToGet = static_cast<std::uint32_t>((std::min)(u64Avail, static_cast<std::uint64_t>(pField->u8Size)));
+	const auto spnData = m_pHexCtrl->GetData({ .ullOffset { m_u64Offset }, .ullSize { u32SizeToGet } });
+	SetHighlightSize(u32SizeToGet);
+	ShowListDataBinary(spnData);
 	m_ListEx.RedrawWindow();
 	RedrawHexCtrl();
 }
@@ -1630,15 +1420,22 @@ void CHexDlgDataInterp::WMNotifyListSetData(NMHDR* pNMHDR) {
 	const auto pListDataInfo = reinterpret_cast<LISTEX::PLISTEXDATAINFO>(pNMHDR);
 	const auto iItem = pListDataInfo->iItem;
 	if (!m_pHexCtrl->IsCreated() || !m_pHexCtrl->IsDataSet() || !m_pHexCtrl->IsMutable()
-		|| iItem > static_cast<int>(m_vecData.size()))
+		|| pListDataInfo->pwszData == nullptr || iItem < 0 || iItem >= static_cast<int>(m_vecData.size())) {
 		return;
+	}
 
-	const auto eName = GetListData(iItem)->eName;
+	const auto* const pField = GetListData(iItem);
+	const auto u8RequiredSize = (pField->eName == EName::NAME_BINARY) ? GetCurrFieldSize() : pField->u8Size;
+	const auto u64DataSize = m_pHexCtrl->GetDataSize();
+	if (u8RequiredSize == 0 || m_u64Offset > u64DataSize || (u64DataSize - m_u64Offset) < u8RequiredSize) {
+		return;
+	}
+
 	const std::wstring_view wsv = pListDataInfo->pwszData;
 
 	using enum EName;
 	bool fSuccess { false };
-	switch (eName) {
+	switch (pField->eName) {
 	case NAME_BINARY:
 		fSuccess = SetDataBinary(wsv);
 		break;
@@ -1673,10 +1470,10 @@ void CHexDlgDataInterp::WMNotifyListSetData(NMHDR* pNMHDR) {
 		fSuccess = SetDataNUMBER<double>(wsv);
 		break;
 	case NAME_TIME32T:
-		fSuccess = SetDataTime32(wsv);
+		fSuccess = SetDataTimeT<__time32_t>(wsv);
 		break;
 	case NAME_TIME64T:
-		fSuccess = SetDataTime64(wsv);
+		fSuccess = SetDataTimeT<__time64_t>(wsv);
 		break;
 	case NAME_FILETIME:
 		fSuccess = SetDataFILETIME(wsv);
@@ -1716,10 +1513,21 @@ void CHexDlgDataInterp::WMNotifyListSetData(NMHDR* pNMHDR) {
 	};
 
 	if (!fSuccess) {
-		::MessageBoxW(m_Wnd, L"Wrong data format or out of range.", L"Data error...", MB_ICONERROR);
+		::MessageBoxW(m_Wnd, L"Incorrect data format or out of range.", L"Data error...", MB_ICONERROR);
 	}
 
 	UpdateListData();
-	SetHighlightSize(GetCurrFieldSize());
 	RedrawHexCtrl();
+}
+
+bool CHexDlgDataInterp::IsSingleUnicodeCodePoint(std::wstring_view wsv)noexcept {
+	if (wsv.size() == 1) {
+		//Reject lone surrogates.
+		return (wsv[0] < 0xD800U || wsv[0] > 0xDFFFU);
+	}
+	if (wsv.size() == 2) {
+		//Must be a valid high surrogate followed by a low surrogate.
+		return (wsv[0] >= 0xD800U && wsv[0] <= 0xDBFFU) && (wsv[1] >= 0xDC00U && wsv[1] <= 0xDFFFU);
+	}
+	return false;
 }

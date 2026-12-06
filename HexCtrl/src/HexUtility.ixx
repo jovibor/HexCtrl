@@ -36,16 +36,15 @@ export using ::COMDLG_FILTERSPEC;      //Used in the OpenFileDlg func.
 export using ::IFileOpenDialog;        //Used in the OpenFileDlg func.
 export using ::_FILEOPENDIALOGOPTIONS; //Used in the OpenFileDlg func.
 
-namespace HEXCTRL::INTERNAL::ut { //Utility methods and stuff.
-	//Time calculation constants and structs.
-	constexpr auto g_uFTTicksPerMS = 10000U;            //Number of 100ns intervals in a milli-second.
-	constexpr auto g_uFTTicksPerSec = 10000000U;        //Number of 100ns intervals in a second.
-	constexpr auto g_uHoursPerDay = 24U;                //24 hours per day.
-	constexpr auto g_uSecondsPerHour = 3600U;           //3600 seconds per hour.
-	constexpr auto g_uFileTime1582OffsetDays = 6653U;   //FILETIME is based upon 1 Jan 1601 whilst GUID time is from 15 Oct 1582. Add 6653 days to convert to GUID time.
-	constexpr auto g_ulFileTime1970_LOW = 0xd53e8000U;  //1st Jan 1970 as FILETIME.
-	constexpr auto g_ulFileTime1970_HIGH = 0x019db1deU; //Used for Unix and Java times.
-	constexpr auto g_ullUnixEpochDiff = 11644473600ULL; //Number of ticks from FILETIME epoch of 1st Jan 1601 to Unix epoch of 1st Jan 1970.
+namespace HEXCTRL::INTERNAL::ut {
+	//Time calculation constants.
+	constexpr auto g_u32FTTicksPerMS = 10000U;          //Number of 100ns intervals in a milli-second.
+	constexpr auto g_u32FTTicksPerSec = 10000000U;      //Number of 100ns intervals in a second.
+	constexpr auto g_u32HoursPerDay = 24U;              //24 hours per day.
+	constexpr auto g_u32SecondsPerHour = 3600U;         //3600 seconds per hour.
+	constexpr auto g_u32FileTime1582OffsetDays = 6653U; //FILETIME is based upon 1 Jan 1601 whilst GUID time is from 15 Oct 1582. Add 6653 days to convert to GUID time.
+	constexpr auto g_u64UnixEpochDiff = 11644473600ULL; //Number of ticks from FILETIME epoch of 1st Jan 1601 to Unix epoch of 1st Jan 1970.
+	constexpr auto g_i64FileTime1970Ticks = static_cast<std::int64_t>(g_u64UnixEpochDiff) * g_u32FTTicksPerSec; //116444736000000000LL
 
 	[[nodiscard]] auto StrToWstr(std::string_view sv, UINT uCodePage = CP_UTF8) -> std::wstring {
 		const auto iSize = ::MultiByteToWideChar(uCodePage, 0, sv.data(), static_cast<int>(sv.size()), nullptr, 0);
@@ -101,25 +100,25 @@ namespace HEXCTRL::INTERNAL::ut { //Utility methods and stuff.
 
 	//Set data of a necessary type to IHexCtrl's given offset.
 	template<typename T>
-	void SetIHexTData(IHexCtrl& HexCtrl, ULONGLONG ullOffset, T tData) {
-		if (ullOffset + sizeof(T) > HexCtrl.GetDataSize()) { //Data overflow check.
+	void SetIHexTData(IHexCtrl& HexCtrl, std::uint64_t u64Offset, T tData) {
+		if (u64Offset + sizeof(T) > HexCtrl.GetDataSize()) { //Data overflow check.
 			DBG_REPORT(L"Data overflow occurs.");
 			return;
 		}
 
 		HexCtrl.ModifyData({ .eModifyMode { EHexModifyMode::MODIFY_ONCE },
 			.spnData { reinterpret_cast<std::byte*>(&tData), sizeof(T) },
-			.vecSpan { { ullOffset, sizeof(T) } } });
+			.vecSpan { { u64Offset, sizeof(T) } } });
 	}
 
-	void SetIHexTData(IHexCtrl& HexCtrl, ULONGLONG ullOffset, SpanCByte spnData) {
-		if (ullOffset + spnData.size() > HexCtrl.GetDataSize()) { //Data overflow check.
+	void SetIHexTData(IHexCtrl& HexCtrl, std::uint64_t u64Offset, SpanCByte spnData) {
+		if (u64Offset + spnData.size() > HexCtrl.GetDataSize()) { //Data overflow check.
 			DBG_REPORT(L"Data overflow occurs.");
 			return;
 		}
 
 		HexCtrl.ModifyData({ .eModifyMode { EHexModifyMode::MODIFY_ONCE },
-			.spnData { spnData }, .vecSpan { { ullOffset, spnData.size() } } });
+			.spnData { spnData }, .vecSpan { { u64Offset, spnData.size() } } });
 	}
 
 	//Sends WM_NOTIFY message to a parent window, with the tData as LPARAM.
@@ -172,6 +171,27 @@ namespace HEXCTRL::INTERNAL::ut { //Utility methods and stuff.
 			}
 			return std::bit_cast<T>(_byteswap_uint64(u64Data));
 		}
+	}
+
+	//ByteSwap overload for a GUID.
+	[[nodiscard]] auto ByteSwap(GUID guid)noexcept -> GUID {
+		guid.Data1 = ut::ByteSwap(guid.Data1);
+		guid.Data2 = ut::ByteSwap(guid.Data2);
+		guid.Data3 = ut::ByteSwap(guid.Data3);
+		return guid;
+	}
+
+	//ByteSwap overload for a SYSTEMTIME.
+	[[nodiscard]] auto ByteSwap(SYSTEMTIME st)noexcept -> SYSTEMTIME {
+		st.wYear = ut::ByteSwap(st.wYear);
+		st.wMonth = ut::ByteSwap(st.wMonth);
+		st.wDayOfWeek = ut::ByteSwap(st.wDayOfWeek);
+		st.wDay = ut::ByteSwap(st.wDay);
+		st.wHour = ut::ByteSwap(st.wHour);
+		st.wMinute = ut::ByteSwap(st.wMinute);
+		st.wSecond = ut::ByteSwap(st.wSecond);
+		st.wMilliseconds = ut::ByteSwap(st.wMilliseconds);
+		return st;
 	}
 
 	template<TSize1248 T>
@@ -326,11 +346,48 @@ namespace HEXCTRL::INTERNAL::ut { //Utility methods and stuff.
 	}
 
 	[[nodiscard]] auto FileTimeToString(FILETIME ft, DWORD dwFormat, wchar_t wchSepar) -> std::wstring {
-		if (SYSTEMTIME stSysTime; ::FileTimeToSystemTime(&ft, &stSysTime) != FALSE) {
-			return SystemTimeToString(stSysTime, dwFormat, wchSepar);
+		if (SYSTEMTIME st; ::FileTimeToSystemTime(&ft, &st) != FALSE) {
+			return SystemTimeToString(st, dwFormat, wchSepar);
 		}
 
 		return L"N/A";
+	}
+
+	template<typename T>
+		requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+	[[nodiscard]] auto StringToTimeT(std::wstring_view wsv, DWORD dwDateFormat) -> std::optional<T> {
+		//The number of seconds since midnight January 1st 1970 UTC.
+		const auto optSysTime = StringToSystemTime(wsv, dwDateFormat);
+		if (!optSysTime || optSysTime->wYear < 1970) {
+			return std::nullopt;
+		}
+
+		FILETIME ftTime;
+		if (::SystemTimeToFileTime(&*optSysTime, &ftTime) == FALSE) {
+			return std::nullopt;
+		}
+
+		//Convert ticks to seconds and adjust epoch.
+		LARGE_INTEGER lTicks { .LowPart { ftTime.dwLowDateTime }, .HighPart { static_cast<LONG>(ftTime.dwHighDateTime) } };
+		lTicks.QuadPart /= g_u32FTTicksPerSec;
+		lTicks.QuadPart -= g_u64UnixEpochDiff;
+		if (lTicks.QuadPart < 0 || lTicks.QuadPart >= (std::numeric_limits<T>::max)()) {
+			return std::nullopt;
+		}
+
+		return static_cast<T>(lTicks.QuadPart);
+	}
+
+	template<typename T>
+		requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+	[[nodiscard]] auto TimeTToString(T tTime, DWORD dwDateFormat, wchar_t wchDateSepar) -> std::wstring {
+		if (tTime < 0) {
+			return L"N/A";
+		}
+
+		//Convert to FILETIME.
+		const auto llTicks = g_i64FileTime1970Ticks + (static_cast<std::int64_t>(tTime) * static_cast<std::int64_t>(g_u32FTTicksPerSec));
+		return FileTimeToString(std::bit_cast<FILETIME>(static_cast<std::uint64_t>(llTicks)), dwDateFormat, wchDateSepar);
 	}
 
 	//String of a date/time in the given format with the given date separator.
@@ -396,12 +453,6 @@ namespace HEXCTRL::INTERNAL::ut { //Utility methods and stuff.
 	[[nodiscard]] constexpr int GetYLPARAM(LPARAM lParam) {
 		return GetXLPARAM(static_cast<DWORD_PTR>(lParam) >> 16);
 	}
-
-	struct SafeSetRedraw {
-		SafeSetRedraw(IHexCtrl* pHexCtrl) : m_pHexCtrl(pHexCtrl) { m_pHexCtrl->SetRedraw(false); }
-		~SafeSetRedraw() { m_pHexCtrl->SetRedraw(true); }
-		IHexCtrl* m_pHexCtrl;
-	};
 
 	[[nodiscard]] constexpr auto MulDivu64(std::uint64_t u64Number, std::uint64_t u64Numerator, std::uint64_t u64Denominator)noexcept
 		-> std::uint64_t {
@@ -470,6 +521,14 @@ namespace HEXCTRL::INTERNAL::ut { //Utility methods and stuff.
 
 		return u64Res;
 	}
+
+	class CSafeRedraw {
+	public:
+		CSafeRedraw(IHexCtrl* pHexCtrl) : m_pHexCtrl(pHexCtrl) { m_pHexCtrl->SetRedraw(false); }
+		~CSafeRedraw() { m_pHexCtrl->SetRedraw(true); }
+	private:
+		IHexCtrl* m_pHexCtrl;
+	};
 }
 
 namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.

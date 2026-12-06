@@ -248,12 +248,12 @@ namespace HEXCTRL {
 	public:
 		virtual ~IHexTemplates() = default;
 		virtual bool AddTemplateFile(const wchar_t* pwszFilePath) = 0; //Adds template file to internal list.
-		virtual auto ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset) -> int = 0; //Applies template file at offset.
+		virtual auto ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset) -> std::optional<std::uint64_t> = 0;
 		virtual void DisapplyAll() = 0;
-		virtual void DisapplyByID(int iTemplateID) = 0; //iTemplateID is returned by the ApplyTemplate.
+		virtual void DisapplyByID(std::uint64_t u64TemplateID) = 0; //u64TemplateID is returned by the ApplyTemplate.
 		virtual void DisapplyByOffset(std::uint64_t u64Offset) = 0;
-		[[nodiscard]] virtual auto GetAllApplied() -> VecHexTemplatesApplied = 0; //All currently applied templates.
-		[[nodiscard]] virtual auto GetTemplateFilesList() -> std::vector<std::wstring> = 0; //Returns list of template files paths.
+		[[nodiscard]] virtual auto GetAllApplied()const -> VecHexTemplatesApplied = 0; //All currently applied templates.
+		[[nodiscard]] virtual auto GetTemplateFilesList()const -> std::vector<std::wstring> = 0; //Returns list of template files paths.
 		virtual void RemoveAllTemplates() = 0; //Removes all templates from applied and from the internal list.
 		virtual void RemoveTemplateFile(const wchar_t* pwszFilePath) = 0; //Removes template file from internal list.
 		virtual void ShowTooltips(bool fShow) = 0;
@@ -414,7 +414,7 @@ namespace HEXCTRL {
 		IHexCtrl& operator=(IHexCtrl&&) = delete;
 		virtual ~IHexCtrl() = default;
 		virtual void ClearData() = 0; //Clears all data from HexCtrl's view (not touching data itself).
-		virtual bool Create(const HEXCREATE& hcs) = 0;                         //Main initialization method.
+		virtual bool Create(const HEXCREATE& hc) = 0;                          //Main initialization method.
 		virtual bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent) = 0;      //Creates custom dialog control.
 		virtual void Delete() = 0;                                             //IHexCtrl object deleter.
 		virtual void DestroyWindow() = 0;                                      //Destroy HexCtrl window.
@@ -462,7 +462,7 @@ namespace HEXCTRL {
 		virtual void SetCaretPos(ULONGLONG ullOffset, bool fHighLow = true, bool fRedraw = true) = 0; //Set the caret position.
 		virtual void SetCharsExtraSpace(DWORD dwSpace) = 0;    //Extra space to add between chars, in pixels.
 		virtual void SetCodepage(int iCodepage) = 0;           //Codepage for text area.
-		virtual void SetColors(const HEXCOLORS& hcs) = 0;      //Set HexCtrl's colors.
+		virtual void SetColors(const HEXCOLORS& hc) = 0;       //Set HexCtrl's colors.
 		virtual bool SetConfig(std::wstring_view wsvPath) = 0; //Set configuration file, or "" for defaults.
 		virtual void SetData(const HEXDATA& hd, bool fAdjust = false) = 0; //Main method to set data for HexCtrl.
 		virtual void SetDateInfo(DWORD dwFormat, wchar_t wchSepar) = 0; //Set date format and date separator.

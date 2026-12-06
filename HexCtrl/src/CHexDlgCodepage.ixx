@@ -318,7 +318,7 @@ void CHexDlgCodepage::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 		*std::format_to_n(pItem->pszText, cchMax, L"{}", cp.iCPID).out = L'\0';
 		break;
 	case 1: //Name.
-		pItem->pszText = const_cast<LPWSTR>(cp.wstrName.c_str());
+		pItem->pszText = const_cast<LPWSTR>(cp.wstrName.data());
 		break;
 	case 2: //Max chars.
 		*std::format_to_n(pItem->pszText, cchMax, L"{}", cp.uMaxChars).out = L'\0';

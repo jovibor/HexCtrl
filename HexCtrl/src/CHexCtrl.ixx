@@ -140,7 +140,7 @@ namespace HEXCTRL::INTERNAL {
 		CHexCtrl& operator=(CHexCtrl&&) = delete;
 		~CHexCtrl()override;
 		void ClearData()override;
-		bool Create(const HEXCREATE& hcs)override;
+		bool Create(const HEXCREATE& hc)override;
 		bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent)override;
 		void Delete()override;
 		void DestroyWindow()override;
@@ -189,7 +189,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetCaretPos(ULONGLONG ullOffset, bool fHighLow = true, bool fRedraw = true)override;
 		void SetCharsExtraSpace(DWORD dwSpace)override;
 		void SetCodepage(int iCodepage)override;
-		void SetColors(const HEXCOLORS& hcs)override;
+		void SetColors(const HEXCOLORS& hc)override;
 		bool SetConfig(std::wstring_view wsvPath)override;
 		void SetData(const HEXDATA& hd, bool fAdjust)override;
 		void SetDateInfo(DWORD dwFormat, wchar_t wchSepar)override;
@@ -527,11 +527,11 @@ void CHexCtrl::ClearData() {
 	RedrawImpl();
 }
 
-bool CHexCtrl::Create(const HEXCREATE& hcs) {
+bool CHexCtrl::Create(const HEXCREATE& hc) {
 	if (IsCreated()) { ut::DBG_REPORT(L"Already created."); return false; }
 
-	if (hcs.fCustom) {
-		m_Wnd = ::GetDlgItem(hcs.hWndParent, hcs.uID);
+	if (hc.fCustom) {
+		m_Wnd = ::GetDlgItem(hc.hWndParent, hc.uID);
 		if (m_Wnd.IsNull()) {
 			ut::DBG_REPORT(L"GetDlgItem failed.");
 			return false;
@@ -545,24 +545,24 @@ bool CHexCtrl::Create(const HEXCREATE& hcs) {
 		m_fCustom = true;
 	}
 	else {
-		const GDIUT::CRect rc = hcs.rect;
-		if (m_Wnd = ::CreateWindowExW(hcs.dwExStyle, m_pwszClassName, L"HexCtrl", hcs.dwStyle, rc.left, rc.top, rc.Width(),
-			rc.Height(), hcs.hWndParent, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(hcs.uID)), nullptr, this); m_Wnd.IsNull()) {
+		const GDIUT::CRect rc = hc.rect;
+		if (m_Wnd = ::CreateWindowExW(hc.dwExStyle, m_pwszClassName, L"HexCtrl", hc.dwStyle, rc.left, rc.top, rc.Width(),
+			rc.Height(), hc.hWndParent, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(hc.uID)), nullptr, this); m_Wnd.IsNull()) {
 			ut::DBG_REPORT(L"CreateWindowExW failed, check HEXCREATE parameters.");
 			return false;
 		}
 	}
 
-	if (hcs.pColors != nullptr) {
-		m_stColors = *hcs.pColors;
+	if (hc.pColors != nullptr) {
+		m_stColors = *hc.pColors;
 	}
 
-	m_hInstRes = hcs.hInstRes != nullptr ? hcs.hInstRes : ut::GetCurrModuleHinst();
-	m_dwCapacity = std::clamp(hcs.dwCapacity, 1UL, 100UL);
-	m_flScrollRatio = hcs.flScrollRatio;
-	m_fScrollLines = hcs.fScrollLines;
-	m_fInfoBar = hcs.fInfoBar;
-	m_fOffsetHex = hcs.fOffsetHex;
+	m_hInstRes = hc.hInstRes != nullptr ? hc.hInstRes : ut::GetCurrModuleHinst();
+	m_dwCapacity = std::clamp(hc.dwCapacity, 1UL, 100UL);
+	m_flScrollRatio = hc.flScrollRatio;
+	m_fScrollLines = hc.fScrollLines;
+	m_fInfoBar = hc.fInfoBar;
+	m_fOffsetHex = hc.fOffsetHex;
 
 	//Actual scroll sizes are set in the RecalcAll.
 	m_ScrollV.Create(m_Wnd, m_hInstRes, true, m_stColors.clrScrollBar, m_stColors.clrScrollThumb, m_stColors.clrScrollArrow);
@@ -582,7 +582,7 @@ bool CHexCtrl::Create(const HEXCREATE& hcs) {
 	//Default main font.
 	const LOGFONTW lfMain { .lfHeight { -FontScaledPixelsFromPoints(11.F) }, .lfWeight { FW_NORMAL },
 		.lfQuality { CLEARTYPE_QUALITY }, .lfPitchAndFamily { FIXED_PITCH }, .lfFaceName { L"Consolas" } };
-	SetFontImpl(hcs.pLogFont != nullptr ? *hcs.pLogFont : lfMain, true, false, false);
+	SetFontImpl(hc.pLogFont != nullptr ? *hc.pLogFont : lfMain, true, false, false);
 
 	//Info area font, independent from the main font, its size is a bit smaller than the default main font.
 	const LOGFONTW lfInfo { .lfHeight { -FontScaledPixelsFromPoints(11.F) + 1 }, .lfWeight { FW_NORMAL },
@@ -591,7 +591,7 @@ bool CHexCtrl::Create(const HEXCREATE& hcs) {
 	SetCodepageImpl(-1, false, false);
 	SetConfigImpl(L"");
 	SetDateInfoImpl(0xFFFFFFFFUL, L'/');
-	SetGroupSizeImpl(std::clamp(hcs.dwGroupSize, 1UL, 64UL), false, false);
+	SetGroupSizeImpl(std::clamp(hc.dwGroupSize, 1UL, 64UL), false, false);
 	SetUnprintableCharImpl(L'.', false);
 
 	//All dialogs are initialized after the main window, to set the parent handle correctly.
@@ -1318,7 +1318,7 @@ void CHexCtrl::ModifyData(const HEXMODIFY& hms) {
 	}
 
 	using enum EHexModifyMode;
-	const ut::SafeSetRedraw srguard(this);
+	const ut::CSafeRedraw srguard(this);
 
 	switch (hms.eModifyMode) {
 	case MODIFY_ONCE:
@@ -1430,13 +1430,13 @@ void CHexCtrl::SetCodepage(int iCodepage) {
 	SetCodepageImpl(iCodepage);
 }
 
-void CHexCtrl::SetColors(const HEXCOLORS& hcs) {
+void CHexCtrl::SetColors(const HEXCOLORS& hc) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	m_stColors = hcs;
+	m_stColors = hc;
 	CreatePens();
-	m_ScrollV.SetColors(hcs.clrScrollBar, hcs.clrScrollThumb, hcs.clrScrollArrow);
-	m_ScrollH.SetColors(hcs.clrScrollBar, hcs.clrScrollThumb, hcs.clrScrollArrow);
+	m_ScrollV.SetColors(hc.clrScrollBar, hc.clrScrollThumb, hc.clrScrollArrow);
+	m_ScrollH.SetColors(hc.clrScrollBar, hc.clrScrollThumb, hc.clrScrollArrow);
 	RedrawImpl();
 }
 
@@ -4083,7 +4083,7 @@ void CHexCtrl::Print() {
 	const auto dwCapacity = GetCapacityImpl();
 
 	//Setting scaled fonts for printing, and temporarily disabling redraw.
-	const ut::SafeSetRedraw srguard(this);
+	const ut::CSafeRedraw srguard(this);
 	const auto lfOrigMain = GetFont(true);
 	const auto lfOrigInfo = GetFont(false);
 	LOGFONTW lfPrintMain { lfOrigMain };

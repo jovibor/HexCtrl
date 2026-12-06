@@ -14,6 +14,8 @@ module;
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <concepts>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <limits>
@@ -22,6 +24,7 @@ module;
 #include <optional>
 #include <random>
 #include <ranges>
+#include <span>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -35,7 +38,7 @@ namespace HEXCTRL::INTERNAL {
 	using PtrHexTemplField = std::unique_ptr<HEXTEMPLFIELD>; //Unique ptr for the template field.
 	using VecHexTemplFields = std::vector<PtrHexTemplField>; //Vector of the template fields.
 	using PtrVecTemplFields = std::unique_ptr<VecHexTemplFields>; //Unique ptr for the vector of the template fields.
-	using UmapCustomTypes = std::unordered_map<int, VecHexTemplFields>;
+	using UmapCustomTypes = std::unordered_map<std::uint32_t, VecHexTemplFields>; //Custom type ID and fields.
 	using PCHexVecTemplFields = const VecHexTemplFields*;
 
 	//Predefined types of a template field.
@@ -48,8 +51,8 @@ namespace HEXCTRL::INTERNAL {
 
 	//Custom type of a template field.
 	struct HEXTEMPLCT {
-		std::wstring wstrTypeName; //Custom type name.
-		int          iTypeID { };  //Custom type ID.
+		std::wstring  wstrTypeName;  //Custom type name.
+		std::uint32_t u32TypeID { }; //Custom type ID.
 	};
 	using VecHexTemplCT = std::vector<HEXTEMPLCT>;
 
@@ -80,22 +83,22 @@ namespace HEXCTRL::INTERNAL {
 		HEXCOLOR           stClr;                //Field Bk and Text color.
 		PCHEXTEMPLFIELD    pFieldParent { };     //Parent field, in case of nested.
 		PtrHexTemplJump    pJump { };            //Pointer to a jump struct, if it's a "jump" field.
-		int                iOffset { };          //Field offset relative to the Template's beginning.
-		int                iSize { };            //Field size.
-		int                iCustomTypeID { };    //Field custom-type ID, if eType==type_custom.
+		std::uint32_t      u32Offset { };        //Field offset relative to the Template's beginning.
+		std::uint32_t      u32Size { };          //Field size.
+		std::uint32_t      u32CustomTypeID { };  //Field custom-type ID, if eType==type_custom.
 		EHexTemplFieldType eType { };            //Field type.
 		bool               fBigEndian { false }; //Field endianness.
 	};
 
 	//Template main struct.
 	struct HEXTEMPLATE {
-		std::wstring      wstrName;      //Template name.
-		std::wstring      wstrFilePath;  //Template file path.
-		VecHexTemplFields vecFields;     //Template fields.
-		VecHexTemplCT     vecCustomType; //Custom types of this template.
-		std::uint64_t     u64Offset { }; //Offset where template is applied.
-		int               iSizeTotal;    //Total size of all Template's fields, assigned internally by framework.
-		int               iTemplateID;   //Template ID, assigned by framework.
+		std::wstring      wstrName;          //Template name.
+		std::wstring      wstrFilePath;      //Template file path.
+		VecHexTemplFields vecFields;         //Template fields.
+		VecHexTemplCT     vecCustomType;     //Custom types of this template.
+		std::uint64_t     u64Offset { };     //Offset where template is applied.
+		std::uint32_t     u32SizeTotal { };  //Total size of all Template's fields, assigned internally by framework.
+		std::uint64_t     u64TemplateID { }; //Template ID, assigned by framework.
 	};
 	using PCHEXTEMPLATE = const HEXTEMPLATE*;
 
@@ -103,20 +106,17 @@ namespace HEXCTRL::INTERNAL {
 	class CHexTemplates {
 	public:
 		struct PARSEFIELDS; //Forward declaration.
-		auto ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset) -> int;
+		auto ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset) -> std::optional<std::uint64_t>;
 		void DisapplyAll();
-		void DisapplyByID(int iTemplateID);
-		void DisapplyByOffset(std::uint64_t u64Offset);
-		[[nodiscard]] auto GetAllApplied() -> VecHexTemplatesApplied;
-		[[nodiscard]] auto GetTemplateByID(int iTemplateID)const -> PCHEXTEMPLATE;
+		[[nodiscard]] auto GetAllApplied()const -> VecHexTemplatesApplied;
+		[[nodiscard]] auto GetTemplateByID(std::uint64_t u64TemplateID)const -> PCHEXTEMPLATE;
 		[[nodiscard]] auto GetTemplateByOffset(std::uint64_t u64Offset)const -> PCHEXTEMPLATE;
 		[[nodiscard]] bool HasApplied()const;
 		[[nodiscard]] auto HitTest(std::uint64_t u64Offset)const -> PCHEXTEMPLFIELD;
 		void Initialize(IHexCtrl& HexCtrl);
-		void RandomizeTemplateColors(int iTemplateID)const;
-		void RemoveAllTemplates();
+		void RandomizeTemplateColors(std::uint64_t u64TemplateID)const;
 		void RemoveAppliedByFilePath(const wchar_t* pwszFilePath);
-		void RemoveAppliedByID(int iTemplateID);
+		void RemoveAppliedByID(std::uint64_t u64TemplateID);
 		[[nodiscard]] static auto JSONColors(const rapidjson::Value* pValue, const char* pszColorName) -> std::optional<COLORREF>;
 		[[nodiscard]] static auto JSONIsBigEndianness(const rapidjson::Value* pValue) -> std::optional<bool>;
 		[[nodiscard]] static auto JSONFindMember(const rapidjson::Value* pValue, const char* pszName)
@@ -132,23 +132,23 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] static auto JSONGetTemplateNameProperty(const wchar_t* pwszFilePath) -> std::wstring;
 		[[nodiscard]] static auto JSONParseFields(const PARSEFIELDS& pf) -> std::optional<VecHexTemplFields>;
 		[[nodiscard]] static auto JSONProcess_array(const rapidjson::Value* pValue, const PARSEFIELDS& pf,
-		const VecHexTemplFields& vecFields) -> std::optional<std::optional<std::uint32_t>>;
+			std::span<const PCHexVecTemplFields> spnScopes) -> std::optional<std::optional<std::uint32_t>>;
 		[[nodiscard]] static auto JSONProcess_description(const rapidjson::Value* pValue) -> std::optional<const char*>;
 		[[nodiscard]] static auto JSONProcess_jump(const rapidjson::Value* pValue) -> std::optional<HEXTEMPLJUMP>;
 		[[nodiscard]] static auto JSONProcess_limit(const rapidjson::Value* pValue, std::uint64_t u64ActualData,
-			const PARSEFIELDS& pf) -> std::optional<std::optional<std::uint64_t>>;
+			const PARSEFIELDS& pf) -> std::optional<std::optional<std::uint32_t>>;
 		[[nodiscard]] static auto JSONProcess_name(const rapidjson::Value* pValue) -> std::optional<const char*>;
 		[[nodiscard]] static auto JSONProcess_size(const rapidjson::Value* pValue) -> std::optional<std::uint32_t>;
 		[[nodiscard]] static auto JSONProcess_type(const rapidjson::Value* pValue, const PARSEFIELDS& pf,
-			const PtrHexTemplField& pNewField, int iFieldOffset, std::uint32_t uArraySize, std::wstring_view wsvNameName)
-			-> std::optional<std::optional<int>>;
+			const PtrHexTemplField& pNewField, std::uint32_t u32FieldOffset, std::uint32_t uArraySize, std::wstring_view wsvNameName)
+			-> std::optional<std::optional<std::uint32_t>>;
 		[[nodiscard]] static auto TMPLFindFieldName(const VecHexTemplFields& vecFields, std::wstring_view wsvFieldName)
 			-> PCHEXTEMPLFIELD;
 		[[nodiscard]] static auto TMPLGetDataFromField(const HEXTEMPLFIELD* pField, PCHEXTEMPLATE pTemplate, IHexCtrl* pHexCtrl)
 			-> std::optional<std::uint64_t>;
-		[[nodiscard]] static auto TMPLGetFieldsTotalSize(const VecHexTemplFields& vecFields) -> int;
+		[[nodiscard]] static auto TMPLGetFieldsTotalSize(const VecHexTemplFields& vecFields) -> std::uint32_t;
 	private:
-		[[nodiscard]] auto CreateIDForNewTemplate()const -> int;
+		[[nodiscard]] auto CreateIDForNewTemplate()const -> std::uint64_t;
 		[[nodiscard]] auto GetHexCtrl()const -> IHexCtrl*;
 	private:
 		std::vector<std::unique_ptr<HEXTEMPLATE>> m_vecTemplates; //Applied templates.
@@ -169,109 +169,117 @@ struct CHexTemplates::PARSEFIELDS {
 };
 
 
-auto CHexTemplates::ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset)->int {
+auto CHexTemplates::ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset)->std::optional<std::uint64_t> {
 	if (pwszFilePath == nullptr) {
 		ut::DBG_REPORT(L"pwszFilePath == nullptr");
-		return -1;
+		return std::nullopt;
 	}
 
-	std::ifstream ifs(pwszFilePath);
+	std::ifstream ifs(std::filesystem::path { pwszFilePath });
 	if (!ifs.is_open()) {
 		ut::DBG_REPORT(std::format(L"{}\r\n!ifs.is_open()", pwszFilePath).data());
-		return -1;
+		return std::nullopt;
 	}
 
 	rapidjson::IStreamWrapper isw { ifs };
 	rapidjson::Document docJSON;
 	docJSON.ParseStream(isw);
-	if (docJSON.IsNull()) {
-		ut::DBG_REPORT(std::format(L"{}\r\ndocJSON.IsNull()", pwszFilePath).data());
-		return -1;
+	if (docJSON.HasParseError() || !docJSON.IsObject()) {
+		ut::DBG_REPORT(std::format(L"{}\r\ndocJSON.HasParseError()", pwszFilePath).data());
+		return std::nullopt;
 	}
 
 	const auto itTName = docJSON.FindMember("TemplateName");
 	if (itTName == docJSON.MemberEnd() || !itTName->value.IsString()) {
 		ut::DBG_REPORT(std::format(L"{}\r\nTemplate must have a string type name.", pwszFilePath).data());
-		return -1;
+		return std::nullopt;
 	}
 
 	const auto objData = docJSON.FindMember("Data");
 	if (objData == docJSON.MemberEnd() || !objData->value.IsObject()) {
 		ut::DBG_REPORT(std::format(L"{}\r\nNo 'Data' object member in the template.", pwszFilePath).data());
-		return -1;
+		return std::nullopt;
 	}
 
-	auto pTemplateUtr = std::make_unique<HEXTEMPLATE>();
-	const auto pTemplate = pTemplateUtr.get();
+	auto pTemplateUptr = std::make_unique<HEXTEMPLATE>();
+	const auto pTemplate = pTemplateUptr.get();
 	pTemplate->wstrFilePath = pwszFilePath;
 	pTemplate->wstrName = ut::StrToWstr(itTName->value.GetString());
 	pTemplate->u64Offset = u64Offset;
 
 	UmapCustomTypes umapCT;
-	std::uint8_t uCustomTypeID = 1; //ID starts at 1.
+	const auto lmbParseFields = [&](const rapidjson::Value* pObj, std::wstring_view wsvContext) -> std::optional<VecHexTemplFields> {
+		const auto optFields = JSONFindMember(pObj, "Fields");
+		if (!optFields || !(*optFields)->IsArray() || (*optFields)->Empty()) {
+			ut::DBG_REPORT(std::format(L"{}\r\nNo 'Fields' array or empty array in {}.", pwszFilePath, wsvContext).data());
+			return std::nullopt;
+		}
+
+		const PARSEFIELDS pf { .pValue { *optFields }, .pumapCT { &umapCT }, .pTemplate { pTemplate }, .pFieldParent { nullptr },
+			.pHexCtrl { GetHexCtrl() }, .clrDefault { .clrBk { JSONColors(pObj, "clrBk").value_or(HEXCOLOR { }.clrBk) },
+			.clrText { JSONColors(pObj, "clrText").value_or(HEXCOLOR { }.clrText) } },
+			.fBigEndian { JSONIsBigEndianness(pObj).value_or(false) }
+		};
+		return JSONParseFields(pf);
+		};
+
 	if (const auto objCustomTypes = docJSON.FindMember("CustomTypes");
 		objCustomTypes != docJSON.MemberEnd() && objCustomTypes->value.IsArray()) {
-		for (auto pCustomType = objCustomTypes->value.Begin(); pCustomType != objCustomTypes->value.End();
-			++pCustomType, ++uCustomTypeID) {
+		for (auto pCustomType = objCustomTypes->value.Begin(); pCustomType != objCustomTypes->value.End(); ++pCustomType) {
 			if (!pCustomType->IsObject()) {
 				ut::DBG_REPORT(std::format(L"{}\r\nEach 'CustomTypes' array entry must be an Object.", pwszFilePath).data());
-				return -1;
+				return std::nullopt;
 			}
 
-			const auto optTypeName = CHexTemplates::JSONFindMemberAsString(pCustomType, "TypeName");
+			const auto optTypeName = JSONFindMemberAsString(pCustomType, "TypeName");
 			if (!optTypeName) {
 				ut::DBG_REPORT(std::format(L"{}\r\nEach array entry (Object) must have a string 'TypeName' property.", pwszFilePath).data());
-				return -1;
+				return std::nullopt;
 			}
 
-			const auto optFieldMember = CHexTemplates::JSONFindMember(pCustomType, "Fields");
-			if (!optFieldMember || !(*optFieldMember)->IsArray()) {
-				ut::DBG_REPORT(std::format(L"{}\r\nEach 'Fields' must be an array.", pwszFilePath).data());
-				return -1;
+			const auto wstrCustomTypeName = ut::StrToWstr(*optTypeName);
+			if (std::ranges::find(pTemplate->vecCustomType, wstrCustomTypeName, &HEXTEMPLCT::wstrTypeName)
+				!= pTemplate->vecCustomType.end()) {
+				ut::DBG_REPORT(std::format(L"{}\r\nDuplicate CustomType '{}'.", pwszFilePath, wstrCustomTypeName).data());
+				return std::nullopt;
 			}
 
-			const PARSEFIELDS pf {
-				.pValue { *optFieldMember }, .pumapCT { &umapCT }, .pTemplate { pTemplate },
-				.pFieldParent { nullptr }, .pHexCtrl { GetHexCtrl() },
-				.clrDefault { .clrBk { CHexTemplates::JSONColors(pCustomType, "clrBk").value_or(-1) },
-				.clrText { CHexTemplates::JSONColors(pCustomType, "clrText").value_or(-1) } },
-				.fBigEndian { CHexTemplates::JSONIsBigEndianness(pCustomType).value_or(false) } };
-			auto optVec = CHexTemplates::JSONParseFields(pf);
+			auto optVec = lmbParseFields(pCustomType, std::format(L"CustomType '{}'", wstrCustomTypeName));
 			if (!optVec) {
-				return -1; //Something went wrong during template parsing.
+				return std::nullopt; //Something went wrong during template parsing.
 			}
 
-			umapCT.try_emplace(uCustomTypeID, std::move(*optVec));
-			pTemplate->vecCustomType.emplace_back(ut::StrToWstr(*optTypeName), uCustomTypeID);
+			const auto u32CustomTypeID = static_cast<std::uint32_t>(pTemplate->vecCustomType.size() + 1); //ID starts at 1.
+			umapCT.try_emplace(u32CustomTypeID, std::move(*optVec));
+			pTemplate->vecCustomType.emplace_back(wstrCustomTypeName, u32CustomTypeID);
 		}
 	}
 
-	const PARSEFIELDS pf {
-		.pValue { *CHexTemplates::JSONFindMember(&objData->value, "Fields") },
-		.pumapCT { &umapCT }, .pTemplate { pTemplate }, .pFieldParent { nullptr }, .pHexCtrl { GetHexCtrl() },
-		.clrDefault { .clrBk { CHexTemplates::JSONColors(&objData->value, "clrBk").value_or(-1) },
-		.clrText { CHexTemplates::JSONColors(&objData->value, "clrText").value_or(-1) } },
-		.fBigEndian { CHexTemplates::JSONIsBigEndianness(&objData->value).value_or(false) } };
-	auto optVec = CHexTemplates::JSONParseFields(pf);
+	auto optVec = lmbParseFields(&objData->value, L"'Data' object");
 	if (!optVec) {
-		return -1;
+		return std::nullopt;
 	}
 
 	pTemplate->vecFields = std::move(*optVec);
 	const auto& vecFields = pTemplate->vecFields;
-	pTemplate->iSizeTotal = std::accumulate(vecFields.cbegin(), vecFields.cend(), 0,
-		[](int iSumm, const std::unique_ptr<HEXTEMPLFIELD>& pData) { return iSumm + pData->iSize; });
-	pTemplate->iTemplateID = CreateIDForNewTemplate();
-	m_vecTemplates.emplace_back(std::move(pTemplateUtr));
+	const auto u64Total = std::accumulate(vecFields.cbegin(), vecFields.cend(), std::uint64_t { 0 },
+		[](std::uint64_t u64Summ, const std::unique_ptr<HEXTEMPLFIELD>& pData) { return u64Summ + pData->u32Size; });
+	if (u64Total > (std::numeric_limits<std::uint32_t>::max)()) {
+		ut::DBG_REPORT(L"Template total size exceeds 4GB limit.");
+		return std::nullopt;
+	}
+	pTemplate->u32SizeTotal = static_cast<std::uint32_t>(u64Total);
+	pTemplate->u64TemplateID = CreateIDForNewTemplate();
+	m_vecTemplates.emplace_back(std::move(pTemplateUptr));
 
-	return pTemplate->iTemplateID;
+	return pTemplate->u64TemplateID;
 }
 
 void CHexTemplates::DisapplyAll() {
 	m_vecTemplates.clear();
 }
 
-auto CHexTemplates::GetAllApplied()->VecHexTemplatesApplied {
+auto CHexTemplates::GetAllApplied()const->VecHexTemplatesApplied {
 	VecHexTemplatesApplied vec;
 	for (const auto& uptr : m_vecTemplates) {
 		vec.emplace_back(HEXTEMPLATEAPPLIED { .wstrFilePath { uptr->wstrFilePath }, .u64Offset { uptr->u64Offset } });
@@ -280,17 +288,17 @@ auto CHexTemplates::GetAllApplied()->VecHexTemplatesApplied {
 	return vec;
 }
 
-auto CHexTemplates::GetTemplateByID(int iTemplateID)const->PCHEXTEMPLATE {
-	const auto it = std::find_if(m_vecTemplates.begin(), m_vecTemplates.end(),
-		[iTemplateID](const std::unique_ptr<HEXTEMPLATE>& uptr) { return uptr->iTemplateID == iTemplateID; });
+auto CHexTemplates::GetTemplateByID(std::uint64_t u64TemplateID)const->PCHEXTEMPLATE {
+	const auto it = std::ranges::find_if(m_vecTemplates,
+		[u64TemplateID](const std::unique_ptr<HEXTEMPLATE>& uptr) { return uptr->u64TemplateID == u64TemplateID; });
 	return it != m_vecTemplates.end() ? it->get() : nullptr;
 }
 
 auto CHexTemplates::GetTemplateByOffset(std::uint64_t u64Offset)const->PCHEXTEMPLATE {
-	const auto rit = std::find_if(m_vecTemplates.rbegin(), m_vecTemplates.rend(),
-		[u64Offset](const std::unique_ptr<HEXTEMPLATE>& uptr) {
-			return u64Offset >= uptr->u64Offset && u64Offset < (uptr->u64Offset + uptr->iSizeTotal); });
-	return rit != m_vecTemplates.rend() ? rit->get() : nullptr;
+	auto viewRev = m_vecTemplates | std::views::reverse;
+	const auto it = std::ranges::find_if(viewRev, [u64Offset](const std::unique_ptr<HEXTEMPLATE>& uptr) {
+		return u64Offset >= uptr->u64Offset && (u64Offset - uptr->u64Offset) < uptr->u32SizeTotal; });
+	return it != viewRev.end() ? it->get() : nullptr;
 }
 
 bool CHexTemplates::HasApplied()const {
@@ -298,14 +306,11 @@ bool CHexTemplates::HasApplied()const {
 }
 
 auto CHexTemplates::HitTest(std::uint64_t u64Offset)const->PCHEXTEMPLFIELD {
-	const auto rit = std::find_if(m_vecTemplates.crbegin(), m_vecTemplates.crend(),
-		[u64Offset](const std::unique_ptr<HEXTEMPLATE>& uptr) {
-			return u64Offset >= uptr->u64Offset && u64Offset < uptr->u64Offset + uptr->iSizeTotal; });
-	if (rit == m_vecTemplates.crend()) {
+	const auto pTemplate = GetTemplateByOffset(u64Offset);
+	if (pTemplate == nullptr) {
 		return nullptr;
 	}
 
-	const auto pTemplate = rit->get();
 	const auto u64OffsetApplied = pTemplate->u64Offset;
 	const auto& vecFields = pTemplate->vecFields;
 	const auto lmbFind = [u64Offset, u64OffsetApplied](const auto& lmbSelf, const VecHexTemplFields& vecFields)->PCHEXTEMPLFIELD {
@@ -313,8 +318,8 @@ auto CHexTemplates::HitTest(std::uint64_t u64Offset)const->PCHEXTEMPLFIELD {
 			//If a template contains a large array, lmbFind recurses into pField->vecNested 
 			//and loops linearly through all nested array elements even when u64Offset isn't inside that array.
 			//Adding a bounds check at the top of the for loop skips entire structs/arrays in O(1).
-			const auto u64FieldStart = u64OffsetApplied + pField->iOffset;
-			const auto u64FieldEnd = u64FieldStart + pField->iSize;
+			const auto u64FieldStart = u64OffsetApplied + pField->u32Offset;
+			const auto u64FieldEnd = u64FieldStart + pField->u32Size;
 			if (u64Offset < u64FieldStart || u64Offset >= u64FieldEnd) {
 				continue;
 			}
@@ -337,8 +342,8 @@ void CHexTemplates::Initialize(IHexCtrl& HexCtrl) {
 	m_pHexCtrl = &HexCtrl;
 }
 
-void CHexTemplates::RandomizeTemplateColors(int iTemplateID)const {
-	const auto pTemplate = GetTemplateByID(iTemplateID);
+void CHexTemplates::RandomizeTemplateColors(std::uint64_t u64TemplateID)const {
+	const auto pTemplate = GetTemplateByID(u64TemplateID);
 	if (pTemplate == nullptr)
 		return;
 
@@ -363,9 +368,9 @@ void CHexTemplates::RemoveAppliedByFilePath(const wchar_t* pwszFilePath) {
 		return uptr->wstrFilePath == pwszFilePath; });
 }
 
-void CHexTemplates::RemoveAppliedByID(int iTemplateID) {
-	std::erase_if(m_vecTemplates, [iTemplateID](const std::unique_ptr<HEXTEMPLATE>& uptr) {
-		return uptr->iTemplateID == iTemplateID; });
+void CHexTemplates::RemoveAppliedByID(std::uint64_t u64TemplateID) {
+	std::erase_if(m_vecTemplates, [u64TemplateID](const std::unique_ptr<HEXTEMPLATE>& uptr) {
+		return uptr->u64TemplateID == u64TemplateID; });
 }
 
 auto CHexTemplates::JSONColors(const rapidjson::Value* pValue, const char* pszColorName)->std::optional<COLORREF> {
@@ -375,14 +380,18 @@ auto CHexTemplates::JSONColors(const rapidjson::Value* pValue, const char* pszCo
 	}
 
 	const std::string_view sv { *optClr };
-	if (sv.empty() || sv.size() != 7 || sv[0] != '#')
+	if (sv.size() != 7 || sv[0] != '#') {
 		return std::nullopt;
+	}
 
-	const auto R = *stn::StrToUInt32(sv.substr(1, 2), 16);
-	const auto G = *stn::StrToUInt32(sv.substr(3, 2), 16);
-	const auto B = *stn::StrToUInt32(sv.substr(5, 2), 16);
+	const auto optR = stn::StrToUInt32(sv.substr(1, 2), 16);
+	const auto optG = stn::StrToUInt32(sv.substr(3, 2), 16);
+	const auto optB = stn::StrToUInt32(sv.substr(5, 2), 16);
+	if (!optR || !optG || !optB) {
+		return std::nullopt;
+	}
 
-	return RGB(R, G, B);
+	return RGB(*optR, *optG, *optB);
 }
 
 auto CHexTemplates::JSONFindMember(const rapidjson::Value* pValue, const char* pszName)->std::optional<const rapidjson::Value*> {
@@ -397,7 +406,7 @@ auto CHexTemplates::JSONFindMemberAsInt32(const rapidjson::Value* pValue, const 
 
 auto CHexTemplates::JSONFindMemberAsUInt32(const rapidjson::Value* pValue, const char* pszName)->std::optional<std::uint32_t> {
 	const auto optMember = JSONFindMember(pValue, pszName);
-	return (optMember && (*optMember)->IsUint()) ? std::optional<int>{(*optMember)->GetUint()} : std::nullopt;
+	return (optMember && (*optMember)->IsUint()) ? std::optional<std::uint32_t>{(*optMember)->GetUint()} : std::nullopt;
 }
 
 auto CHexTemplates::JSONFindMemberAsObject(const rapidjson::Value* pValue, const char* pszName)
@@ -417,7 +426,7 @@ auto CHexTemplates::JSONGetTemplateNameProperty(const wchar_t* pwszFilePath)->st
 		return { };
 	}
 
-	std::ifstream ifs(pwszFilePath);
+	std::ifstream ifs(std::filesystem::path { pwszFilePath });
 	if (!ifs.is_open()) {
 		ut::DBG_REPORT(std::format(L"{}\r\n!ifs.is_open()", pwszFilePath).data());
 		return { };
@@ -426,8 +435,8 @@ auto CHexTemplates::JSONGetTemplateNameProperty(const wchar_t* pwszFilePath)->st
 	rapidjson::IStreamWrapper isw { ifs };
 	rapidjson::Document docJSON;
 	docJSON.ParseStream(isw);
-	if (docJSON.IsNull()) {
-		ut::DBG_REPORT(std::format(L"{}\r\ndocJSON.IsNull()", pwszFilePath).data());
+	if (docJSON.HasParseError() || !docJSON.IsObject()) {
+		ut::DBG_REPORT(std::format(L"{}\r\ndocJSON.HasParseError()", pwszFilePath).data());
 		return { };
 	}
 
@@ -457,20 +466,30 @@ auto CHexTemplates::JSONIsBigEndianness(const rapidjson::Value* pValue)->std::op
 
 auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHexTemplFields> {
 	//This function parses array of fields in JSON, and returns VecHexTemplFields of these fields, or std::nullopt.
-	if (pf.pValue == nullptr || !pf.pValue->IsArray()) {
+	if (pf.pValue == nullptr || !pf.pValue->IsArray() || pf.pValue->Empty()) {
 		ut::DBG_REPORT(L"JSONParseFields error.");
 		return std::nullopt;
 	}
 
 	using enum EHexTemplFieldType;
-	int iFirstFieldOffset { 0 }; //Default starting field offset.
+	std::uint32_t u32FirstFieldOffset { 0 }; //Default starting field offset.
 
-	//This is the top level vector of fields.
-	//We pass it as the argument, to fill it up with fields, recursively, and also we capture it
-	//in the lambda capture list. This is mostly for dynamic arrays, to search for already defined fields.
+	//Active scope stack from outermost (top-level) to innermost nested struct.
+	std::vector<PCHexVecTemplFields> vecScopes;
+
 	VecHexTemplFields vecFieldsTopLevel;
-	const auto lmbRecursive = [&vecFieldsTopLevel](const auto& lmbSelf, const PARSEFIELDS& pf,
-		VecHexTemplFields& vecFields, int& iFieldOffset)->bool {
+	const auto lmbRecursive = [&vecScopes](const auto& lmbSelf, const PARSEFIELDS& pf,
+		VecHexTemplFields& vecFields, std::uint32_t& u32FieldOffset)->bool {
+			//RAII guard that pushes the current nesting level's field vector onto vecScopes upon entering
+			//this recursion frame and guarantees its removal via pop_back() when the frame exits (whether normally
+			//or via an early error return). This lets dynamic arrays resolve "sizefield" names across all active
+			//ancestor scopes (current struct, parent structs, up to top-level) without risking stale pointers.
+			vecScopes.emplace_back(&vecFields);
+			struct SCOPEGUARD {
+				std::vector<PCHexVecTemplFields>& vec;
+				~SCOPEGUARD() { vec.pop_back(); }
+			} guard { vecScopes };
+
 			for (const auto* pField = pf.pValue->Begin(); pField != pf.pValue->End(); ++pField) {
 				if (!pField->IsObject()) {
 					ut::DBG_REPORT(L"Each 'Fields' array entry must be an Object {}.");
@@ -486,7 +505,7 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 				const auto wstrNameName = ut::StrToWstr(*optName); //The 'name' field name.
 				auto pNewField = std::make_unique<HEXTEMPLFIELD>();
 				pNewField->wstrName = wstrNameName;
-				pNewField->iOffset = iFieldOffset;
+				pNewField->u32Offset = u32FieldOffset;
 				pNewField->stClr.clrBk = JSONColors(pField, "clrBk").value_or(pf.clrDefault.clrBk);
 				pNewField->stClr.clrText = JSONColors(pField, "clrText").value_or(pf.clrDefault.clrText);
 				pNewField->pFieldParent = pf.pFieldParent;
@@ -494,8 +513,13 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 				pNewField->fBigEndian = JSONIsBigEndianness(pField).value_or(pf.fBigEndian);
 
 				if (const auto optNestedFields = JSONFindMember(pField, "Fields"); optNestedFields) {
-					if (!(*optNestedFields)->IsArray()) {
-						ut::DBG_REPORT(L"Each 'Fields' must be an Array.");
+					if (!(*optNestedFields)->IsArray() || (*optNestedFields)->Empty()) {
+						ut::DBG_REPORT(L"Each 'Fields' must be a non-empty Array.");
+						return false;
+					}
+
+					if (JSONFindMember(pField, "array")) {
+						ut::DBG_REPORT(L"The 'array' property is not supported with inline 'Fields'; define a CustomType instead.");
 						return false;
 					}
 
@@ -507,22 +531,25 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 					pfNested.fBigEndian = pNewField->fBigEndian;
 
 					//Recursion for nested fields starts here.
-					if (!lmbSelf(lmbSelf, pfNested, pNewField->vecNested, iFieldOffset)) {
+					if (!lmbSelf(lmbSelf, pfNested, pNewField->vecNested, u32FieldOffset)) {
 						return false;
 					}
 
-					pNewField->iSize = TMPLGetFieldsTotalSize(pNewField->vecNested); //Total size of all nested fields.
+					pNewField->u32Size = TMPLGetFieldsTotalSize(pNewField->vecNested); //Total size of all nested fields.
 				}
 				else {
 					std::uint32_t uArraySize { 0 };
-					const auto optArray = JSONProcess_array(pField, pf, vecFieldsTopLevel);
+					const auto optArray = JSONProcess_array(pField, pf, vecScopes);
 					if (optArray) {
 						if (!*optArray) {
 							return false;
 						}
 
-						//When uArraySize==0 or 1, it's treated as if there is no array, but a single field.
 						uArraySize = **optArray;
+						if (uArraySize == 0) {
+							ut::DBG_REPORT(L"Arrays with zero size are not allowed.");
+							return false;
+						}
 					}
 
 					if (const auto optDescr = JSONProcess_description(pField); optDescr) {
@@ -533,17 +560,17 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 						pNewField->pJump = std::make_unique<HEXTEMPLJUMP>(*optJump);
 					}
 
-					int iFieldSize { 0 }; //Current field's size, via "type" or "size" property.
-					const auto optType = JSONProcess_type(pField, pf, pNewField, iFieldOffset, uArraySize, wstrNameName);
+					std::uint32_t u32FieldSize { 0 }; //Current field's size, via "type" or "size" property.
+					const auto optType = JSONProcess_type(pField, pf, pNewField, u32FieldOffset, uArraySize, wstrNameName);
 					if (optType) {
 						if (!*optType) { //The 'type' property was found but with errors.
 							return false;
 						}
 
-						iFieldSize = **optType;
+						u32FieldSize = **optType;
 					}
 
-					if (iFieldSize == 0) { //No correct "type" property was found.
+					if (u32FieldSize == 0) { //No correct "type" property was found.
 						const auto optSize = JSONProcess_size(pField);
 						if (!optSize) {
 							ut::DBG_REPORT(L"No 'size' or 'type' property was found.");
@@ -555,30 +582,44 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 							return false;
 						}
 
-						iFieldSize = *optSize;
+						u32FieldSize = *optSize;
 						pNewField->eType = custom_size;
 					}
 
-					if (uArraySize > 1 && pNewField->eType != type_custom) { //Creating array of standard/default types.
+					if ((uArraySize > 0) && pNewField->eType != type_custom) { //Creating array of standard/default types.
+						if (u32FieldSize > (std::numeric_limits<std::uint32_t>::max)() / uArraySize) {
+							ut::DBG_REPORT(L"Array size exceeds 4GB limit.");
+							return false;
+						}
+
+						pNewField->vecNested.reserve(uArraySize);
 						for (auto uArrIndex = 0U; uArrIndex < uArraySize; ++uArrIndex) {
 							const auto& pFieldArray = pNewField->vecNested.emplace_back(std::make_unique<HEXTEMPLFIELD>());
 							pFieldArray->wstrName = std::format(L"{}[{}]", wstrNameName, uArrIndex);
-							pFieldArray->iOffset = iFieldOffset + (uArrIndex * iFieldSize);
-							pFieldArray->iSize = iFieldSize;
+							pFieldArray->u32Offset = u32FieldOffset + (uArrIndex * u32FieldSize);
+							pFieldArray->u32Size = u32FieldSize;
 							pFieldArray->stClr = pNewField->stClr;
 							pFieldArray->pFieldParent = pNewField.get();
 							pFieldArray->pJump = pNewField->pJump != nullptr ?
 								std::make_unique<HEXTEMPLJUMP>(*pNewField->pJump) : nullptr;
 							pFieldArray->eType = pNewField->eType;
-							pFieldArray->iCustomTypeID = pNewField->iCustomTypeID;
+							pFieldArray->u32CustomTypeID = pNewField->u32CustomTypeID;
 							pFieldArray->fBigEndian = pNewField->fBigEndian;
 						}
+						//Clear pJump on the array root node because jump behavior is cloned into each individual
+						//array element above, and array root entries never act as clickable jump links.
+						pNewField->pJump.reset();
 						pNewField->wstrName = std::format(L"{}[{}]", wstrNameName, uArraySize);
-						iFieldSize *= uArraySize;
+						u32FieldSize *= uArraySize;
 					}
 
-					pNewField->iSize = iFieldSize;
-					iFieldOffset += iFieldSize;
+					if (u32FieldSize > (std::numeric_limits<std::uint32_t>::max)() - u32FieldOffset) {
+						ut::DBG_REPORT(L"Field offset exceeds 4GB limit.");
+						return false;
+					}
+
+					pNewField->u32Size = u32FieldSize;
+					u32FieldOffset += u32FieldSize;
 				}
 				vecFields.emplace_back(std::move(pNewField));
 			}
@@ -587,7 +628,7 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 		};
 
 	try {
-		if (!lmbRecursive(lmbRecursive, pf, vecFieldsTopLevel, iFirstFieldOffset)) {
+		if (!lmbRecursive(lmbRecursive, pf, vecFieldsTopLevel, u32FirstFieldOffset)) {
 			return std::nullopt;
 		}
 	}
@@ -600,8 +641,8 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 	return vecFieldsTopLevel;
 }
 
-auto CHexTemplates::JSONProcess_array(const rapidjson::Value* pValue, const PARSEFIELDS& pf, const VecHexTemplFields& vecFields)
-->std::optional<std::optional<std::uint32_t>> {
+auto CHexTemplates::JSONProcess_array(const rapidjson::Value* pValue, const PARSEFIELDS& pf,
+	std::span<const PCHexVecTemplFields> spnScopes) -> std::optional<std::optional<std::uint32_t>> {
 	//The first (outer) std::nullopt means no such field was found.
 	//The second (inner) std::nullopt means the field was found, but with parsing errors.
 
@@ -625,8 +666,16 @@ auto CHexTemplates::JSONProcess_array(const rapidjson::Value* pValue, const PARS
 
 		//Field name to get the size of the array from.
 		const auto wstrSizeFieldName = ut::StrToWstr(*optSizeFieldName);
-		//Field pointer to get the size of the array from.
-		const auto pSizeField = TMPLFindFieldName(vecFields, wstrSizeFieldName);
+
+		//Search from innermost active scope (current struct) outward to top-level fields.
+		PCHEXTEMPLFIELD pSizeField { nullptr };
+		for (const auto* pVecScope : spnScopes | std::views::reverse) {
+			pSizeField = TMPLFindFieldName(*pVecScope, wstrSizeFieldName);
+			if (pSizeField != nullptr) {
+				break;
+			}
+		}
+
 		if (pSizeField == nullptr) {
 			ut::DBG_REPORT(std::format(L"Field '{}' could not be found.", wstrSizeFieldName).data());
 			return std::optional<std::uint32_t>{ std::nullopt };
@@ -649,6 +698,11 @@ auto CHexTemplates::JSONProcess_array(const rapidjson::Value* pValue, const PARS
 			}
 
 			return static_cast<std::uint32_t>(**optLimitData);
+		}
+
+		if (*optData > (std::numeric_limits<std::uint32_t>::max)()) {
+			ut::DBG_REPORT(L"Dynamic array size exceeds 32-bit limit.");
+			return std::optional<std::uint32_t>{ std::nullopt };
 		}
 
 		return static_cast<std::uint32_t>(*optData); //If no "limit" object found we just return back the actual data.
@@ -675,6 +729,7 @@ auto CHexTemplates::JSONProcess_jump(const rapidjson::Value* pValue)->std::optio
 	}
 
 	using enum EHexTemplJumpAnchor;
+	using enum EHexTemplJumpDirection;
 	HEXTEMPLJUMP htj;
 
 	if (ut::IsEqualNoCase(*optAnchor, "datastart")) {
@@ -682,6 +737,7 @@ auto CHexTemplates::JSONProcess_jump(const rapidjson::Value* pValue)->std::optio
 	}
 	else if (ut::IsEqualNoCase(*optAnchor, "dataend")) {
 		htj.eAnchor = DATA_END;
+		htj.eDirection = JUMP_BACKWARD; //Default backward when anchored at the end of data.
 	}
 	else if (ut::IsEqualNoCase(*optAnchor, "fieldthis") || ut::IsEqualNoCase(*optAnchor, "here")) {
 		htj.eAnchor = FIELD_THIS;
@@ -699,7 +755,6 @@ auto CHexTemplates::JSONProcess_jump(const rapidjson::Value* pValue)->std::optio
 	}
 
 	if (const auto optDirection = JSONFindMemberAsString(*optJump, "direction"); optDirection) {
-		using enum EHexTemplJumpDirection;
 		if (ut::IsEqualNoCase(*optDirection, "backward")) {
 			htj.eDirection = JUMP_BACKWARD;
 		}
@@ -738,7 +793,7 @@ auto CHexTemplates::JSONProcess_jump(const rapidjson::Value* pValue)->std::optio
 }
 
 auto CHexTemplates::JSONProcess_limit(const rapidjson::Value* pValue, std::uint64_t u64ActualData, const PARSEFIELDS& pf)
-->std::optional<std::optional<std::uint64_t>> {
+->std::optional<std::optional<std::uint32_t>> {
 	//Finds and parses "limit" object, comparing its min/max properties against u64ActualData.
 	const auto optLimit = JSONFindMemberAsObject(pValue, "limit");
 	if (!optLimit) {
@@ -746,14 +801,14 @@ auto CHexTemplates::JSONProcess_limit(const rapidjson::Value* pValue, std::uint6
 	}
 
 	const auto pLimitObj = *optLimit;
-	std::uint64_t u64LimitMin { 0 };
+	std::uint32_t u32LimitMin { 0 };
 	if (const auto optLimitMin = JSONFindMemberAsUInt32(pLimitObj, "min"); optLimitMin) {
-		u64LimitMin = *optLimitMin;
+		u32LimitMin = *optLimitMin;
 	}
 
-	std::uint64_t u64LimitMax { 0xFFFFFFFFFFFFFFFFULL };
+	std::uint32_t u32LimitMax { 0xFFFFFFFFUL };
 	if (const auto optLimitMax = JSONFindMemberAsUInt32(pLimitObj, "max"); optLimitMax) {
-		u64LimitMax = *optLimitMax;
+		u32LimitMax = *optLimitMax;
 	}
 
 	//Ad hoc enum.
@@ -772,36 +827,40 @@ auto CHexTemplates::JSONProcess_limit(const rapidjson::Value* pValue, std::uint6
 		}
 		else {
 			ut::DBG_REPORT(L"Unknown 'onbeyond' specifier.");
-			return std::optional<std::uint64_t>{ std::nullopt };
+			return std::optional<std::uint32_t>{ std::nullopt };
 		}
 	}
 
-	//If actual data is beyound limits.
-	if ((u64ActualData < u64LimitMin) || (u64ActualData > u64LimitMax)) {
+	//If the actual data is beyond limits.
+	if ((u64ActualData < u32LimitMin) || (u64ActualData > u32LimitMax)) {
+		const auto optSizeField = JSONFindMemberAsString(pValue, "sizefield");
+		const auto wstrSizeFieldName = optSizeField ? ut::StrToWstr(*optSizeField) : std::wstring { L"<unknown>" };
+
 		switch (eBeyond) {
 		case DO_STOP:
-			ut::DBG_REPORT(std::format(L"Actual data is beyound the limit in the '{}' field.",
-				ut::StrToWstr(*JSONFindMemberAsString(pValue, "sizefield"))).data());
-			return std::optional<std::uint64_t>{ std::nullopt };
+			ut::DBG_REPORT(std::format(L"Actual data is beyond the limit in the '{}' field.", wstrSizeFieldName).data());
+			return std::optional<std::uint32_t>{ std::nullopt };
 		case DO_ASK:
 		{
 			const GDIUT::CWnd wndHex = pf.pHexCtrl->GetWndHandle(EHexWnd::WND_MAIN);
-			const auto wstrSizeFieldName = ut::StrToWstr(*JSONFindMemberAsString(pValue, "sizefield"));
 			const HEXTEMPLATELIMIT htl {
 				.hdr { .hwndFrom { wndHex }, .idFrom { static_cast<UINT>(wndHex.GetDlgCtrlID()) }, .code { HEXCTRL_MSG_TEMPL_LIMIT } },
 				.pwszTemplateName { pf.pTemplate->wstrName.data() }, .pwszSizeFieldName { wstrSizeFieldName.data() },
-				.u64LimitMin { u64LimitMin }, .u64LimitMax { u64LimitMax }, .u64ActualData { u64ActualData } };
+				.u64LimitMin { u32LimitMin }, .u64LimitMax { u32LimitMax }, .u64ActualData { u64ActualData } };
 			ut::ParentNotify(wndHex, htl);
-			return htl.fCancel ? std::optional<std::uint64_t>{ std::nullopt } : htl.u64ActualData;
+			if (htl.fCancel || htl.u64ActualData > (std::numeric_limits<std::uint32_t>::max)()) {
+				return std::optional<std::uint32_t>{ std::nullopt };
+			}
+			return static_cast<std::uint32_t>(htl.u64ActualData);
 		}
 		case USE_LIMIT:
-			return (u64ActualData < u64LimitMin) ? u64LimitMin : u64LimitMax;
+			return (u64ActualData < u32LimitMin) ? u32LimitMin : u32LimitMax;
 		default:
 			break;
 		}
 	}
 
-	return u64ActualData;
+	return static_cast<std::uint32_t>(u64ActualData);
 }
 
 auto CHexTemplates::JSONProcess_name(const rapidjson::Value* pValue)->std::optional<const char*> {
@@ -813,7 +872,7 @@ auto CHexTemplates::JSONProcess_size(const rapidjson::Value* pValue)->std::optio
 }
 
 auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSEFIELDS& pf, const PtrHexTemplField& pNewField,
-	int iFieldOffset, std::uint32_t uArraySize, std::wstring_view wsvNameName)->std::optional<std::optional<int>> {
+	std::uint32_t u32FieldOffset, std::uint32_t uArraySize, std::wstring_view wsvNameName)->std::optional<std::optional<std::uint32_t>> {
 	using enum EHexTemplFieldType;
 
 	//Mapping from the JSON 'type' string to EHexTemplFieldType enum.
@@ -832,15 +891,15 @@ auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSE
 		{ "float", type_float }, { "double", type_double },
 		{ "time32_t", type_time32 }, { "time64_t", type_time64 },
 		{ "filetime", type_filetime }, { "systemtime", type_systemtime }, { "guid", type_guid } };
-	static const std::unordered_map<EHexTemplFieldType, int> umapTypeToSize { //Types sizes.
-		{ type_bool, static_cast<int>(sizeof(bool)) }, { type_int8, static_cast<int>(sizeof(char)) },
-		{ type_uint8, static_cast<int>(sizeof(char)) }, { type_int16, static_cast<int>(sizeof(short)) },
-		{ type_uint16, static_cast<int>(sizeof(short)) }, { type_int32, static_cast<int>(sizeof(int)) },
-		{ type_uint32, static_cast<int>(sizeof(int)) }, { type_int64, static_cast<int>(sizeof(long long)) },
-		{ type_uint64, static_cast<int>(sizeof(long long)) }, { type_float, static_cast<int>(sizeof(float)) },
-		{ type_double, static_cast<int>(sizeof(double)) }, { type_time32, static_cast<int>(sizeof(__time32_t)) },
-		{ type_time64, static_cast<int>(sizeof(__time64_t)) }, { type_filetime, static_cast<int>(sizeof(FILETIME)) },
-		{ type_systemtime, static_cast<int>(sizeof(SYSTEMTIME)) }, { type_guid, static_cast<int>(sizeof(GUID)) }
+	static const std::unordered_map<EHexTemplFieldType, std::uint32_t> umapTypeToSize { //Types sizes.
+		{ type_bool, static_cast<std::uint32_t>(sizeof(bool)) }, { type_int8, static_cast<std::uint32_t>(sizeof(char)) },
+		{ type_uint8, static_cast<std::uint32_t>(sizeof(char)) }, { type_int16, static_cast<std::uint32_t>(sizeof(short)) },
+		{ type_uint16, static_cast<std::uint32_t>(sizeof(short)) }, { type_int32, static_cast<std::uint32_t>(sizeof(int)) },
+		{ type_uint32, static_cast<std::uint32_t>(sizeof(int)) }, { type_int64, static_cast<std::uint32_t>(sizeof(long long)) },
+		{ type_uint64, static_cast<std::uint32_t>(sizeof(long long)) }, { type_float, static_cast<std::uint32_t>(sizeof(float)) },
+		{ type_double, static_cast<std::uint32_t>(sizeof(double)) }, { type_time32, static_cast<std::uint32_t>(sizeof(__time32_t)) },
+		{ type_time64, static_cast<std::uint32_t>(sizeof(__time64_t)) }, { type_filetime, static_cast<std::uint32_t>(sizeof(FILETIME)) },
+		{ type_systemtime, static_cast<std::uint32_t>(sizeof(SYSTEMTIME)) }, { type_guid, static_cast<std::uint32_t>(sizeof(GUID)) }
 	};
 
 	const auto optType = JSONFindMember(pValue, "type");
@@ -849,7 +908,7 @@ auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSE
 
 	if (!(*optType)->IsString()) {
 		ut::DBG_REPORT(L"Field 'type' must be a string.");
-		return std::optional<int>{ std::nullopt };
+		return std::optional<std::uint32_t>{ std::nullopt };
 	}
 
 	const auto pszType = (*optType)->GetString();
@@ -870,60 +929,88 @@ auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSE
 		return ct.wstrTypeName == wstrTypeName; });
 	if (itVecCT == vecCTypes.end()) {
 		ut::DBG_REPORT(std::format(L"Unknown type '{}' of the field '{}'.", wstrTypeName, wsvNameName).data());
-		return std::optional<int>{ std::nullopt };
+		return std::optional<std::uint32_t>{ std::nullopt };
 	}
 
-	pNewField->iCustomTypeID = itVecCT->iTypeID; //Custom type ID.
+	pNewField->u32CustomTypeID = itVecCT->u32TypeID; //Custom type ID.
 	pNewField->eType = type_custom;
 
-	//Lambda for deep copy Custom type.
+	const auto& vecCustomFields = pf.pumapCT->at(itVecCT->u32TypeID);
+	const auto u32SingleCTSize = TMPLGetFieldsTotalSize(vecCustomFields);
+	if (u32SingleCTSize == 0) {
+		ut::DBG_REPORT(L"Custom type total size cannot be zero.");
+		return std::optional<std::uint32_t>{ std::nullopt };
+	}
+
+	//Lambda for deep copy Custom type with overflow protection.
 	const auto lmbCopyCT = [](const auto& lmbSelf, const VecHexTemplFields& vecCustomFields,
-		const PtrHexTemplField& pField, int& iOffset)->void {
+		const PtrHexTemplField& pField, std::uint32_t& u32Offset)->bool {
+			pField->vecNested.reserve(vecCustomFields.size());
 			for (const auto& pCustomField : vecCustomFields) {
 				const auto& pNewField = pField->vecNested.emplace_back(std::make_unique<HEXTEMPLFIELD>());
 				const auto& CFClr = pCustomField->stClr;
 				pNewField->wstrName = pCustomField->wstrName;
 				pNewField->wstrDescr = pCustomField->wstrDescr;
-				pNewField->iOffset = iOffset;
-				pNewField->iSize = pCustomField->iSize;
-				pNewField->stClr.clrBk = CFClr.clrBk == -1 ? pField->stClr.clrBk : CFClr.clrBk;
-				pNewField->stClr.clrText = CFClr.clrText == -1 ? pField->stClr.clrText : CFClr.clrText;
+				pNewField->u32Offset = u32Offset;
+				pNewField->u32Size = pCustomField->u32Size;
+				pNewField->stClr.clrBk = CFClr.clrBk == HEXCOLOR { }.clrBk ? pField->stClr.clrBk : CFClr.clrBk;
+				pNewField->stClr.clrText = CFClr.clrText == HEXCOLOR { }.clrText ? pField->stClr.clrText : CFClr.clrText;
 				pNewField->pFieldParent = pField.get();
 				pNewField->pJump = pCustomField->pJump != nullptr ? std::make_unique<HEXTEMPLJUMP>(*pCustomField->pJump) :
 					(pField->pJump != nullptr ? std::make_unique<HEXTEMPLJUMP>(*pField->pJump) : nullptr);
 				pNewField->eType = pCustomField->eType;
-				pNewField->iCustomTypeID = pCustomField->iCustomTypeID;
+				pNewField->u32CustomTypeID = pCustomField->u32CustomTypeID;
 				pNewField->fBigEndian = pCustomField->fBigEndian;
 
 				if (pCustomField->vecNested.empty()) {
-					iOffset += pCustomField->iSize;
+					if (pCustomField->u32Size > (std::numeric_limits<std::uint32_t>::max)() - u32Offset) {
+						ut::DBG_REPORT(L"Custom type offset exceeds 4GB limit.");
+						return false;
+					}
+					u32Offset += pCustomField->u32Size;
 				}
 				else {
-					lmbSelf(lmbSelf, pCustomField->vecNested, pNewField, iOffset);
+					if (!lmbSelf(lmbSelf, pCustomField->vecNested, pNewField, u32Offset)) {
+						return false;
+					}
 				}
 			}
+			return true;
 		};
 
-	auto iOffsetCustomType = iFieldOffset;
-	if (uArraySize <= 1) {
-		lmbCopyCT(lmbCopyCT, pf.pumapCT->at(itVecCT->iTypeID), pNewField, iOffsetCustomType);
+	auto u32OffsetCustomType = u32FieldOffset;
+	if (uArraySize == 0) { //No array.
+		if (!lmbCopyCT(lmbCopyCT, vecCustomFields, pNewField, u32OffsetCustomType)) {
+			return std::optional<std::uint32_t>{ std::nullopt };
+		}
 	}
-	else { //Creating array of Custom types.								
+	else { //Creating array of Custom types.
+		if (u32SingleCTSize > (std::numeric_limits<std::uint32_t>::max)() / uArraySize) {
+			ut::DBG_REPORT(L"Custom type array size exceeds 4GB limit.");
+			return std::optional<std::uint32_t>{ std::nullopt };
+		}
+
+		pNewField->vecNested.reserve(uArraySize);
 		for (auto uArrIndex = 0U; uArrIndex < uArraySize; ++uArrIndex) {
 			const auto& pFieldArray = pNewField->vecNested.emplace_back(std::make_unique<HEXTEMPLFIELD>());
 			pFieldArray->wstrName = std::format(L"{}[{}]", wsvNameName, uArrIndex);
-			pFieldArray->iOffset = iOffsetCustomType;
+			pFieldArray->u32Offset = u32OffsetCustomType;
 			pFieldArray->stClr = pNewField->stClr;
 			pFieldArray->pFieldParent = pNewField.get();
 			pFieldArray->pJump = pNewField->pJump != nullptr ? std::make_unique<HEXTEMPLJUMP>(*pNewField->pJump) : nullptr;
 			pFieldArray->eType = pNewField->eType;
-			pFieldArray->iCustomTypeID = pNewField->iCustomTypeID;
+			pFieldArray->u32CustomTypeID = pNewField->u32CustomTypeID;
 			pFieldArray->fBigEndian = pNewField->fBigEndian;
 
 			//Copy Custom type fields into the pFieldArray->vecNested.
-			lmbCopyCT(lmbCopyCT, pf.pumapCT->at(itVecCT->iTypeID), pFieldArray, iOffsetCustomType);
-			pFieldArray->iSize = TMPLGetFieldsTotalSize(pFieldArray->vecNested);
+			if (!lmbCopyCT(lmbCopyCT, vecCustomFields, pFieldArray, u32OffsetCustomType)) {
+				return std::optional<std::uint32_t>{ std::nullopt };
+			}
+			pFieldArray->u32Size = u32SingleCTSize;
 		}
+		//Clear pJump on the array root node because jump properties are propagated down to each
+		//array element (and its inner fields) above, whereas the array container itself is never jumped from.
+		pNewField->pJump.reset();
 		pNewField->wstrName = std::format(L"{}[{}]", wsvNameName, uArraySize);
 	}
 
@@ -936,57 +1023,66 @@ auto CHexTemplates::TMPLGetDataFromField(const HEXTEMPLFIELD* pField, PCHEXTEMPL
 	assert(pField != nullptr);
 	assert(pTemplate != nullptr);
 	assert(pHexCtrl != nullptr);
+
+	if (pField->u32Size == 0) {
+		ut::DBG_REPORT(L"Cannot read data from a zero-sized or unparsed field.");
+		return std::nullopt;
+	}
+
 	const auto u64HexDataSize = pHexCtrl->GetDataSize();
-	const auto u64FieldOffset = pTemplate->u64Offset + pField->iOffset;
+	if (pField->u32Offset > (std::numeric_limits<std::uint64_t>::max)() - pTemplate->u64Offset) {
+		return std::nullopt;
+	}
+	const auto u64FieldOffset = pTemplate->u64Offset + pField->u32Offset;
+
+	const auto lmbReadSigned = [&]<typename TSigned>()->std::optional<std::uint64_t> {
+		if (u64FieldOffset > u64HexDataSize || (u64HexDataSize - u64FieldOffset) < sizeof(TSigned)) {
+			return std::nullopt;
+		}
+		auto val = ut::GetIHexTData<TSigned>(*pHexCtrl, u64FieldOffset);
+		if constexpr (sizeof(TSigned) > 1) {
+			if (pField->fBigEndian) {
+				val = ut::ByteSwap(val);
+			}
+		}
+		if (val < 0) {
+			ut::DBG_REPORT(L"Negative size field value is not allowed.");
+			return std::nullopt;
+		}
+		return static_cast<std::uint64_t>(val);
+	};
+
+	const auto lmbReadUnsigned = [&]<typename TUnsigned>()->std::optional<std::uint64_t> {
+		if (u64FieldOffset > u64HexDataSize || (u64HexDataSize - u64FieldOffset) < sizeof(TUnsigned)) {
+			return std::nullopt;
+		}
+		auto val = ut::GetIHexTData<TUnsigned>(*pHexCtrl, u64FieldOffset);
+		if constexpr (sizeof(TUnsigned) > 1) {
+			if (pField->fBigEndian) {
+				val = ut::ByteSwap(val);
+			}
+		}
+		return val;
+	};
 
 	using enum EHexTemplFieldType;
 	switch (pField->eType) {
 	case type_int8:
+		return lmbReadSigned.template operator() < std::int8_t > ();
 	case type_uint8:
-		if ((u64FieldOffset + 1) > u64HexDataSize) {
-			return std::nullopt;
-		}
-
-		return ut::GetIHexTData<std::uint8_t>(*pHexCtrl, u64FieldOffset);
+		return lmbReadUnsigned.template operator() < std::uint8_t > ();
 	case type_int16:
+		return lmbReadSigned.template operator() < std::int16_t > ();
 	case type_uint16:
-	{
-		if ((u64FieldOffset + 2) > u64HexDataSize) {
-			return std::nullopt;
-		}
-
-		auto u16 = ut::GetIHexTData<std::uint16_t>(*pHexCtrl, u64FieldOffset);
-		if (pField->fBigEndian) {
-			u16 = ut::ByteSwap(u16);
-		}
-		return u16;
-	}
+		return lmbReadUnsigned.template operator() < std::uint16_t > ();
 	case type_int32:
+		return lmbReadSigned.template operator() < std::int32_t > ();
 	case type_uint32:
-	{
-		if ((u64FieldOffset + 4) > u64HexDataSize) {
-			return std::nullopt;
-		}
-
-		auto u32 = ut::GetIHexTData<std::uint32_t>(*pHexCtrl, u64FieldOffset);
-		if (pField->fBigEndian) {
-			u32 = ut::ByteSwap(u32);
-		}
-		return u32;
-	}
+		return lmbReadUnsigned.template operator() < std::uint32_t > ();
 	case type_int64:
+		return lmbReadSigned.template operator() < std::int64_t > ();
 	case type_uint64:
-	{
-		if ((u64FieldOffset + 8) > u64HexDataSize) {
-			return std::nullopt;
-		}
-
-		auto u64 = ut::GetIHexTData<std::uint64_t>(*pHexCtrl, u64FieldOffset);
-		if (pField->fBigEndian) {
-			u64 = ut::ByteSwap(u64);
-		}
-		return u64;
-	}
+		return lmbReadUnsigned.template operator() < std::uint64_t > ();
 	default:
 		ut::DBG_REPORT(L"Only integral types are allowed as field types.");
 		return std::nullopt;
@@ -1008,28 +1104,28 @@ auto CHexTemplates::TMPLFindFieldName(const VecHexTemplFields& vecFields, std::w
 	return nullptr;
 }
 
-auto CHexTemplates::TMPLGetFieldsTotalSize(const VecHexTemplFields& vecFields)->int {
+auto CHexTemplates::TMPLGetFieldsTotalSize(const VecHexTemplFields& vecFields)->std::uint32_t {
 	//This method counts total size of all fields in the vecFields recursively.
-	return std::accumulate(vecFields.begin(), vecFields.end(), 0, 
-		[](int iSumm, const std::unique_ptr<HEXTEMPLFIELD>& pField) {
-		if (!pField->vecNested.empty()) {
-			return iSumm + TMPLGetFieldsTotalSize(pField->vecNested);
-		}
-		return iSumm + pField->iSize; });
+	return std::accumulate(vecFields.begin(), vecFields.end(), std::uint32_t { 0 },
+		[](std::uint32_t u32Summ, const std::unique_ptr<HEXTEMPLFIELD>& pField) {
+			if (!pField->vecNested.empty()) {
+				return u32Summ + TMPLGetFieldsTotalSize(pField->vecNested);
+			}
+			return u32Summ + pField->u32Size; });
 }
 
 
 //Private methods.
 
-auto CHexTemplates::CreateIDForNewTemplate()const->int {
-	auto iTemplateID = 1; //TemplateID starts at 1.
+auto CHexTemplates::CreateIDForNewTemplate()const->std::uint64_t {
+	std::uint64_t u64TemplateID = 1; //TemplateID starts at 1.
 	if (const auto it = std::max_element(m_vecTemplates.begin(), m_vecTemplates.end(),
 		[](const std::unique_ptr<HEXTEMPLATE>& p1, const std::unique_ptr<HEXTEMPLATE>& p2) {
-			return p1->iTemplateID < p2->iTemplateID; }); it != m_vecTemplates.end()) {
-		iTemplateID = it->get()->iTemplateID + 1; //Increasing next Template's ID by 1.
+			return p1->u64TemplateID < p2->u64TemplateID; }); it != m_vecTemplates.end()) {
+		u64TemplateID = it->get()->u64TemplateID + 1; //Increasing next Template's ID by 1.
 	}
 
-	return iTemplateID;
+	return u64TemplateID;
 }
 
 auto CHexTemplates::GetHexCtrl()const->IHexCtrl* {
@@ -1042,15 +1138,15 @@ namespace HEXCTRL::INTERNAL {
 	public:
 		bool AddTemplateFile(const wchar_t* pwszFilePath)override;
 		void ApplyCurr(std::uint64_t u64Offset);
-		auto ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset) -> int override;
+		auto ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset) -> std::optional<std::uint64_t> override;
 		void CreateDlg()const;
 		void DestroyDlg();
 		void DisapplyAll()override;
-		void DisapplyByID(int iTemplateID)override;
+		void DisapplyByID(std::uint64_t u64TemplateID)override;
 		void DisapplyByOffset(std::uint64_t u64Offset)override;
-		[[nodiscard]] auto GetAllApplied() -> VecHexTemplatesApplied override;
+		[[nodiscard]] auto GetAllApplied()const -> VecHexTemplatesApplied override;
 		[[nodiscard]] auto GetDlgItemHandle(EHexDlgItem eItem)const -> HWND;
-		[[nodiscard]] auto GetTemplateFilesList() -> std::vector<std::wstring> override;
+		[[nodiscard]] auto GetTemplateFilesList()const -> std::vector<std::wstring> override;
 		[[nodiscard]] auto GetHWND()const -> HWND;
 		[[nodiscard]] bool HasCurrent()const;
 		[[nodiscard]] bool HasApplied()const;
@@ -1066,13 +1162,14 @@ namespace HEXCTRL::INTERNAL {
 		void ShowWindow(int iCmdShow);
 		void UpdateData();
 	private:
+		struct TEMPLFILE;
 		void CreateArrows();
 		[[nodiscard]] auto GetHexCtrl()const -> IHexCtrl*;
-		[[nodiscard]] auto GetComboCurrTemplateFilePath()const -> wchar_t*;
-		[[nodiscard]] auto GetTemplateIDFromTree(HTREEITEM hTreeItem) -> int;
+		[[nodiscard]] auto GetComboCurrTemplateFilePath()const -> const wchar_t*;
+		[[nodiscard]] auto GetTemplateFromTree(HTREEITEM hTreeItem)const -> PCHEXTEMPLATE;
 		[[nodiscard]] auto GetTreeItemFromListItem(int iListItem)const -> HTREEITEM;
-		[[nodiscard]] auto GetTreeSelectedTemplate() -> PCHEXTEMPLATE; //Currently selected Template ptr in the tree.
-		[[nodiscard]] auto GetTreeSelectedTemplateID() -> int;         //Currently selected TemplateID in the tree.
+		[[nodiscard]] auto GetTreeSelectedTemplate()const -> PCHEXTEMPLATE;   //Currently selected Template ptr in the tree.
+		[[nodiscard]] auto GetTreeSelectedTemplateID()const -> std::uint64_t; //Currently selected TemplateID in the tree.
 		[[nodiscard]] bool HasTemplateFiles()const;
 		[[nodiscard]] bool IsHighlight()const;
 		[[nodiscard]] bool IsMinimized()const;
@@ -1087,29 +1184,32 @@ namespace HEXCTRL::INTERNAL {
 		void OnCheckSwapEndian();
 		void OnCheckMin();
 		void OnOK();
-		void OnTemplateApplyDisapply(int iTemplateID, bool fApply);
-		void OnTemplateAddRemove(const wchar_t* pwszFilePath, bool fAdd);
+		void OnTemplateApplyDisapply(std::uint64_t u64TemplateID, bool fApply);
+		void OnTemplateAddRemove(const TEMPLFILE& tf, bool fAdd, std::wstring_view wsvTemplateName = { });
 		void PreTranslateComboTempl(MSG* pMsg);
 		void RedrawHexCtrl();
-		[[nodiscard]] bool SetDataBool(LPCWSTR pwszText, ULONGLONG ullOffset)const;
-		template<typename T> requires ut::TSize1248<T>
-		[[nodiscard]] bool SetDataNUMBER(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const;
-		[[nodiscard]] bool SetDataTime32(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const;
-		[[nodiscard]] bool SetDataTime64(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const;
-		[[nodiscard]] bool SetDataFILETIME(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const;
-		[[nodiscard]] bool SetDataSYSTEMTIME(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const;
-		[[nodiscard]] bool SetDataGUID(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const;
+		[[nodiscard]] bool SetDataBool(LPCWSTR pwszText, std::uint64_t u64Offset)const;
+		template<ut::TSize1248 T>
+		[[nodiscard]] bool SetDataNUMBER(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
+		template<typename T>
+			requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+		[[nodiscard]] bool SetDataTimeT(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
+		[[nodiscard]] bool SetDataFILETIME(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
+		[[nodiscard]] bool SetDataSYSTEMTIME(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
+		[[nodiscard]] bool SetDataGUID(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
 		void SetDlgButtonsState(); //Enable/disable button states depending on templates existence.
 		void SetHexSelByField(PCHEXTEMPLFIELD pField);
-		template <ut::TSize1248 T> void SetTData(T tData, ULONGLONG ullOffset, bool fShouldSwap)const;
-		void ShowListDataBool(LPWSTR pwsz, std::uint8_t u8Data)const;
-		template<typename T> requires ut::TSize1248<T>
-		void ShowListDataNUMBER(LPWSTR pwsz, T tData, bool fShouldSwap)const;
-		void ShowListDataTime32(LPWSTR pwsz, __time32_t lTime32, bool fShouldSwap)const;
-		void ShowListDataTime64(LPWSTR pwsz, __time64_t llTime64, bool fShouldSwap)const;
-		void ShowListDataFILETIME(LPWSTR pwsz, FILETIME stFTime, bool fShouldSwap)const;
-		void ShowListDataSYSTEMTIME(LPWSTR pwsz, SYSTEMTIME stSTime, bool fShouldSwap)const;
-		void ShowListDataGUID(LPWSTR pwsz, GUID stGUID, bool fShouldSwap)const;
+		template <ut::TSize1248 T>
+		void SetTData(T tData, std::uint64_t u64Offset, bool fShouldSwap)const;
+		void ShowListDataBool(std::span<wchar_t> spnBuf, std::uint8_t u8Data)const;
+		template<ut::TSize1248 T>
+		void ShowListDataNUMBER(std::span<wchar_t> spnBuf, T tData, bool fShouldSwap)const;
+		template<typename T>
+			requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+		void ShowListDataTimeT(std::span<wchar_t> spnBuf, T tTime, bool fShouldSwap)const;
+		void ShowListDataFILETIME(std::span<wchar_t> spnBuf, FILETIME stFTime, bool fShouldSwap)const;
+		void ShowListDataSYSTEMTIME(std::span<wchar_t> spnBuf, SYSTEMTIME stSTime, bool fShouldSwap)const;
+		void ShowListDataGUID(std::span<wchar_t> spnBuf, GUID stGUID, bool fShouldSwap)const;
 		void UpdateDateTimeFormat();
 		void UpdateEditBoxOffsetToCurrHexCaret();
 		void UpdateStaticText();
@@ -1145,6 +1245,10 @@ namespace HEXCTRL::INTERNAL {
 	private:
 		enum class EMenuID : std::uint16_t;
 		enum EListColumns : std::int8_t;
+		struct TEMPLFILE {
+			std::wstring  wstrFilePath;  //File path on disk.
+			std::uint32_t u32FileID { }; //Internal unique id of the file path.
+		};
 		GDIUT::CSplitter m_SplitVert;
 		GDIUT::CDynLayout m_DynLayout;
 		GDIUT::CWnd m_Wnd;
@@ -1163,14 +1267,15 @@ namespace HEXCTRL::INTERNAL {
 		HINSTANCE m_hInstRes { };
 		LISTEX::CListEx m_ListEx;
 		CHexTemplates m_templates;       //Main templates object.
-		std::vector<std::unique_ptr<std::wstring>> m_vecTemplateFiles; //Template files list.
+		std::vector<TEMPLFILE> m_vecTemplFiles; //Template files list.
 		IHexCtrl* m_pHexCtrl { };
 		PCHexVecTemplFields m_pVecFieldsCurr { }; //Currently selected Fields vector.
 		HTREEITEM m_hTreeCurrParent { };  //Currently selected Tree node's parent.
 		HBITMAP m_hBmpMin { };            //Bitmap for the min checkbox.
 		HBITMAP m_hBmpMax { };            //Bitmap for the max checkbox.
 		std::uint64_t m_u64Flags { };     //Data from SetDlgProperties.
-		DWORD m_dwDateFormat { };         //Date format.
+		std::uint32_t m_u32NextFileID { 1 };
+		std::uint32_t m_dwDateFormat { }; //Date format.
 		wchar_t m_wchDateSepar { };       //Date separator.
 		bool m_fListGuardEvent { false }; //To not proceed with OnListItemChanged, same as pTree->action == TVC_UNKNOWN.
 		bool m_fTreeClickedWithMouse { false }; //Indicates that tree item was changed with a mouse.
@@ -1191,22 +1296,24 @@ enum CHexDlgTemplMgr::EListColumns : std::int8_t {
 
 
 bool CHexDlgTemplMgr::AddTemplateFile(const wchar_t* pwszFilePath) {
-	const wchar_t* pwszFilePathInternally;
-	if (const auto it = std::find_if(m_vecTemplateFiles.begin(), m_vecTemplateFiles.end(),
-		[pwszFilePath](const std::unique_ptr<std::wstring>& uptr) {	return *uptr == pwszFilePath; });
-		it != m_vecTemplateFiles.end()) { //Already exists.
-		pwszFilePathInternally = it->get()->data();
-	}
-	else {
-		const auto wstrTemplateName = CHexTemplates::JSONGetTemplateNameProperty(pwszFilePath);
-		if (wstrTemplateName.empty()) {
-			return false; //No "TemplateName" property, or wrong/incorrect file.
-		}
-
-		pwszFilePathInternally = m_vecTemplateFiles.emplace_back(std::make_unique<std::wstring>(pwszFilePath))->data();
+	if (pwszFilePath == nullptr) {
+		return false;
 	}
 
-	OnTemplateAddRemove(pwszFilePathInternally, true);
+	if (const auto it = std::ranges::find(m_vecTemplFiles, pwszFilePath, &TEMPLFILE::wstrFilePath);
+		it != m_vecTemplFiles.end()) { //Already exists.
+		OnTemplateAddRemove(*it, true);
+		return true;
+	}
+
+	const auto wstrTemplateName = CHexTemplates::JSONGetTemplateNameProperty(pwszFilePath);
+	if (wstrTemplateName.empty()) {
+		return false; //No "TemplateName" property, or wrong/incorrect file.
+	}
+
+	const auto& tf = m_vecTemplFiles.emplace_back(TEMPLFILE { .wstrFilePath { pwszFilePath },
+		.u32FileID { m_u32NextFileID++ } });
+	OnTemplateAddRemove(tf, true, wstrTemplateName);
 
 	return true;
 }
@@ -1218,16 +1325,16 @@ void CHexDlgTemplMgr::ApplyCurr(std::uint64_t u64Offset) {
 	ApplyTemplate(GetComboCurrTemplateFilePath(), u64Offset);
 }
 
-auto CHexDlgTemplMgr::ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset)->int {
-	const auto iTemplateID = m_templates.ApplyTemplate(pwszFilePath, u64Offset);
-	if (iTemplateID <= 0) { //Valid template IDs start from 1.
-		return -1;
+auto CHexDlgTemplMgr::ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset)->std::optional<std::uint64_t> {
+	const auto optTemplateID = m_templates.ApplyTemplate(pwszFilePath, u64Offset);
+	if (!optTemplateID) { //Valid template IDs start from 1.
+		return std::nullopt;
 	}
 
-	OnTemplateApplyDisapply(iTemplateID, true);
+	OnTemplateApplyDisapply(*optTemplateID, true);
 	RedrawHexCtrl();
 
-	return iTemplateID;
+	return optTemplateID;
 }
 
 void CHexDlgTemplMgr::CreateDlg()const {
@@ -1258,21 +1365,21 @@ void CHexDlgTemplMgr::DisapplyAll() {
 	RedrawHexCtrl();
 }
 
-void CHexDlgTemplMgr::DisapplyByID(int iTemplateID) {
-	OnTemplateApplyDisapply(iTemplateID, false);
-	m_templates.RemoveAppliedByID(iTemplateID);
+void CHexDlgTemplMgr::DisapplyByID(std::uint64_t u64TemplateID) {
+	OnTemplateApplyDisapply(u64TemplateID, false);
+	m_templates.RemoveAppliedByID(u64TemplateID);
 	RedrawHexCtrl();
 }
 
 void CHexDlgTemplMgr::DisapplyByOffset(std::uint64_t u64Offset) {
 	if (const auto pAppl = m_templates.GetTemplateByOffset(u64Offset); pAppl != nullptr) {
-		OnTemplateApplyDisapply(pAppl->iTemplateID, false);
-		m_templates.RemoveAppliedByID(pAppl->iTemplateID);
+		OnTemplateApplyDisapply(pAppl->u64TemplateID, false);
+		m_templates.RemoveAppliedByID(pAppl->u64TemplateID);
 		RedrawHexCtrl();
 	}
 }
 
-auto CHexDlgTemplMgr::GetAllApplied()->VecHexTemplatesApplied {
+auto CHexDlgTemplMgr::GetAllApplied()const->VecHexTemplatesApplied {
 	return m_templates.GetAllApplied();
 }
 
@@ -1292,11 +1399,12 @@ auto CHexDlgTemplMgr::GetDlgItemHandle(EHexDlgItem eItem)const->HWND {
 	}
 }
 
-auto CHexDlgTemplMgr::GetTemplateFilesList()->std::vector<std::wstring> {
+auto CHexDlgTemplMgr::GetTemplateFilesList()const->std::vector<std::wstring> {
 	std::vector<std::wstring> vec;
-	vec.reserve(m_vecTemplateFiles.size());
-	std::ranges::transform(m_vecTemplateFiles, std::back_inserter(vec), [](const std::unique_ptr<std::wstring>& uptr) {
-		return *uptr; });
+	vec.reserve(m_vecTemplFiles.size());
+	for (const auto& tf : m_vecTemplFiles) {
+		vec.emplace_back(tf.wstrFilePath);
+	}
 
 	return vec;
 }
@@ -1353,21 +1461,30 @@ auto CHexDlgTemplMgr::ProcessMsg(const MSG& msg)->INT_PTR {
 }
 
 void CHexDlgTemplMgr::RemoveAllTemplates() {
-	DisapplyAll(); //m_vecTemplates is empty after that.
+	DisapplyAll();
 
-	for (const auto& uptr : m_vecTemplateFiles) {
-		OnTemplateAddRemove(uptr->data(), false);
+	//To exclude any GUI-interaction shenanigans during removing.
+	const auto vecCopy = std::move(m_vecTemplFiles);
+	m_vecTemplFiles.clear();
+	for (const auto& tf : vecCopy) {
+		OnTemplateAddRemove(tf, false);
 	}
-
-	m_vecTemplateFiles.clear();
 }
 
 void CHexDlgTemplMgr::RemoveTemplateFile(const wchar_t* pwszFilePath) {
-	OnTemplateAddRemove(pwszFilePath, false);
-	std::erase_if(m_vecTemplateFiles, [pwszFilePath](const std::unique_ptr<std::wstring>& uptr) {
-		return *uptr == pwszFilePath; }); //Remove template file name.
-	m_templates.RemoveAppliedByFilePath(pwszFilePath);
-	SetDlgButtonsState();
+	if (pwszFilePath == nullptr) {
+		return;
+	}
+
+	const auto it = std::ranges::find(m_vecTemplFiles, pwszFilePath, &TEMPLFILE::wstrFilePath);
+	if (it == m_vecTemplFiles.end()) {
+		return;
+	}
+
+	const auto tfCopy = *it; //Local copy of the file path.
+	m_vecTemplFiles.erase(it);
+	OnTemplateAddRemove(tfCopy, false);
+	m_templates.RemoveAppliedByFilePath(tfCopy.wstrFilePath.data());
 }
 
 void CHexDlgTemplMgr::SetDlgProperties(std::uint64_t u64Flags) {
@@ -1412,44 +1529,51 @@ auto CHexDlgTemplMgr::GetHexCtrl()const->IHexCtrl* {
 	return m_pHexCtrl;
 }
 
-auto CHexDlgTemplMgr::GetComboCurrTemplateFilePath()const->wchar_t* {
+auto CHexDlgTemplMgr::GetComboCurrTemplateFilePath()const->const wchar_t* {
 	const auto iIndex = m_WndCmbTempl.GetCurSel();
 	if (iIndex == CB_ERR) {
-		return { };
+		return nullptr;
 	}
 
-	return reinterpret_cast<wchar_t*>(m_WndCmbTempl.GetItemData(iIndex));
+	const auto u32FileID = static_cast<std::uint32_t>(m_WndCmbTempl.GetItemData(iIndex));
+	const auto it = std::ranges::find(m_vecTemplFiles, u32FileID, &TEMPLFILE::u32FileID);
+	return it != m_vecTemplFiles.end() ? it->wstrFilePath.data() : nullptr;
 }
 
-auto CHexDlgTemplMgr::GetTemplateIDFromTree(HTREEITEM hTreeItem)->int {
+auto CHexDlgTemplMgr::GetTemplateFromTree(HTREEITEM hTreeItem)const->PCHEXTEMPLATE {
+	if (hTreeItem == nullptr) {
+		return nullptr;
+	}
+
 	auto hRoot = hTreeItem;
 	while (hRoot != nullptr) { //Root node.
 		hTreeItem = hRoot;
 		hRoot = m_WndTree.GetNextItem(hTreeItem, TVGN_PARENT);
 	}
 
-	return static_cast<int>(m_WndTree.GetItemData(hTreeItem));
+	return reinterpret_cast<PCHEXTEMPLATE>(m_WndTree.GetItemData(hTreeItem));
 }
 
 auto CHexDlgTemplMgr::GetTreeItemFromListItem(int iListItem)const->HTREEITEM {
 	auto hChildItem = m_WndTree.GetNextItem(m_hTreeCurrParent, TVGN_CHILD);
-	for (auto itListItems = 0; itListItems < iListItem; ++itListItems) {
+	for (auto idx = 0; idx < iListItem && hChildItem != nullptr; ++idx) {
 		hChildItem = m_WndTree.GetNextSiblingItem(hChildItem);
 	}
 
 	return hChildItem;
 }
 
-auto CHexDlgTemplMgr::GetTreeSelectedTemplate()->PCHEXTEMPLATE {
-	return m_templates.GetTemplateByID(GetTreeSelectedTemplateID());
+auto CHexDlgTemplMgr::GetTreeSelectedTemplate()const->PCHEXTEMPLATE {
+	return GetTemplateFromTree(m_WndTree.GetSelectedItem());
 }
 
-auto CHexDlgTemplMgr::GetTreeSelectedTemplateID()->int {
-	return GetTemplateIDFromTree(m_WndTree.GetSelectedItem());
+auto CHexDlgTemplMgr::GetTreeSelectedTemplateID()const->std::uint64_t {
+	const auto pTemplate = GetTreeSelectedTemplate();
+	return pTemplate != nullptr ? pTemplate->u64TemplateID : 0ULL;
 }
 
 bool CHexDlgTemplMgr::HasTemplateFiles()const {
-	return !m_vecTemplateFiles.empty();
+	return !m_vecTemplFiles.empty();
 }
 
 bool CHexDlgTemplMgr::IsHighlight()const {
@@ -1489,7 +1613,7 @@ void CHexDlgTemplMgr::OnBnAddTemplate() {
 		if (!AddTemplateFile(wstr.data())) {
 			std::wstring wstrErr = L"Error adding template:\n" + wstr;
 			std::wstring_view wsvFileName = wstr;
-			wsvFileName = wsvFileName.substr(wsvFileName.find_last_of('\\') + 1);
+			wsvFileName = wsvFileName.substr(wsvFileName.find_last_of('\\/') + 1);
 			::MessageBoxW(m_Wnd, wstrErr.data(), wsvFileName.data(), MB_ICONERROR);
 		}
 	}
@@ -1589,11 +1713,11 @@ void CHexDlgTemplMgr::OnOK() {
 	}
 }
 
-void CHexDlgTemplMgr::OnTemplateApplyDisapply(int iTemplateID, bool fApply) {
+void CHexDlgTemplMgr::OnTemplateApplyDisapply(std::uint64_t u64TemplateID, bool fApply) {
 	if (!m_Wnd.IsWindow()) //Only if dialog window is created and alive we proceed with its members.
 		return;
 
-	const auto pTemplate = m_templates.GetTemplateByID(iTemplateID);
+	const auto pTemplate = m_templates.GetTemplateByID(u64TemplateID);
 	if (pTemplate == nullptr)
 		return;
 
@@ -1601,7 +1725,7 @@ void CHexDlgTemplMgr::OnTemplateApplyDisapply(int iTemplateID, bool fApply) {
 		//Tree root node.
 		TVINSERTSTRUCTW tvi { .hParent { TVI_ROOT }, .itemex { .mask { TVIF_CHILDREN | TVIF_TEXT | TVIF_PARAM },
 			.pszText { LPSTR_TEXTCALLBACK }, .cChildren { static_cast<int>(pTemplate->vecFields.size()) },
-			.lParam { iTemplateID } } }; //Tree root node has iTemplateID in lParam.
+			.lParam { reinterpret_cast<LPARAM>(pTemplate) } } }; //Tree root node has PCHEXTEMPLATE in lParam.
 		const auto hTreeRootNode = m_WndTree.InsertItem(&tvi);
 
 		const auto lmbFill = [&](const auto& lmbSelf, HTREEITEM hTreeRoot, const VecHexTemplFields& vecFields)->void {
@@ -1620,8 +1744,9 @@ void CHexDlgTemplMgr::OnTemplateApplyDisapply(int iTemplateID, bool fApply) {
 	else {
 		auto hItem = m_WndTree.GetRootItem();
 		while (hItem != nullptr) {
-			if (const auto iID = GetTemplateIDFromTree(hItem); iID == iTemplateID) {
-				if (iID == GetTreeSelectedTemplateID()) {
+			if (const auto pItemTempl = GetTemplateFromTree(hItem);
+				pItemTempl != nullptr && pItemTempl->u64TemplateID == u64TemplateID) {
+				if (u64TemplateID == GetTreeSelectedTemplateID()) {
 					m_ListEx.SetItemCountEx(0);
 					m_ListEx.RedrawWindow();
 					m_pVecFieldsCurr = nullptr;
@@ -1637,57 +1762,72 @@ void CHexDlgTemplMgr::OnTemplateApplyDisapply(int iTemplateID, bool fApply) {
 	}
 }
 
-void CHexDlgTemplMgr::OnTemplateAddRemove(const wchar_t* pwszFilePath, bool fAdd) {
-	if (!m_Wnd.IsWindow()) //Only if dialog window is created and alive we proceed with its members.
+void CHexDlgTemplMgr::OnTemplateAddRemove(const TEMPLFILE& tf, bool fAdd, std::wstring_view wsvTemplateName) {
+	if (!m_Wnd.IsWindow()) { //Only if dialog window is created and alive we proceed with its members.
 		return;
+	}
 
 	if (fAdd) {
-		const auto wstrTemplateName = CHexTemplates::JSONGetTemplateNameProperty(pwszFilePath);
-		if (wstrTemplateName.empty()) {
-			return; //No "TemplateName" string property, or incorrect file.
+		std::wstring wstrNameStorage;
+		if (wsvTemplateName.empty()) {
+			wstrNameStorage = CHexTemplates::JSONGetTemplateNameProperty(tf.wstrFilePath.data());
+			if (wstrNameStorage.empty()) {
+				return; //No "TemplateName" string property, or incorrect file.
+			}
+			wsvTemplateName = wstrNameStorage;
 		}
 
-		for (auto iIndex = 0; iIndex < m_WndCmbTempl.GetCount(); ++iIndex) { //Check if such file path already exists.
-			if (const std::wstring_view wsv = reinterpret_cast<wchar_t*>(m_WndCmbTempl.GetItemData(iIndex));
-				wsv == pwszFilePath) {
+		for (auto iIndex = 0; iIndex < m_WndCmbTempl.GetCount(); ++iIndex) { //Check if ID already exists.
+			if (static_cast<std::uint32_t>(m_WndCmbTempl.GetItemData(iIndex)) == tf.u32FileID) {
 				return; //Already exists in the list.
 			}
 		}
 
-		const auto iIndex = m_WndCmbTempl.AddString(wstrTemplateName.data());
-		m_WndCmbTempl.SetItemData(iIndex, reinterpret_cast<DWORD_PTR>(pwszFilePath));
+		const auto iIndex = m_WndCmbTempl.AddString(wsvTemplateName.data());
+		m_WndCmbTempl.SetItemData(iIndex, static_cast<DWORD_PTR>(tf.u32FileID));
 		m_WndCmbTempl.SetCurSel(iIndex);
 		SetDlgButtonsState();
 	}
 	else {
-		//Remove tree nodes with such pwszFilePath.
+		//Collect and remove all tree root nodes matching tf.wstrFilePath.
 		std::vector<HTREEITEM> vecToRemove;
 		auto hItem = m_WndTree.GetRootItem();
 		while (hItem != nullptr) {
-			const auto pTemplate = m_templates.GetTemplateByID(GetTemplateIDFromTree(hItem));
-			if (pTemplate->wstrFilePath == pwszFilePath) {
+			const auto pTemplate = GetTemplateFromTree(hItem);
+			if (pTemplate != nullptr && pTemplate->wstrFilePath == tf.wstrFilePath) {
 				vecToRemove.emplace_back(hItem);
 			}
 			hItem = m_WndTree.GetNextItem(hItem, TVGN_NEXT); //Get next Root sibling item.
 		}
+
+		const auto pSelectedTempl = GetTreeSelectedTemplate();
+		const auto fSelectedRemoved = (pSelectedTempl != nullptr && pSelectedTempl->wstrFilePath == tf.wstrFilePath);
+
 		for (const auto item : vecToRemove) {
 			m_WndTree.DeleteItem(item);
 		}
 
-		//Remove combo-box item with such pwszFilePath.
-		for (auto iIndex = 0; iIndex < m_WndCmbTempl.GetCount(); ++iIndex) { //Remove Template name from ComboBox.
-			if (const std::wstring_view wsv = reinterpret_cast<wchar_t*>(m_WndCmbTempl.GetItemData(iIndex)); wsv == pwszFilePath) {
+		//Clear current field pointers after tree deletion so TVN_SELCHANGEDW cannot leave dangling pointers
+		//to a template that RemoveTemplateFile is about to destroy.
+		if (fSelectedRemoved || m_WndTree.GetRootItem() == nullptr) {
+			m_pVecFieldsCurr = nullptr;
+			m_hTreeCurrParent = nullptr;
+			m_ListEx.SetItemCountEx(0);
+			m_ListEx.RedrawWindow();
+			UpdateStaticText();
+		}
+
+		//Remove combo-box item with matching u32FileID.
+		for (auto iIndex = 0; iIndex < m_WndCmbTempl.GetCount(); ++iIndex) {
+			if (static_cast<std::uint32_t>(m_WndCmbTempl.GetItemData(iIndex)) == tf.u32FileID) {
 				m_WndCmbTempl.DeleteString(iIndex);
-				m_WndCmbTempl.SetCurSel(0);
+				if (m_WndCmbTempl.GetCount() > 0) {
+					m_WndCmbTempl.SetCurSel(0);
+				}
 				break;
 			}
 		}
 
-		m_ListEx.SetItemCountEx(0);
-		m_pVecFieldsCurr = nullptr;
-		m_hTreeCurrParent = nullptr;
-		m_ListEx.RedrawWindow();
-		UpdateStaticText();
 		SetDlgButtonsState();
 		RedrawHexCtrl();
 	}
@@ -1718,10 +1858,10 @@ void CHexDlgTemplMgr::RedrawHexCtrl() {
 	}
 }
 
-bool CHexDlgTemplMgr::SetDataBool(LPCWSTR pwszText, ULONGLONG ullOffset) const {
+bool CHexDlgTemplMgr::SetDataBool(LPCWSTR pwszText, std::uint64_t u64Offset) const {
 	if (IsShowAsHex()) {
-		if (const auto opt = stn::StrToUInt8(pwszText); opt) {
-			SetTData(*opt, ullOffset, false);
+		if (const auto opt = stn::StrToUInt8(pwszText, 16); opt) {
+			SetTData(*opt, u64Offset, false);
 			return true;
 		}
 	}
@@ -1738,162 +1878,76 @@ bool CHexDlgTemplMgr::SetDataBool(LPCWSTR pwszText, ULONGLONG ullOffset) const {
 			return false;
 		}
 
-		SetTData(fToSet, ullOffset, false);
+		SetTData(fToSet, u64Offset, false);
 		return true;
 	}
 	return false;
 }
 
-template<typename T> requires ut::TSize1248<T>
-bool CHexDlgTemplMgr::SetDataNUMBER(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const {
+template<ut::TSize1248 T>
+bool CHexDlgTemplMgr::SetDataNUMBER(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const {
 	if (IsShowAsHex()) {
-		//Unsigned type in case of float or double.
-		using UTF = std::conditional_t<std::is_same_v<T, float>, std::uint32_t, std::uint64_t>;
-		//Unsigned type in case of Integral or float/double.
-		using UT = typename std::conditional_t<std::is_integral_v<T>, std::make_unsigned<T>, std::type_identity<UTF>>::type;
-		if (const auto opt = stn::StrToNum<UT>(pwszText); opt) {
-			SetTData(*opt, ullOffset, fShouldSwap);
+		using UT = //Interpret type as unsigned of the same size.
+			std::conditional_t<sizeof(T) == 1, std::uint8_t,
+			std::conditional_t<sizeof(T) == 2, std::uint16_t,
+			std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>>>;
+		if (const auto opt = stn::StrToNum<UT>(pwszText, 16); opt) {
+			SetTData(*opt, u64Offset, fShouldSwap);
 			return true;
 		}
 	}
 	else {
 		if (const auto opt = stn::StrToNum<T>(pwszText); opt) {
-			SetTData(*opt, ullOffset, fShouldSwap);
+			SetTData(*opt, u64Offset, fShouldSwap);
 			return true;
 		}
 	}
 	return false;
 }
 
-bool CHexDlgTemplMgr::SetDataTime32(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const {
-	if (IsShowAsHex()) {
-		if (const auto opt = stn::StrToUInt32(pwszText); opt) {
-			SetTData(*opt, ullOffset, fShouldSwap);
-			return true;
-		}
-	}
-	else {
-		//The number of seconds since midnight January 1st 1970 UTC (32-bit). This wraps on 19 January 2038.
-		const auto optSysTime = ut::StringToSystemTime(pwszText, m_dwDateFormat);
-		if (!optSysTime)
-			return false;
-
-		//Unix times are signed but value before 1st January 1970 is not considered valid.
-		//This is apparently because early compilers didn't support unsigned types. _mktime32() has the same limit.
-		if (optSysTime->wYear < 1970)
-			return false;
-
-		FILETIME ftTime;
-		if (::SystemTimeToFileTime(&*optSysTime, &ftTime) == FALSE)
-			return false;
-
-		//Convert ticks to seconds and adjust epoch.
-		LARGE_INTEGER lTicks { .LowPart { ftTime.dwLowDateTime }, .HighPart { static_cast<LONG>(ftTime.dwHighDateTime) } };
-		lTicks.QuadPart /= ut::g_uFTTicksPerSec;
-		lTicks.QuadPart -= ut::g_ullUnixEpochDiff;
-		if (lTicks.QuadPart >= (std::numeric_limits<long>::max)())
-			return false;
-
-		const auto lTime32 = static_cast<__time32_t>(lTicks.QuadPart);
-		SetTData(lTime32, ullOffset, fShouldSwap);
-
+template<typename T> requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+bool CHexDlgTemplMgr::SetDataTimeT(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const {
+	if (const auto optTime = ut::StringToTimeT<T>(pwszText, m_dwDateFormat); optTime) {
+		SetTData(*optTime, u64Offset, fShouldSwap);
 		return true;
 	}
 
 	return false;
 }
 
-bool CHexDlgTemplMgr::SetDataTime64(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const {
-	if (IsShowAsHex()) {
-		if (const auto opt = stn::StrToUInt64(pwszText); opt) {
-			SetTData(*opt, ullOffset, fShouldSwap);
-			return true;
-		}
-	}
-	else {
-		//The number of seconds since midnight January 1st 1970 UTC (32-bit). This wraps on 19 January 2038.
-		const auto optSysTime = ut::StringToSystemTime(pwszText, m_dwDateFormat);
-		if (!optSysTime)
-			return false;
+bool CHexDlgTemplMgr::SetDataFILETIME(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const {
+	const auto optFileTime = ut::StringToFileTime(pwszText, m_dwDateFormat);
+	if (!optFileTime)
+		return false;
 
-		//Unix times are signed but value before 1st January 1970 is not considered valid.
-		//This is apparently because early compilers didn't support unsigned types. _mktime64() has the same limit.
-		if (optSysTime->wYear < 1970)
-			return false;
-
-		FILETIME ftTime;
-		if (::SystemTimeToFileTime(&*optSysTime, &ftTime) == FALSE)
-			return false;
-
-		//Convert ticks to seconds and adjust epoch.
-		LARGE_INTEGER lTicks { .LowPart { ftTime.dwLowDateTime }, .HighPart { static_cast<LONG>(ftTime.dwHighDateTime) } };
-		lTicks.QuadPart /= ut::g_uFTTicksPerSec;
-		lTicks.QuadPart -= ut::g_ullUnixEpochDiff;
-
-		const auto llTime64 = static_cast<__time64_t>(lTicks.QuadPart);
-		SetTData(llTime64, ullOffset, fShouldSwap);
-
-		return true;
-	}
-
-	return false;
+	const ULARGE_INTEGER uliTime { .LowPart { optFileTime->dwLowDateTime }, .HighPart { optFileTime->dwHighDateTime } };
+	SetTData(uliTime.QuadPart, u64Offset, fShouldSwap);
+	return true;
 }
 
-bool CHexDlgTemplMgr::SetDataFILETIME(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const {
-	if (IsShowAsHex()) {
-		if (const auto opt = stn::StrToUInt64(pwszText); opt) {
-			SetTData(*opt, ullOffset, fShouldSwap);
-			return true;
-		}
-	}
-	else {
-		const auto optFileTime = ut::StringToFileTime(pwszText, m_dwDateFormat);
-		if (!optFileTime)
-			return false;
-
-		const ULARGE_INTEGER uliTime { .LowPart { optFileTime->dwLowDateTime }, .HighPart { optFileTime->dwHighDateTime } };
-		SetTData(uliTime.QuadPart, ullOffset, fShouldSwap);
-	}
-
-	return false;
-}
-
-bool CHexDlgTemplMgr::SetDataSYSTEMTIME(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap)const {
-	//No Hex representation for this type because size is too big, > ULONGLONG.
+bool CHexDlgTemplMgr::SetDataSYSTEMTIME(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const {
 	const auto optSysTime = ut::StringToSystemTime(pwszText, m_dwDateFormat);
 	if (!optSysTime)
 		return false;
 
-	auto stSTime = *optSysTime;
+	auto st = *optSysTime;
 	if (fShouldSwap) {
-		stSTime.wYear = ut::ByteSwap(stSTime.wYear);
-		stSTime.wMonth = ut::ByteSwap(stSTime.wMonth);
-		stSTime.wDayOfWeek = ut::ByteSwap(stSTime.wDayOfWeek);
-		stSTime.wDay = ut::ByteSwap(stSTime.wDay);
-		stSTime.wHour = ut::ByteSwap(stSTime.wHour);
-		stSTime.wMinute = ut::ByteSwap(stSTime.wMinute);
-		stSTime.wSecond = ut::ByteSwap(stSTime.wSecond);
-		stSTime.wMilliseconds = ut::ByteSwap(stSTime.wMilliseconds);
+		st = ut::ByteSwap(st);
 	}
-
-	ut::SetIHexTData(*m_pHexCtrl, ullOffset, stSTime);
+	ut::SetIHexTData(*m_pHexCtrl, u64Offset, st);
 
 	return true;
 }
 
-bool CHexDlgTemplMgr::SetDataGUID(LPCWSTR pwszText, ULONGLONG ullOffset, bool fShouldSwap) const {
-	//No Hex representation for this type because size is too big, > ULONGLONG.
-	GUID stGUID;
-	if (::IIDFromString(pwszText, &stGUID) != S_OK)
+bool CHexDlgTemplMgr::SetDataGUID(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap) const {
+	GUID guid;
+	if (::IIDFromString(pwszText, &guid) != S_OK)
 		return false;
 
 	if (fShouldSwap) {
-		stGUID.Data1 = ut::ByteSwap(stGUID.Data1);
-		stGUID.Data2 = ut::ByteSwap(stGUID.Data2);
-		stGUID.Data3 = ut::ByteSwap(stGUID.Data3);
+		guid = ut::ByteSwap(guid);
 	}
-
-	ut::SetIHexTData(*m_pHexCtrl, ullOffset, stGUID);
+	ut::SetIHexTData(*m_pHexCtrl, u64Offset, guid);
 
 	return true;
 }
@@ -1914,32 +1968,42 @@ void CHexDlgTemplMgr::SetHexSelByField(PCHEXTEMPLFIELD pField) {
 	if (!IsHighlight() || !m_pHexCtrl->IsDataSet() || pField == nullptr || pTemplate == nullptr)
 		return;
 
-	const auto ullOffset = pTemplate->u64Offset + pField->iOffset;
-	const auto ullSize = static_cast<ULONGLONG>(pField->iSize);
-	const HEXSPAN hs { .ullOffset { ullOffset }, .ullSize { ullSize } };
+	constexpr auto u64Max = (std::numeric_limits<std::uint64_t>::max)();
+	if (pField->u32Offset > u64Max - pTemplate->u64Offset)
+		return;
+
+	const auto u64Offset = pTemplate->u64Offset + pField->u32Offset;
+	const auto u64Size = static_cast<std::uint64_t>(pField->u32Size);
+	const HEXSPAN hs { .ullOffset { u64Offset }, .ullSize { u64Size } };
 	m_pHexCtrl->SetSelection({ &hs, 1 });
-	if (!m_pHexCtrl->IsOffsetVisible(ullOffset)) {
-		m_pHexCtrl->GoToOffset(ullOffset, -1);
+	if (!m_pHexCtrl->IsOffsetVisible(u64Offset)) {
+		m_pHexCtrl->GoToOffset(u64Offset, -1);
 	}
 }
 
 template<ut::TSize1248 T>
-void CHexDlgTemplMgr::SetTData(T tData, ULONGLONG ullOffset, bool fShouldSwap)const {
+void CHexDlgTemplMgr::SetTData(T tData, std::uint64_t u64Offset, bool fShouldSwap)const {
 	if (fShouldSwap) {
 		tData = ut::ByteSwap(tData);
 	}
 
-	ut::SetIHexTData(*m_pHexCtrl, ullOffset, tData);
+	ut::SetIHexTData(*m_pHexCtrl, u64Offset, tData);
 }
 
-void CHexDlgTemplMgr::ShowListDataBool(LPWSTR pwsz, std::uint8_t u8Data) const {
-	const auto fBool = static_cast<bool>(u8Data);
-	*std::vformat_to(pwsz, IsShowAsHex() ? L"0x{0:02X}" : L"{1}",
-		std::make_wformat_args(u8Data, fBool)) = L'\0';
+void CHexDlgTemplMgr::ShowListDataBool(std::span<wchar_t> spnBuf, std::uint8_t u8Data) const {
+	if (spnBuf.empty())
+		return;
+
+	const auto res = IsShowAsHex() ? std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"0x{:02X}", u8Data)
+		: std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", static_cast<bool>(u8Data));
+	*res.out = L'\0';
 }
 
-template<typename T> requires ut::TSize1248<T>
-void CHexDlgTemplMgr::ShowListDataNUMBER(LPWSTR pwsz, T tData, bool fShouldSwap)const {
+template<ut::TSize1248 T>
+void CHexDlgTemplMgr::ShowListDataNUMBER(std::span<wchar_t> spnBuf, T tData, bool fShouldSwap)const {
+	if (spnBuf.empty())
+		return;
+
 	if (fShouldSwap) {
 		tData = ut::ByteSwap(tData);
 	}
@@ -1960,121 +2024,74 @@ void CHexDlgTemplMgr::ShowListDataNUMBER(LPWSTR pwsz, T tData, bool fShouldSwap)
 			utData = tData;
 		}
 
-		std::wstring_view wsvFmt;
+		std::format_to_n_result<wchar_t*> res { };
 		switch (sizeof(T)) {
 		case 1:
-			wsvFmt = L"0x{:02X}";
+			res = std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"0x{:02X}", utData);
 			break;
 		case 2:
-			wsvFmt = L"0x{:04X}";
+			res = std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"0x{:04X}", utData);
 			break;
 		case 4:
-			wsvFmt = L"0x{:08X}";
+			res = std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"0x{:08X}", utData);
 			break;
 		case 8:
-			wsvFmt = L"0x{:016X}";
+			res = std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"0x{:016X}", utData);
 			break;
 		}
-
-		*std::vformat_to(pwsz, wsvFmt, std::make_wformat_args(utData)) = L'\0';
+		*res.out = L'\0';
 	}
 	else {
-		std::wstring_view wsvFmt = L"{}";
-		if constexpr (std::is_same_v<T, float>) {
-			wsvFmt = L"{:.9e}";
-		}
-		else if constexpr (std::is_same_v<T, double>) {
-			wsvFmt = L"{:.18e}";
-		}
-		*std::vformat_to(pwsz, wsvFmt, std::make_wformat_args(tData)) = L'\0';
+		*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", tData).out = L'\0';
 	}
 }
 
-void CHexDlgTemplMgr::ShowListDataTime32(LPWSTR pwsz, __time32_t lTime32, bool fShouldSwap)const {
-	if (fShouldSwap) {
-		lTime32 = ut::ByteSwap(lTime32);
-	}
-
-	if (IsShowAsHex()) {
-		*std::format_to(pwsz, L"0x{:08X}", static_cast<unsigned long>(lTime32)) = L'\0';
+template<typename T> requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
+void CHexDlgTemplMgr::ShowListDataTimeT(std::span<wchar_t> spnBuf, T tTime, bool fShouldSwap)const {
+	if (spnBuf.empty())
 		return;
+
+	if (fShouldSwap) {
+		tTime = ut::ByteSwap(tTime);
 	}
 
-	if (lTime32 < 0) {
-		*std::format_to(pwsz, L"N/A") = L'\0';
+	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::TimeTToString(tTime, m_dwDateFormat, m_wchDateSepar)).out = L'\0';
+}
+
+void CHexDlgTemplMgr::ShowListDataFILETIME(std::span<wchar_t> spnBuf, FILETIME ft, bool fShouldSwap)const {
+	if (spnBuf.empty())
 		return;
+
+	if (fShouldSwap) {
+		ft = ut::ByteSwap(ft);
 	}
 
-	//Add seconds from epoch time.
-	LARGE_INTEGER Time { .LowPart { ut::g_ulFileTime1970_LOW }, .HighPart { ut::g_ulFileTime1970_HIGH } };
-	Time.QuadPart += static_cast<LONGLONG>(lTime32) * ut::g_uFTTicksPerSec;
-
-	//Convert to FILETIME.
-	const FILETIME ftTime { .dwLowDateTime { Time.LowPart }, .dwHighDateTime = static_cast<DWORD>(Time.HighPart) };
-	*std::format_to(pwsz, L"{}", ut::FileTimeToString(ftTime, m_dwDateFormat, m_wchDateSepar)) = L'\0';
+	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::FileTimeToString(ft, m_dwDateFormat, m_wchDateSepar)).out = L'\0';
 }
 
-void CHexDlgTemplMgr::ShowListDataTime64(LPWSTR pwsz, __time64_t llTime64, bool fShouldSwap)const {
-	if (fShouldSwap) {
-		llTime64 = ut::ByteSwap(llTime64);
-	}
-
-	if (IsShowAsHex()) {
-		*std::format_to(pwsz, L"0x{:016X}", static_cast<unsigned long long>(llTime64)) = L'\0';
+void CHexDlgTemplMgr::ShowListDataSYSTEMTIME(std::span<wchar_t> spnBuf, SYSTEMTIME st, bool fShouldSwap)const {
+	if (spnBuf.empty())
 		return;
+
+	if (fShouldSwap) {
+		st = ut::ByteSwap(st);
 	}
 
-	if (llTime64 < 0) {
-		*std::format_to(pwsz, L"N/A") = L'\0';
+	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::SystemTimeToString(st, m_dwDateFormat, m_wchDateSepar)).out = L'\0';
+}
+
+void CHexDlgTemplMgr::ShowListDataGUID(std::span<wchar_t> spnBuf, GUID guid, bool fShouldSwap)const {
+	if (spnBuf.empty())
 		return;
-	}
 
-	//Add seconds from epoch time.
-	LARGE_INTEGER Time { .LowPart { ut::g_ulFileTime1970_LOW }, .HighPart { ut::g_ulFileTime1970_HIGH } };
-	Time.QuadPart += llTime64 * ut::g_uFTTicksPerSec;
-
-	//Convert to FILETIME.
-	const FILETIME ftTime { .dwLowDateTime { Time.LowPart }, .dwHighDateTime { static_cast<DWORD>(Time.HighPart) } };
-	*std::format_to(pwsz, L"{}", ut::FileTimeToString(ftTime, m_dwDateFormat, m_wchDateSepar)) = L'\0';
-}
-
-void CHexDlgTemplMgr::ShowListDataFILETIME(LPWSTR pwsz, FILETIME stFTime, bool fShouldSwap)const {
 	if (fShouldSwap) {
-		stFTime = ut::ByteSwap(stFTime);
+		guid = ut::ByteSwap(guid);
 	}
 
-	const auto u64 = std::bit_cast<std::uint64_t>(stFTime);
-	const auto wstrTime = ut::FileTimeToString(stFTime, m_dwDateFormat, m_wchDateSepar);
-	*std::vformat_to(pwsz, IsShowAsHex() ? L"0x{0:016X}" : L"{}", std::make_wformat_args(u64, wstrTime)) = L'\0';
-}
-
-void CHexDlgTemplMgr::ShowListDataSYSTEMTIME(LPWSTR pwsz, SYSTEMTIME stSTime, bool fShouldSwap)const {
-	//No Hex representation for this type because size is too big, > ULONGLONG.
-	if (fShouldSwap) {
-		stSTime.wYear = ut::ByteSwap(stSTime.wYear);
-		stSTime.wMonth = ut::ByteSwap(stSTime.wMonth);
-		stSTime.wDayOfWeek = ut::ByteSwap(stSTime.wDayOfWeek);
-		stSTime.wDay = ut::ByteSwap(stSTime.wDay);
-		stSTime.wHour = ut::ByteSwap(stSTime.wHour);
-		stSTime.wMinute = ut::ByteSwap(stSTime.wMinute);
-		stSTime.wSecond = ut::ByteSwap(stSTime.wSecond);
-		stSTime.wMilliseconds = ut::ByteSwap(stSTime.wMilliseconds);
-	}
-
-	*std::format_to(pwsz, L"{}", ut::SystemTimeToString(stSTime, m_dwDateFormat, m_wchDateSepar)) = L'\0';
-}
-
-void CHexDlgTemplMgr::ShowListDataGUID(LPWSTR pwsz, GUID stGUID, bool fShouldSwap)const {
-	//No Hex representation for this type because size is too big, > ULONGLONG.
-	if (fShouldSwap) {
-		stGUID.Data1 = ut::ByteSwap(stGUID.Data1);
-		stGUID.Data2 = ut::ByteSwap(stGUID.Data2);
-		stGUID.Data3 = ut::ByteSwap(stGUID.Data3);
-	}
-
-	*std::format_to(pwsz, L"{{{:08X}-{:04X}-{:04X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}}}",
-		stGUID.Data1, stGUID.Data2, stGUID.Data3, stGUID.Data4[0], stGUID.Data4[1], stGUID.Data4[2],
-		stGUID.Data4[3], stGUID.Data4[4], stGUID.Data4[5], stGUID.Data4[6], stGUID.Data4[7]) = L'\0';
+	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1,
+		L"{{{:08X}-{:04X}-{:04X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}}}",
+		guid.Data1, guid.Data2, guid.Data3, guid.Data4[0], guid.Data4[1], guid.Data4[2],
+		guid.Data4[3], guid.Data4[4], guid.Data4[5], guid.Data4[6], guid.Data4[7]).out = L'\0';
 }
 
 void CHexDlgTemplMgr::UpdateDateTimeFormat() {
@@ -2097,9 +2114,15 @@ void CHexDlgTemplMgr::UpdateStaticText() {
 	const auto pTemplate = GetTreeSelectedTemplate();
 
 	if (pTemplate != nullptr && GetHexCtrl()->IsDataSet()) { //If pTemplate == nullptr set empty text.
-		const auto ullOffset = GetHexCtrl()->GetOffset(pTemplate->u64Offset, true); //Show virtual offset.
-		wstrOffset = std::vformat(IsShowAsHex() ? L"0x{:X}" : L"{}", std::make_wformat_args(ullOffset));
-		wstrSize = std::vformat(IsShowAsHex() ? L"0x{:X}" : L"{}", std::make_wformat_args(pTemplate->iSizeTotal));
+		const auto u64Offset = GetHexCtrl()->GetOffset(pTemplate->u64Offset, true); //Show virtual offset.
+		if (IsShowAsHex()) {
+			wstrOffset = std::format(L"0x{:X}", u64Offset);
+			wstrSize = std::format(L"0x{:X}", pTemplate->u32SizeTotal);
+		}
+		else {
+			wstrOffset = std::format(L"{}", u64Offset);
+			wstrSize = std::format(L"{}", pTemplate->u32SizeTotal);
+		}
 	}
 
 	m_WndStatOffset.SetWndText(wstrOffset);
@@ -2206,7 +2229,9 @@ auto CHexDlgTemplMgr::WMDestroy()->INT_PTR {
 
 auto CHexDlgTemplMgr::WMDPIChanged([[maybe_unused]] const MSG& msg)->INT_PTR {
 	CreateArrows();
-	m_SplitVert.SetEdges(100, m_Wnd.GetClientRect().Width() - 10);
+	if (const auto iWidth = m_Wnd.GetClientRect().Width(); iWidth > 110) {
+		m_SplitVert.SetEdges(100, iWidth - 10);
+	}
 	m_DynLayout.Enable(true);
 
 	return 0;
@@ -2259,22 +2284,15 @@ auto CHexDlgTemplMgr::WMInitDialog(const MSG& msg)->INT_PTR {
 
 	using enum EMenuID;
 	m_MenuListHdr.CreatePopupMenu();
-	m_MenuListHdr.AppendString(static_cast<int>(IDM_LIST_HDR_TYPE), L"Type");
-	m_MenuListHdr.SetItemCheck(static_cast<int>(IDM_LIST_HDR_TYPE), true);
-	m_MenuListHdr.AppendString(static_cast<int>(IDM_LIST_HDR_NAME), L"Name");
-	m_MenuListHdr.SetItemCheck(static_cast<int>(IDM_LIST_HDR_NAME), true);
-	m_MenuListHdr.AppendString(static_cast<int>(IDM_LIST_HDR_OFFSET), L"Offset");
-	m_MenuListHdr.SetItemCheck(static_cast<int>(IDM_LIST_HDR_OFFSET), true);
-	m_MenuListHdr.AppendString(static_cast<int>(IDM_LIST_HDR_SIZE), L"Size");
-	m_MenuListHdr.SetItemCheck(static_cast<int>(IDM_LIST_HDR_SIZE), true);
-	m_MenuListHdr.AppendString(static_cast<int>(IDM_LIST_HDR_DATA), L"Data");
-	m_MenuListHdr.SetItemCheck(static_cast<int>(IDM_LIST_HDR_DATA), true);
-	m_MenuListHdr.AppendString(static_cast<int>(IDM_LIST_HDR_ENDIANNESS), L"Endianness");
-	m_MenuListHdr.SetItemCheck(static_cast<int>(IDM_LIST_HDR_ENDIANNESS), true);
-	m_MenuListHdr.AppendString(static_cast<int>(IDM_LIST_HDR_DESCRIPTION), L"Description");
-	m_MenuListHdr.SetItemCheck(static_cast<int>(IDM_LIST_HDR_DESCRIPTION), true);
-	m_MenuListHdr.AppendString(static_cast<int>(IDM_LIST_HDR_COLORS), L"Colors");
-	m_MenuListHdr.SetItemCheck(static_cast<int>(IDM_LIST_HDR_COLORS), true);
+
+	for (const auto& [eID, pwszText] : {
+		std::pair { IDM_LIST_HDR_TYPE, L"Type" }, { IDM_LIST_HDR_NAME, L"Name" },
+		{ IDM_LIST_HDR_OFFSET, L"Offset" }, { IDM_LIST_HDR_SIZE, L"Size" },
+		{ IDM_LIST_HDR_DATA, L"Data" }, { IDM_LIST_HDR_ENDIANNESS, L"Endianness" },
+		{ IDM_LIST_HDR_DESCRIPTION, L"Description" }, { IDM_LIST_HDR_COLORS, L"Colors" } }) {
+		m_MenuListHdr.AppendString(static_cast<UINT_PTR>(eID), pwszText);
+		m_MenuListHdr.SetItemCheck(static_cast<UINT>(eID), true);
+	}
 
 	m_MenuTree.CreatePopupMenu();
 	m_MenuTree.AppendString(static_cast<UINT_PTR>(IDM_TREE_RNDCOLORS), L"Randomize colors");
@@ -2282,10 +2300,9 @@ auto CHexDlgTemplMgr::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_MenuTree.AppendSepar();
 	m_MenuTree.AppendString(static_cast<UINT_PTR>(IDM_TREE_DISAPPLYALL), L"Disapply all");
 
-	m_WndEditOffset.SetWndText(L"0x0");
 	m_WndBtnTT.SetCheck(true);
-	m_WndBtnHighl.SetCheck(IsHighlight());
-	m_WndBtnHex.SetCheck(IsShowAsHex());
+	m_WndBtnHighl.SetCheck(false);
+	m_WndBtnHex.SetCheck(false);
 
 	m_SplitVert.Initialize(m_Wnd, m_ListEx, GDIUT::CSplitter::EAnchorSide::SIDE_LEFT, 10, IDC_HEXCTRL_TEMPLMGR_SPLITTER);
 	m_SplitVert.AddItem(m_WndTree, true);
@@ -2301,8 +2318,8 @@ auto CHexDlgTemplMgr::WMInitDialog(const MSG& msg)->INT_PTR {
 	::SetWindowSubclass(m_WndTree, TreeSubclassProc, reinterpret_cast<UINT_PTR>(this), 0);
 	SetDlgButtonsState();
 
-	for (const auto& uptr : m_vecTemplateFiles) {
-		OnTemplateAddRemove(uptr.get()->data(), true);
+	for (const auto& tf : m_vecTemplFiles) {
+		OnTemplateAddRemove(tf, true);
 	}
 
 	CreateArrows();
@@ -2368,7 +2385,7 @@ auto CHexDlgTemplMgr::WMNotify(const MSG& msg)->INT_PTR {
 void CHexDlgTemplMgr::WMNotifyListDblClick(NMHDR* pNMHDR) {
 	const auto pNMI = reinterpret_cast<LPNMITEMACTIVATE>(pNMHDR);
 	const auto iItem = pNMI->iItem;
-	if (iItem < 0)
+	if (iItem < 0 || m_pVecFieldsCurr == nullptr || iItem >= static_cast<int>(m_pVecFieldsCurr->size()))
 		return;
 
 	const auto& vec = *m_pVecFieldsCurr;
@@ -2395,9 +2412,12 @@ void CHexDlgTemplMgr::WMNotifyListEditBegin(NMHDR* pNMHDR) {
 		return;
 	}
 
+	if (pLDI->iItem < 0 || m_pVecFieldsCurr == nullptr || pLDI->iItem >= static_cast<int>(m_pVecFieldsCurr->size()))
+		return;
+
 	const auto& pField = (*m_pVecFieldsCurr)[pLDI->iItem];
 	if (!pField->vecNested.empty() || (pField->eType == EHexTemplFieldType::custom_size
-		&& pField->iSize != 1 && pField->iSize != 2 && pField->iSize != 4 && pField->iSize != 8)) {
+		&& pField->u32Size != 1 && pField->u32Size != 2 && pField->u32Size != 4 && pField->u32Size != 8)) {
 		pLDI->fAllowEdit = false; //Do not show an edit-box if clicked on nested fields.
 	}
 }
@@ -2418,18 +2438,21 @@ void CHexDlgTemplMgr::WMNotifyListGetColor(NMHDR* pNMHDR) {
 	constexpr auto clrBkGreyish { RGB(235, 235, 235) }; //Grayish bk.
 
 	const auto pLCI = reinterpret_cast<LISTEX::PLISTEXCOLORINFO>(pNMHDR);
+	if (pLCI->iItem < 0 || m_pVecFieldsCurr == nullptr || pLCI->iItem >= static_cast<int>(m_pVecFieldsCurr->size()))
+		return;
+
 	const auto& pField = (*m_pVecFieldsCurr)[pLCI->iItem];
 	const auto eType = pField->eType;
 	using enum EHexTemplFieldType;
 
-	pLCI->stClr.clrText = static_cast<COLORREF>(-1); //Default text color.
+	pLCI->stClr.clrText = HEXCOLOR { }.clrText; //Default text color.
 
 	//List items with nested structs colored separately with greyish bk.
 	if (!pField->vecNested.empty() && pLCI->iSubItem != COL_COLORS) {
 		pLCI->stClr.clrBk = clrBkGreyish;
 		if (pLCI->iSubItem == COL_TYPE) {
 			if (eType == type_custom) {
-				if (pField->iCustomTypeID > 0) {
+				if (pField->u32CustomTypeID > 0) {
 					pLCI->stClr.clrText = clrTextGreenish;
 				}
 			}
@@ -2445,7 +2468,7 @@ void CHexDlgTemplMgr::WMNotifyListGetColor(NMHDR* pNMHDR) {
 	case COL_TYPE:
 		if (eType != type_custom && eType != custom_size) {
 			pLCI->stClr.clrText = clrTextBluish;
-			pLCI->stClr.clrBk = static_cast<COLORREF>(-1); //Default bk color.
+			pLCI->stClr.clrBk = HEXCOLOR { }.clrBk; //Default bk color.
 			return;
 		}
 		break;
@@ -2459,18 +2482,27 @@ void CHexDlgTemplMgr::WMNotifyListGetColor(NMHDR* pNMHDR) {
 }
 
 void CHexDlgTemplMgr::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
-	const auto pDispInfo = reinterpret_cast<NMLVDISPINFOW*>(pNMHDR);
-	const auto pItem = &pDispInfo->item;
-	if ((pItem->mask & LVIF_TEXT) == 0)
+	const auto pNMDI = reinterpret_cast<NMLVDISPINFOW*>(pNMHDR);
+	const auto pItem = &pNMDI->item;
+	if ((pItem->mask & LVIF_TEXT) == 0 || pItem->cchTextMax <= 0 || pItem->iItem < 0
+		|| m_pVecFieldsCurr == nullptr || pItem->iItem >= static_cast<int>(m_pVecFieldsCurr->size())) {
 		return;
+	}
 
+	const auto pTemplateCurr = GetTreeSelectedTemplate();
+	if (pTemplateCurr == nullptr) {
+		return;
+	}
+
+	const std::span<wchar_t> spnBuf { pItem->pszText, static_cast<std::size_t>(pItem->cchTextMax) };
 	const auto& pField = (*m_pVecFieldsCurr)[pItem->iItem];
-	const auto wsvFmt = IsShowAsHex() ? L"0x{:X}" : L"{}";
 	const auto fShouldSwap = pField->fBigEndian == !IsSwapEndian();
 	using enum EHexTemplFieldType;
 
 	//EHexTemplFieldType converter to actual wstring for the list.
-	static const std::unordered_map<EHexTemplFieldType, const wchar_t* const> umapETypeToWstr {
+	//Hex representation is only available for integral and floating types.
+	//All Times and GUID types are always shown in human-readable format, aligned with the Data Interpreter.
+	static const std::unordered_map<EHexTemplFieldType, std::wstring_view> umapETypeToWstr {
 		{ custom_size, L"custom size" }, { type_custom, L"custom type" },
 		{ type_bool, L"bool" }, { type_int8, L"int8" }, { type_uint8, L"uint8" },
 		{ type_int16, L"int16" }, { type_uint16, L"uint16" }, { type_int32, L"int32" },
@@ -2480,166 +2512,158 @@ void CHexDlgTemplMgr::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 		{ type_guid, L"GUID" }
 	};
 
-	const auto pTemplateCurr = GetTreeSelectedTemplate();
+	const auto lmbFormatNum = [&spnBuf, fHex = IsShowAsHex()](auto val) {
+		const auto res = fHex ? std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"0x{:X}", val)
+			: std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", val);
+		*res.out = L'\0'; };
+
 	switch (pItem->iSubItem) {
-	case COL_TYPE:
+	case COL_TYPE: {
+		std::wstring_view wsvType = umapETypeToWstr.at(pField->eType);
 		if (pField->eType == type_custom) {
 			const auto& vecCT = pTemplateCurr->vecCustomType;
-			if (const auto it = std::find_if(vecCT.begin(), vecCT.end(),
-				[iCustomTypeID = pField->iCustomTypeID](const HEXTEMPLCT& ct) {
-					return ct.iTypeID == iCustomTypeID; }); it != vecCT.end()) {
-				pItem->pszText = const_cast<LPWSTR>(it->wstrTypeName.data());
-			}
-			else {
-				pItem->pszText = const_cast<LPWSTR>(umapETypeToWstr.at(pField->eType));
+			if (const auto it = std::ranges::find(vecCT, pField->u32CustomTypeID, &HEXTEMPLCT::u32TypeID); it != vecCT.end()) {
+				wsvType = it->wstrTypeName;
 			}
 		}
-		else {
-			pItem->pszText = const_cast<LPWSTR>(umapETypeToWstr.at(pField->eType));
-		}
+		*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", wsvType).out = L'\0';
 		break;
-	case COL_NAME:
-	{
+	}
+	case COL_NAME: {
 		//Do not put a <link=...> tag to the array root entry, only to elements of the array.
 		if (pField->pJump == nullptr || (pField->pJump != nullptr && !pField->vecNested.empty())) {
-			const std::wstring_view wsv = pField->wstrName.size() < pItem->cchTextMax ? pField->wstrName :
-				std::wstring_view { pField->wstrName.data(), static_cast<std::size_t>(pItem->cchTextMax - 1) };
-			*std::format_to(pItem->pszText, L"{}", wsv) = L'\0';
+			*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", pField->wstrName).out = L'\0';
 		}
 		else {
-			const auto wstr = std::format(L"<link=\"\">{}</link>", pField->wstrName);
-			const std::wstring_view wsv = wstr.size() < pItem->cchTextMax ? wstr :
-				std::wstring_view { wstr.data(), static_cast<std::size_t>(pItem->cchTextMax - 1) };
-			*std::format_to(pItem->pszText, L"{}", wsv) = L'\0';
+			*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"<link=\"\">{}</link>", pField->wstrName).out = L'\0';
 		}
+		break;
 	}
-	break;
 	case COL_OFFSET:
-		*std::vformat_to(pItem->pszText, wsvFmt, std::make_wformat_args(pField->iOffset)) = L'\0';
+		lmbFormatNum(pField->u32Offset);
 		break;
 	case COL_SIZE:
-		*std::vformat_to(pItem->pszText, wsvFmt, std::make_wformat_args(pField->iSize)) = L'\0';
+		lmbFormatNum(pField->u32Size);
 		break;
-	case COL_DATA:
-	{
-		if (!m_pHexCtrl->IsDataSet()
-			|| pTemplateCurr->u64Offset + pTemplateCurr->iSizeTotal > m_pHexCtrl->GetDataSize()) //Size overflow check.
-			break;
-
-		if (!pField->vecNested.empty()) {
-			break; //Doing nothing (no data fetch) for nested structs.
+	case COL_DATA: {
+		if (!m_pHexCtrl->IsDataSet() || !pField->vecNested.empty()) {
+			break; //Doing nothing (no data fetch) if data isn't set.
 		}
 
-		const auto ullOffset = pTemplateCurr->u64Offset + pField->iOffset;
+		//Overflow-safe bounds check for both the template and the specific field.
+		const auto u64DataSize = m_pHexCtrl->GetDataSize();
+		if (pTemplateCurr->u64Offset > u64DataSize
+			|| (u64DataSize - pTemplateCurr->u64Offset) < pTemplateCurr->u32SizeTotal) {
+			break;
+		}
+
+		const auto u64Offset = pTemplateCurr->u64Offset + pField->u32Offset;
+		if (u64Offset > u64DataSize || (u64DataSize - u64Offset) < pField->u32Size) {
+			break;
+		}
+
 		const auto eType = pField->eType;
 		switch (eType) {
 		case custom_size: //If field of a custom size we cycling through the size field.
-			switch (pField->iSize) {
-			case 1:
-			{
-				const auto bData = ut::GetIHexTData<std::uint8_t>(*m_pHexCtrl, ullOffset);
-				*std::vformat_to(pItem->pszText, wsvFmt, std::make_wformat_args(bData)) = L'\0';
+			switch (pField->u32Size) {
+			case 1: {
+				const auto bData = ut::GetIHexTData<std::uint8_t>(*m_pHexCtrl, u64Offset);
+				lmbFormatNum(bData);
+				break;
 			}
-			break;
-			case 2:
-			{
-				auto wData = ut::GetIHexTData<std::uint16_t>(*m_pHexCtrl, ullOffset);
+			case 2: {
+				auto u16Data = ut::GetIHexTData<std::uint16_t>(*m_pHexCtrl, u64Offset);
 				if (fShouldSwap) {
-					wData = ut::ByteSwap(wData);
+					u16Data = ut::ByteSwap(u16Data);
 				}
-				*std::vformat_to(pItem->pszText, wsvFmt, std::make_wformat_args(wData)) = L'\0';
+				lmbFormatNum(u16Data);
+				break;
 			}
-			break;
-			case 4:
-			{
-				auto dwData = ut::GetIHexTData<std::uint32_t>(*m_pHexCtrl, ullOffset);
+			case 4: {
+				auto u32Data = ut::GetIHexTData<std::uint32_t>(*m_pHexCtrl, u64Offset);
 				if (fShouldSwap) {
-					dwData = ut::ByteSwap(dwData);
+					u32Data = ut::ByteSwap(u32Data);
 				}
-				*std::vformat_to(pItem->pszText, wsvFmt, std::make_wformat_args(dwData)) = L'\0';
+				lmbFormatNum(u32Data);
+				break;
 			}
-			break;
-			case 8:
-			{
-				auto ullData = ut::GetIHexTData<std::uint64_t>(*m_pHexCtrl, ullOffset);
+			case 8: {
+				auto u64Data = ut::GetIHexTData<std::uint64_t>(*m_pHexCtrl, u64Offset);
 				if (fShouldSwap) {
-					ullData = ut::ByteSwap(ullData);
+					u64Data = ut::ByteSwap(u64Data);
 				}
-				*std::vformat_to(pItem->pszText, wsvFmt, std::make_wformat_args(ullData)) = L'\0';
+				lmbFormatNum(u64Data);
+				break;
 			}
-			break;
 			default:
 				break;
 			}
 			break;
 		case type_bool:
-			ShowListDataBool(pItem->pszText, ut::GetIHexTData<std::uint8_t>(*m_pHexCtrl, ullOffset));
+			ShowListDataBool(spnBuf, ut::GetIHexTData<std::uint8_t>(*m_pHexCtrl, u64Offset));
 			break;
 		case type_int8:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<std::int8_t>(*m_pHexCtrl, ullOffset), false);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<std::int8_t>(*m_pHexCtrl, u64Offset), false);
 			break;
 		case type_uint8:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<std::uint8_t>(*m_pHexCtrl, ullOffset), false);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<std::uint8_t>(*m_pHexCtrl, u64Offset), false);
 			break;
 		case type_int16:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<std::int16_t>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<std::int16_t>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_uint16:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<std::uint16_t>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<std::uint16_t>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_int32:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<std::int32_t>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<std::int32_t>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_uint32:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<std::uint32_t>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<std::uint32_t>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_int64:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<std::int64_t>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<std::int64_t>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_uint64:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<std::uint64_t>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<std::uint64_t>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_float:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<float>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<float>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_double:
-			ShowListDataNUMBER(pItem->pszText, ut::GetIHexTData<double>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataNUMBER(spnBuf, ut::GetIHexTData<double>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_time32:
-			ShowListDataTime32(pItem->pszText, ut::GetIHexTData<__time32_t>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataTimeT(spnBuf, ut::GetIHexTData<__time32_t>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_time64:
-			ShowListDataTime64(pItem->pszText, ut::GetIHexTData<__time64_t>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataTimeT(spnBuf, ut::GetIHexTData<__time64_t>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_filetime:
-			ShowListDataFILETIME(pItem->pszText, ut::GetIHexTData<FILETIME>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataFILETIME(spnBuf, ut::GetIHexTData<FILETIME>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_systemtime:
-			ShowListDataSYSTEMTIME(pItem->pszText, ut::GetIHexTData<SYSTEMTIME>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataSYSTEMTIME(spnBuf, ut::GetIHexTData<SYSTEMTIME>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		case type_guid:
-			ShowListDataGUID(pItem->pszText, ut::GetIHexTData<GUID>(*m_pHexCtrl, ullOffset), fShouldSwap);
+			ShowListDataGUID(spnBuf, ut::GetIHexTData<GUID>(*m_pHexCtrl, u64Offset), fShouldSwap);
 			break;
 		default:
 			break;
 		}
-	}
-	break;
-	case COL_ENDIAN:
-		*std::vformat_to(pItem->pszText, fShouldSwap ? L"big" : L"little",
-			std::make_wformat_args()) = L'\0';
 		break;
-	case COL_DESCR:
-	{
-		//List internal buffer overrun check.
-		std::wstring_view wsv = pField->wstrDescr.size() < pItem->cchTextMax ? pField->wstrDescr :
-			std::wstring_view { pField->wstrDescr.data(), static_cast<std::size_t>(pItem->cchTextMax - 1) };
-		*std::format_to(pItem->pszText, L"{}", wsv) = L'\0';
 	}
-	break;
-	case COL_COLORS:
-		*std::format_to(pItem->pszText, L"#Text") = L'\0';
+	case COL_ENDIAN: {
+		*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", fShouldSwap ? L"big" : L"little").out = L'\0';
 		break;
+	}
+	case COL_DESCR: {
+		*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", pField->wstrDescr).out = L'\0';
+		break;
+	}
+	case COL_COLORS: {
+		*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"#Text").out = L'\0';
+		break;
+	}
 	default:
 		break;
 	}
@@ -2653,6 +2677,9 @@ void CHexDlgTemplMgr::WMNotifyListHdrRClick([[maybe_unused]] NMHDR* pNMHDR) {
 
 void CHexDlgTemplMgr::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 	const auto pLV = reinterpret_cast<LPNMLISTVIEW>(pNMHDR);
+	if ((pLV->uChanged & LVIF_STATE) == 0 || (pLV->uNewState & LVIS_SELECTED) == 0)
+		return;
+
 	const auto iItem = pLV->iItem;
 	if (iItem < 0 || m_fListGuardEvent)
 		return;
@@ -2662,79 +2689,86 @@ void CHexDlgTemplMgr::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 
 void CHexDlgTemplMgr::WMNotifyListLinkClick(NMHDR* pNMHDR) {
 	const auto* const pLLI = reinterpret_cast<LISTEX::PLISTEXLINKINFO>(pNMHDR);
-	const auto& pField = (*m_pVecFieldsCurr)[pLLI->iItem];
+	if (pLLI->iItem < 0 || m_pVecFieldsCurr == nullptr || pLLI->iItem >= static_cast<int>(m_pVecFieldsCurr->size()))
+		return;
 
-	if (pField->pJump == nullptr)
+	const auto& pField = (*m_pVecFieldsCurr)[pLLI->iItem];
+	const auto pTemplate = GetTreeSelectedTemplate();
+	if (pField->pJump == nullptr || pTemplate == nullptr || !m_pHexCtrl->IsDataSet())
 		return;
 
 	const auto& jump = pField->pJump;
-	const auto u64FieldOffset = GetTreeSelectedTemplate()->u64Offset + pField->iOffset;
-	std::uint64_t u64FieldData { };
+	const auto u64HexDataSize = m_pHexCtrl->GetDataSize();
+	if (pField->u32Offset > (std::numeric_limits<std::uint64_t>::max)() - pTemplate->u64Offset) {
+		return;
+	}
 
+	const auto u64FieldOffset = pTemplate->u64Offset + pField->u32Offset;
+	const auto fShouldSwap = pField->fBigEndian == !IsSwapEndian();
+	const auto lmbReadJumpVal = [&](int iByteSize)->std::optional<std::uint64_t> {
+		if (iByteSize <= 0 || u64FieldOffset > u64HexDataSize
+			|| (u64HexDataSize - u64FieldOffset) < static_cast<std::uint64_t>(iByteSize)) {
+			return std::nullopt;
+		}
+		switch (iByteSize) {
+		case 1:
+			return ut::GetIHexTData<std::uint8_t>(*m_pHexCtrl, u64FieldOffset);
+		case 2: {
+			const auto u16 = ut::GetIHexTData<std::uint16_t>(*m_pHexCtrl, u64FieldOffset);
+			return fShouldSwap ? ut::ByteSwap(u16) : u16;
+		}
+		case 4: {
+			const auto u32 = ut::GetIHexTData<std::uint32_t>(*m_pHexCtrl, u64FieldOffset);
+			return fShouldSwap ? ut::ByteSwap(u32) : u32;
+		}
+		case 8: {
+			const auto u64 = ut::GetIHexTData<std::uint64_t>(*m_pHexCtrl, u64FieldOffset);
+			return fShouldSwap ? ut::ByteSwap(u64) : u64;
+		}
+		default:
+			return std::nullopt;
+		}
+		};
+
+	std::optional<std::uint64_t> optFieldData;
 	using enum EHexTemplFieldType;
 	switch (pField->eType) {
-	case custom_size: //If field is of a custom size we cycling through the size field.
-		switch (pField->iSize) {
-		case 1:
-			u64FieldData = ut::GetIHexTData<std::uint8_t>(*m_pHexCtrl, u64FieldOffset);
-			break;
-		case 2:
-		{
-			const auto u16 = ut::GetIHexTData<std::uint16_t>(*m_pHexCtrl, u64FieldOffset);
-			u64FieldData = pField->fBigEndian ? ut::ByteSwap(u16) : u16;
-		}
-		break;
-		case 4:
-		{
-			const auto u32 = ut::GetIHexTData<std::uint32_t>(*m_pHexCtrl, u64FieldOffset);
-			u64FieldData = pField->fBigEndian ? ut::ByteSwap(u32) : u32;
-		}
-		break;
-		case 8:
-		{
-			const auto u64 = ut::GetIHexTData<std::uint64_t>(*m_pHexCtrl, u64FieldOffset);
-			u64FieldData = pField->fBigEndian ? ut::ByteSwap(u64) : u64;
-		}
-		break;
-		default:
-			break;
-		}
+	case custom_size:
+		optFieldData = lmbReadJumpVal(pField->u32Size);
 		break;
 	case type_int8:
 	case type_uint8:
-		u64FieldData = ut::GetIHexTData<std::uint8_t>(*m_pHexCtrl, u64FieldOffset);
+		optFieldData = lmbReadJumpVal(1);
 		break;
 	case type_int16:
 	case type_uint16:
-	{
-		const auto u16 = ut::GetIHexTData<std::uint16_t>(*m_pHexCtrl, u64FieldOffset);
-		u64FieldData = pField->fBigEndian ? ut::ByteSwap(u16) : u16;
-	}
-	break;
+		optFieldData = lmbReadJumpVal(2);
+		break;
 	case type_int32:
 	case type_uint32:
-	{
-		const auto u32 = ut::GetIHexTData<std::uint32_t>(*m_pHexCtrl, u64FieldOffset);
-		u64FieldData = pField->fBigEndian ? ut::ByteSwap(u32) : u32;
-	}
-	break;
+		optFieldData = lmbReadJumpVal(4);
+		break;
 	case type_int64:
 	case type_uint64:
-	{
-		const auto u64 = ut::GetIHexTData<std::uint64_t>(*m_pHexCtrl, u64FieldOffset);
-		u64FieldData = pField->fBigEndian ? ut::ByteSwap(u64) : u64;
-	}
-	break;
+		optFieldData = lmbReadJumpVal(8);
+		break;
 	default:
 		break;
 	}
 
-	using enum EHexTemplJumpDirection;
-	u64FieldData *= jump->u32Units;
-	const auto pHex = GetHexCtrl();
-	const auto u64HexDataSize = pHex->GetDataSize();
+	if (!optFieldData) {
+		return;
+	}
 
-	std::uint64_t u64OffsetToJump { 0xFFFFFFFFFFFFFFFFULL }; //Max value as a sentinel.
+	if (jump->u32Units > 0 && *optFieldData > ((std::numeric_limits<std::uint64_t>::max)() / jump->u32Units)) {
+		return;
+	}
+
+	const auto u64FieldData = *optFieldData * jump->u32Units;
+	const auto pHex = GetHexCtrl();
+	constexpr auto u64Max = (std::numeric_limits<std::uint64_t>::max)();
+	std::uint64_t u64OffsetToJump { u64Max }; //Max value as a sentinel.
+	using enum EHexTemplJumpDirection;
 	using enum EHexTemplJumpAnchor;
 	switch (jump->eAnchor) {
 	case DATA_START:
@@ -2757,7 +2791,9 @@ void CHexDlgTemplMgr::WMNotifyListLinkClick(NMHDR* pNMHDR) {
 		break;
 	case FIELD_THIS:
 		if (jump->eDirection == JUMP_FORWARD) {
-			u64OffsetToJump = u64FieldOffset + u64FieldData;
+			if (u64FieldData <= u64Max - u64FieldOffset) {
+				u64OffsetToJump = u64FieldOffset + u64FieldData;
+			}
 		}
 		else {
 			if (u64FieldOffset >= u64FieldData) {
@@ -2765,22 +2801,27 @@ void CHexDlgTemplMgr::WMNotifyListLinkClick(NMHDR* pNMHDR) {
 			}
 		}
 		break;
-	case FIELD_FIRST:
-	{
-		const auto u64FirstFieldOffset = GetTreeSelectedTemplate()->u64Offset + (*m_pVecFieldsCurr)[0]->iOffset;
-		if (jump->eDirection == JUMP_FORWARD) {
-			u64OffsetToJump = u64FirstFieldOffset + u64FieldData;
-		}
-		else {
-			if (u64FirstFieldOffset >= u64FieldData) {
-				u64OffsetToJump = u64FirstFieldOffset - u64FieldData;
+	case FIELD_FIRST: {
+		if ((*m_pVecFieldsCurr)[0]->u32Offset <= u64Max - pTemplate->u64Offset) {
+			const auto u64FirstFieldOffset = pTemplate->u64Offset + (*m_pVecFieldsCurr)[0]->u32Offset;
+			if (jump->eDirection == JUMP_FORWARD) {
+				if (u64FieldData <= u64Max - u64FirstFieldOffset) {
+					u64OffsetToJump = u64FirstFieldOffset + u64FieldData;
+				}
+			}
+			else {
+				if (u64FirstFieldOffset >= u64FieldData) {
+					u64OffsetToJump = u64FirstFieldOffset - u64FieldData;
+				}
 			}
 		}
+		break;
 	}
-	break;
 	case OFFSET_CUSTOM:
 		if (jump->eDirection == JUMP_FORWARD) {
-			u64OffsetToJump = jump->u64Anchor + u64FieldData;
+			if (u64FieldData <= u64Max - jump->u64Anchor) {
+				u64OffsetToJump = jump->u64Anchor + u64FieldData;
+			}
 		}
 		else {
 			if (jump->u64Anchor >= u64FieldData) {
@@ -2801,102 +2842,101 @@ void CHexDlgTemplMgr::WMNotifyListLinkClick(NMHDR* pNMHDR) {
 
 void CHexDlgTemplMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 	const auto pLDI = reinterpret_cast<LISTEX::PLISTEXDATAINFO>(pNMHDR);
+	if (pLDI->iItem < 0 || m_pVecFieldsCurr == nullptr || pLDI->iItem >= static_cast<int>(m_pVecFieldsCurr->size())) {
+		return;
+	}
+
 	const auto pwszText = pLDI->pwszData;
+	if (pwszText == nullptr) {
+		return;
+	}
+
 	const auto& pField = (*m_pVecFieldsCurr)[pLDI->iItem];
 
 	if (pLDI->iSubItem == COL_DATA) {
-		if (!m_pHexCtrl->IsDataSet()) {
+		const auto pTemplate = GetTreeSelectedTemplate();
+		if (!m_pHexCtrl->IsDataSet() || pTemplate == nullptr) {
 			return;
 		}
 
-		const auto ullOffset = GetTreeSelectedTemplate()->u64Offset + pField->iOffset;
+		if (pField->u32Offset > (std::numeric_limits<std::uint64_t>::max)() - pTemplate->u64Offset) {
+			return;
+		}
+
+		const auto u64Offset = pTemplate->u64Offset + pField->u32Offset;
+		const auto u64DataSize = m_pHexCtrl->GetDataSize();
+		if (!m_pHexCtrl->IsMutable() || u64Offset > u64DataSize || (u64DataSize - u64Offset) < pField->u32Size) {
+			return;
+		}
+
 		const auto fShouldSwap = pField->fBigEndian == !IsSwapEndian();
 
 		bool fSetRet { };
 		using enum EHexTemplFieldType;
 		switch (pField->eType) {
 		case custom_size:
-			fSetRet = true;
-			switch (pField->iSize) {
-			case 1:
-				if (const auto opt = stn::StrToUInt8(pwszText); opt) {
-					SetTData(*opt, ullOffset, false);
-				}
-				break;
-			case 2:
-				if (const auto opt = stn::StrToUInt16(pwszText); opt) {
-					SetTData(*opt, ullOffset, false);
-				}
-				break;
-			case 4:
-				if (const auto opt = stn::StrToUInt32(pwszText); opt) {
-					SetTData(*opt, ullOffset, false);
-				}
-				break;
-			case 8:
-				if (const auto opt = stn::StrToUInt64(pwszText); opt) {
-					SetTData(*opt, ullOffset, false);
-				}
-				break;
-			default:
-				fSetRet = false;
-				break;
+			switch (pField->u32Size) {
+			case 1: fSetRet = SetDataNUMBER<std::uint8_t>(pwszText, u64Offset, false); break;
+			case 2: fSetRet = SetDataNUMBER<std::uint16_t>(pwszText, u64Offset, fShouldSwap); break;
+			case 4: fSetRet = SetDataNUMBER<std::uint32_t>(pwszText, u64Offset, fShouldSwap); break;
+			case 8: fSetRet = SetDataNUMBER<std::uint64_t>(pwszText, u64Offset, fShouldSwap); break;
+			default: break;
 			}
 			break;
 		case type_bool:
-			fSetRet = SetDataBool(pwszText, ullOffset);
+			fSetRet = SetDataBool(pwszText, u64Offset);
 			break;
 		case type_int8:
-			fSetRet = SetDataNUMBER<std::int8_t>(pwszText, ullOffset, false);
+			fSetRet = SetDataNUMBER<std::int8_t>(pwszText, u64Offset, false);
 			break;
 		case type_uint8:
-			fSetRet = SetDataNUMBER<std::uint8_t>(pwszText, ullOffset, false);
+			fSetRet = SetDataNUMBER<std::uint8_t>(pwszText, u64Offset, false);
 			break;
 		case type_int16:
-			fSetRet = SetDataNUMBER<std::int16_t>(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::int16_t>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_uint16:
-			fSetRet = SetDataNUMBER<std::uint16_t>(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::uint16_t>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_int32:
-			fSetRet = SetDataNUMBER<std::int32_t>(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::int32_t>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_uint32:
-			fSetRet = SetDataNUMBER<std::uint32_t>(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::uint32_t>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_int64:
-			fSetRet = SetDataNUMBER<std::int64_t>(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::int64_t>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_uint64:
-			fSetRet = SetDataNUMBER<std::uint64_t>(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::uint64_t>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_float:
-			fSetRet = SetDataNUMBER<float>(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataNUMBER<float>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_double:
-			fSetRet = SetDataNUMBER<double>(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataNUMBER<double>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_time32:
-			fSetRet = SetDataTime32(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataTimeT<__time32_t>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_time64:
-			fSetRet = SetDataTime64(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataTimeT<__time64_t>(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_filetime:
-			fSetRet = SetDataFILETIME(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataFILETIME(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_systemtime:
-			fSetRet = SetDataSYSTEMTIME(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataSYSTEMTIME(pwszText, u64Offset, fShouldSwap);
 			break;
 		case type_guid:
-			fSetRet = SetDataGUID(pwszText, ullOffset, fShouldSwap);
+			fSetRet = SetDataGUID(pwszText, u64Offset, fShouldSwap);
 			break;
 		default:
 			break;
 		}
 
 		if (!fSetRet) {
-			::MessageBoxW(m_Wnd, L"Incorrect input data.", L"Incorrect input", MB_ICONERROR);
+			::MessageBoxW(m_Wnd, L"Incorrect input data.", L"Incorrect input data", MB_ICONERROR);
 			return;
 		}
 	}
@@ -2916,18 +2956,29 @@ void CHexDlgTemplMgr::WMNotifySplitter(NMHDR* pNMHDR) {
 void CHexDlgTemplMgr::WMNotifyTreeGetDispInfo(NMHDR* pNMHDR) {
 	const auto pDispInfo = reinterpret_cast<NMTVDISPINFOW*>(pNMHDR);
 	const auto pItem = &pDispInfo->item;
-	if ((pItem->mask & TVIF_TEXT) == 0)
+	if ((pItem->mask & TVIF_TEXT) == 0 || pItem->cchTextMax <= 0)
 		return;
 
-	const std::wstring* pwstr;
+	const std::wstring* pwstr { };
 	const auto uzItemData = m_WndTree.GetItemData(pItem->hItem);
 	if (m_WndTree.GetParentItem(pItem->hItem) == nullptr) { //Root node.
-		pwstr = &m_templates.GetTemplateByID(static_cast<int>(uzItemData))->wstrName;
+		const auto pTemplate = reinterpret_cast<PCHEXTEMPLATE>(uzItemData);
+		if (pTemplate == nullptr) {
+			return;
+		}
+		pwstr = &pTemplate->wstrName;
 	}
 	else {
-		pwstr = &reinterpret_cast<PCHEXTEMPLFIELD>(uzItemData)->wstrName;
+		const auto pField = reinterpret_cast<PCHEXTEMPLFIELD>(uzItemData);
+		if (pField == nullptr) {
+			return;
+		}
+		pwstr = &pField->wstrName;
 	}
-	std::copy(pwstr->begin(), pwstr->end(), pItem->pszText);
+
+	const auto cchCopy = (std::min)(pwstr->size(), static_cast<std::size_t>(pItem->cchTextMax - 1));
+	std::copy_n(pwstr->begin(), cchCopy, pItem->pszText);
+	pItem->pszText[cchCopy] = L'\0';
 }
 
 void CHexDlgTemplMgr::WMNotifyTreeItemChanged(NMHDR* pNMHDR) {
@@ -2949,13 +3000,25 @@ void CHexDlgTemplMgr::WMNotifyTreeItemChanged(NMHDR* pNMHDR) {
 	}
 
 	m_fTreeClickedWithMouse = false;
+
+	const auto pTemplateCurr = GetTreeSelectedTemplate();
+	if (pTemplateCurr == nullptr) {
+		return;
+	}
+
+	if (hItemParent != nullptr && pTemplateField == nullptr) {
+		return;
+	}
+
 	m_fListGuardEvent = true; //To not trigger OnListItemChanged on the way.
 	bool fRootNodeClick { false };
 	PCHEXTEMPLFIELD pFieldCurr { };
 	PCHexVecTemplFields pVecCurrFields { };
-	const auto iTemplateIDPrev = GetTemplateIDFromTree(pItemOld->hItem);
-	const auto iTemplateIDCurr = GetTemplateIDFromTree(pItemNew->hItem);
-	const auto pTemplateCurr = GetTreeSelectedTemplate();
+	const auto pTemplPrev = GetTemplateFromTree(pItemOld->hItem);
+	const auto pTemplCurr = GetTemplateFromTree(pItemNew->hItem);
+	const auto u64TemplateIDPrev = pTemplPrev != nullptr ? pTemplPrev->u64TemplateID : 0ULL;
+	const auto u64TemplateIDCurr = pTemplCurr != nullptr ? pTemplCurr->u64TemplateID : 0ULL;
+
 	m_ListEx.SetItemState(-1, 0, LVIS_SELECTED | LVIS_FOCUSED); //Deselect all items.
 
 	if (hItemParent == nullptr) { //Root item.
@@ -2991,7 +3054,7 @@ void CHexDlgTemplMgr::WMNotifyTreeItemChanged(NMHDR* pNMHDR) {
 
 	//To not trigger SetItemCountEx, which is slow, every time the Tree item changes.
 	//But only if Fields vector changes, or other applied template has been clicked.
-	if ((pVecCurrFields != m_pVecFieldsCurr) || (iTemplateIDPrev != iTemplateIDCurr)) {
+	if ((pVecCurrFields != m_pVecFieldsCurr) || (u64TemplateIDPrev != u64TemplateIDCurr)) {
 		m_pVecFieldsCurr = pVecCurrFields;
 		m_ListEx.SetItemCountEx(static_cast<int>(m_pVecFieldsCurr->size()), LVSICF_NOSCROLL);
 	}
@@ -3053,7 +3116,9 @@ void CHexDlgTemplMgr::WMNotifyTreeRClick([[maybe_unused]] NMHDR* pNMHDR) {
 
 auto CHexDlgTemplMgr::WMSize(const MSG& msg)->INT_PTR {
 	const auto wWidth = LOWORD(msg.lParam);
-	m_SplitVert.SetEdges(100, wWidth - 10);
+	if (msg.wParam != SIZE_MINIMIZED && wWidth > 110) {
+		m_SplitVert.SetEdges(100, wWidth - 10);
+	}
 
 	return TRUE;
 }
