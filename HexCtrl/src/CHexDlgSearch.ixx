@@ -2068,8 +2068,8 @@ void CHexDlgSearch::WMNotifyList(NMHDR* pNMHDR) {
 }
 
 void CHexDlgSearch::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
-	const auto* const pDispInfo = reinterpret_cast<NMLVDISPINFOW*>(pNMHDR);
-	const auto* const pItem = &pDispInfo->item;
+	const auto pDispInfo = reinterpret_cast<NMLVDISPINFOW*>(pNMHDR);
+	const auto pItem = &pDispInfo->item;
 	if (((pItem->mask & LVIF_TEXT) == 0) || pItem->cchTextMax <= 0) {
 		return;
 	}
@@ -2089,7 +2089,7 @@ void CHexDlgSearch::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 }
 
 void CHexDlgSearch::WMNotifyListItemChanged(NMHDR* pNMHDR) {
-	const auto* const pLV = reinterpret_cast<LPNMLISTVIEW>(pNMHDR);
+	const auto pLV = reinterpret_cast<LPNMLISTVIEW>(pNMHDR);
 	if (pLV->iSubItem < 0 || !(pLV->uChanged & LVIF_STATE) || m_vecSearchRes.empty()) {
 		return;
 	}

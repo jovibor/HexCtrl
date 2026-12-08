@@ -423,27 +423,27 @@ namespace HEXCTRL {
 		[[nodiscard]] virtual auto GetBookmarks() -> IHexBookmarks* = 0;       //Get Bookmarks interface.
 		[[nodiscard]] virtual auto GetCacheSize()const -> DWORD = 0;           //Returns VirtualData mode cache size.
 		[[nodiscard]] virtual auto GetCapacity()const -> DWORD = 0;            //Current capacity.
-		[[nodiscard]] virtual auto GetCaretPos()const -> ULONGLONG = 0;        //Caret position.
+		[[nodiscard]] virtual auto GetCaretPos()const -> std::uint64_t = 0;    //Caret position.
 		[[nodiscard]] virtual auto GetCharsExtraSpace()const -> DWORD = 0;     //Get extra space between chars, in pixels.
 		[[nodiscard]] virtual auto GetCodepage()const -> int = 0;              //Get current codepage ID.
 		[[nodiscard]] virtual auto GetColors()const -> const HEXCOLORS & = 0;  //All current colors.
 		[[nodiscard]] virtual auto GetData(HEXSPAN hss)const -> SpanByte = 0;  //Get pointer to data offset, no matter what mode HexCtrl works in.
-		[[nodiscard]] virtual auto GetDataSize()const -> ULONGLONG = 0;        //Get currently set data size.
+		[[nodiscard]] virtual auto GetDataSize()const -> std::uint64_t = 0;    //Get currently set data size.
 		[[nodiscard]] virtual auto GetDateInfo()const -> std::tuple<DWORD, wchar_t> = 0; //Get date format and separator info.
 		[[nodiscard]] virtual auto GetDlgItemHandle(EHexDlgItem eItem)const -> HWND = 0; //Dialogs' items.
 		[[nodiscard]] virtual auto GetFont(bool fMain = true)const -> LOGFONTW = 0; //Get current main/infobar font.
 		[[nodiscard]] virtual auto GetGroupSize()const -> DWORD = 0;           //Retrieves current data grouping size.
 		[[nodiscard]] virtual auto GetMenuHandle()const -> HMENU = 0;          //Context menu handle.
-		[[nodiscard]] virtual auto GetOffset(ULONGLONG ullOffset, bool fGetVirt)const -> ULONGLONG = 0; //Offset<->VirtOffset conversion.
-		[[nodiscard]] virtual auto GetPagesCount()const -> ULONGLONG = 0;      //Get count of pages.
-		[[nodiscard]] virtual auto GetPagePos()const -> ULONGLONG = 0;         //Get a page number that the cursor stays at.
+		[[nodiscard]] virtual auto GetOffset(std::uint64_t u64Offset, bool fGetVirt)const -> std::uint64_t = 0; //Offset<->VirtOffset conversion.
+		[[nodiscard]] virtual auto GetPagesCount()const -> std::uint64_t = 0;  //Get count of pages.
+		[[nodiscard]] virtual auto GetPagePos()const -> std::uint64_t = 0;     //Get a page number that the cursor stays at.
 		[[nodiscard]] virtual auto GetPageSize()const -> DWORD = 0;            //Current page size.
 		[[nodiscard]] virtual auto GetScrollRatio()const -> std::tuple<float, bool> = 0; //Get current scroll ratio.
 		[[nodiscard]] virtual auto GetSelection()const -> SpanCHexSpan = 0;    //Get current selection.
 		[[nodiscard]] virtual auto GetTemplates() -> IHexTemplates* = 0;       //Get Templates interface.
 		[[nodiscard]] virtual auto GetUnprintableChar()const -> wchar_t = 0;   //Get unprintable replacement character.
 		[[nodiscard]] virtual auto GetWndHandle(EHexWnd eWnd, bool fCreate = true)const -> HWND = 0; //Get HWND of internal window/dialogs.
-		virtual void GoToOffset(ULONGLONG ullOffset, int iPosAt = 0) = 0;    //Go to the given offset.
+		virtual void GoToOffset(std::uint64_t u64Offset, int iPosAt = 0) = 0;  //Go to the given offset.
 		[[nodiscard]] virtual bool HasInfoBar()const = 0;      //Is InfoBar currently visible?
 		[[nodiscard]] virtual bool HasSelection()const = 0;    //Does currently have any selection or not.
 		[[nodiscard]] virtual auto HitTest(POINT pt, bool fScreen = true)const -> std::optional<HEXHITTEST> = 0; //HitTest given point.
@@ -453,13 +453,13 @@ namespace HEXCTRL {
 		[[nodiscard]] virtual bool IsHexCharsUpper()const = 0; //Is hex-chars printed in UPPER or lower case.
 		[[nodiscard]] virtual bool IsMutable()const = 0;       //Is data mutable or not.
 		[[nodiscard]] virtual bool IsOffsetAsHex()const = 0;   //Are offsets shown as Hex or as Decimal.
-		[[nodiscard]] virtual auto IsOffsetVisible(ULONGLONG ullOffset)const -> HEXVISION = 0; //Ensures that the given offset is visible.
+		[[nodiscard]] virtual auto IsOffsetVisible(std::uint64_t u64Offset)const -> HEXVISION = 0; //Ensures that the given offset is visible.
 		[[nodiscard]] virtual bool IsVirtual()const = 0;       //Is working in VirtualData or default mode.		
 		virtual void ModifyData(const HEXMODIFY& hms) = 0;     //Main routine to modify data in IsMutable()==true mode.
 		[[nodiscard]] virtual bool PreTranslateMsg(MSG* pMsg) = 0;
 		virtual void Redraw() = 0;                             //Redraw HexCtrl's window.
 		virtual void SetCapacity(DWORD dwCapacity) = 0;        //Set current capacity.
-		virtual void SetCaretPos(ULONGLONG ullOffset, bool fHighLow = true, bool fRedraw = true) = 0; //Set the caret position.
+		virtual void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true, bool fRedraw = true) = 0; //Set the caret position.
 		virtual void SetCharsExtraSpace(DWORD dwSpace) = 0;    //Extra space to add between chars, in pixels.
 		virtual void SetCodepage(int iCodepage) = 0;           //Codepage for text area.
 		virtual void SetColors(const HEXCOLORS& hc) = 0;       //Set HexCtrl's colors.

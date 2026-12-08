@@ -36,6 +36,10 @@ export using ::COMDLG_FILTERSPEC;      //Used in the OpenFileDlg func.
 export using ::IFileOpenDialog;        //Used in the OpenFileDlg func.
 export using ::_FILEOPENDIALOGOPTIONS; //Used in the OpenFileDlg func.
 
+namespace HEXCTRL::INTERNAL {
+	using SpanWchar = std::span<wchar_t>; //Mutable span of wchar_t.
+}
+
 namespace HEXCTRL::INTERNAL::ut {
 	//Time calculation constants.
 	constexpr auto g_u32FTTicksPerMS = 10000U;          //Number of 100ns intervals in a milli-second.

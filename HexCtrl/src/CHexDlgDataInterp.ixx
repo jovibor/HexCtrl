@@ -1424,7 +1424,7 @@ void CHexDlgDataInterp::WMNotifyListSetData(NMHDR* pNMHDR) {
 		return;
 	}
 
-	const auto* const pField = GetListData(iItem);
+	const auto pField = GetListData(iItem);
 	const auto u8RequiredSize = (pField->eName == EName::NAME_BINARY) ? GetCurrFieldSize() : pField->u8Size;
 	const auto u64DataSize = m_pHexCtrl->GetDataSize();
 	if (u8RequiredSize == 0 || m_u64Offset > u64DataSize || (u64DataSize - m_u64Offset) < u8RequiredSize) {

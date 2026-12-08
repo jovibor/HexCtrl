@@ -21,7 +21,6 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetFirstOffset()const -> std::uint64_t;
 		[[nodiscard]] auto GetLastOffset()const -> std::uint64_t;
 		[[nodiscard]] auto GetLineLength()const -> std::uint32_t; //Length of the selected line. Used in block selection (with Alt).
-		[[nodiscard]] auto GetOffsetByIndex(std::uint64_t u64Index)const -> std::uint64_t; //Retrieves selection's offset by index [0...GetTotalSize())
 		[[nodiscard]] auto GetSelection()const -> SpanCHexSpan;
 		[[nodiscard]] auto GetTotalSize()const -> std::uint64_t;
 		[[nodiscard]] bool HasSelection()const;
@@ -72,17 +71,6 @@ auto CHexSelection::GetLineLength()const->std::uint32_t {
 	}
 
 	return static_cast<std::uint32_t>(m_vecSelection.front().ullSize);
-}
-
-auto CHexSelection::GetOffsetByIndex(std::uint64_t u64Index)const -> std::uint64_t {
-	for (std::uint64_t u64Total { 0 }; const auto& hs : m_vecSelection) {
-		if (u64Index < u64Total + hs.ullSize) {
-			return hs.ullOffset + (u64Index - u64Total);
-		}
-		u64Total += hs.ullSize;
-	}
-
-	return { };
 }
 
 auto CHexSelection::GetSelection()const->SpanCHexSpan {

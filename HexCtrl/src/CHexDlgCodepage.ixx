@@ -280,9 +280,9 @@ auto CHexDlgCodepage::WMNotify(const MSG& msg)->INT_PTR {
 	if (pNMHDR->idFrom == IDC_HEXCTRL_CODEPAGE_LIST) {
 		switch (pNMHDR->code) {
 		case LVN_COLUMNCLICK: WMNotifyListColumnClick(); return TRUE;
+		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); return TRUE;
 		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); return TRUE;
 		case LVN_ITEMCHANGED: WMNotifyListItemChanged(pNMHDR); return TRUE;
-		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); return TRUE;
 		case LISTEX::LISTEX_MSG_LINKCLICK: WMNotifyListLinkClick(pNMHDR); return TRUE;
 		default: break;
 		}
@@ -293,12 +293,10 @@ auto CHexDlgCodepage::WMNotify(const MSG& msg)->INT_PTR {
 
 void CHexDlgCodepage::WMNotifyListGetColor(NMHDR* pNMHDR) {
 	const auto pLCI = reinterpret_cast<LISTEX::PLISTEXCOLORINFO>(pNMHDR);
-	if (pLCI->iItem < 0 || static_cast<std::size_t>(pLCI->iItem) >= m_vecCodePage.size())
+	if (pLCI->iItem > 1 || static_cast<std::size_t>(pLCI->iItem) >= m_vecCodePage.size())
 		return;
 
-	if (m_vecCodePage[static_cast<std::size_t>(pLCI->iItem)].uMaxChars > 1) {
-		pLCI->stClr = { RGB(200, 80, 80), RGB(255, 255, 255) };
-	}
+	pLCI->stClr = { RGB(245, 245, 245), RGB(0, 0, 0) };
 }
 
 void CHexDlgCodepage::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
@@ -341,18 +339,18 @@ void CHexDlgCodepage::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 }
 
 void CHexDlgCodepage::WMNotifyListLinkClick(NMHDR* pNMHDR) {
-	const auto* const pLLI = reinterpret_cast<LISTEX::PLISTEXLINKINFO>(pNMHDR);
+	const auto pLLI = reinterpret_cast<LISTEX::PLISTEXLINKINFO>(pNMHDR);
 	::ShellExecuteW(nullptr, L"open", pLLI->pwszText, nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 void CHexDlgCodepage::WMNotifyListColumnClick() {
-	if (m_vecCodePage.size() <= 1) {
+	if (m_vecCodePage.size() <= 2) {
 		return;
 	}
 
 	const auto iColumn = m_ListEx.GetSortColumn();
 	const auto fAscending = m_ListEx.GetSortAscending();
-	std::sort(m_vecCodePage.begin() + 1, m_vecCodePage.end(),
+	std::sort(m_vecCodePage.begin() + 2, m_vecCodePage.end(),
 		[iColumn, fAscending](const CODEPAGE& st1, const CODEPAGE& st2) {
 			int iCompare { };
 			switch (iColumn) {

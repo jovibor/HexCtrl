@@ -669,7 +669,7 @@ auto CHexTemplates::JSONProcess_array(const rapidjson::Value* pValue, const PARS
 
 		//Search from innermost active scope (current struct) outward to top-level fields.
 		PCHEXTEMPLFIELD pSizeField { nullptr };
-		for (const auto* pVecScope : spnScopes | std::views::reverse) {
+		for (const auto pVecScope : spnScopes | std::views::reverse) {
 			pSizeField = TMPLFindFieldName(*pVecScope, wstrSizeFieldName);
 			if (pSizeField != nullptr) {
 				break;
@@ -1201,15 +1201,15 @@ namespace HEXCTRL::INTERNAL {
 		void SetHexSelByField(PCHEXTEMPLFIELD pField);
 		template <ut::TSize1248 T>
 		void SetTData(T tData, std::uint64_t u64Offset, bool fShouldSwap)const;
-		void ShowListDataBool(std::span<wchar_t> spnBuf, std::uint8_t u8Data)const;
+		void ShowListDataBool(SpanWchar spnBuf, std::uint8_t u8Data)const;
 		template<ut::TSize1248 T>
-		void ShowListDataNUMBER(std::span<wchar_t> spnBuf, T tData, bool fShouldSwap)const;
+		void ShowListDataNUMBER(SpanWchar spnBuf, T tData, bool fShouldSwap)const;
 		template<typename T>
 			requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
-		void ShowListDataTimeT(std::span<wchar_t> spnBuf, T tTime, bool fShouldSwap)const;
-		void ShowListDataFILETIME(std::span<wchar_t> spnBuf, FILETIME stFTime, bool fShouldSwap)const;
-		void ShowListDataSYSTEMTIME(std::span<wchar_t> spnBuf, SYSTEMTIME stSTime, bool fShouldSwap)const;
-		void ShowListDataGUID(std::span<wchar_t> spnBuf, GUID stGUID, bool fShouldSwap)const;
+		void ShowListDataTimeT(SpanWchar spnBuf, T tTime, bool fShouldSwap)const;
+		void ShowListDataFILETIME(SpanWchar spnBuf, FILETIME stFTime, bool fShouldSwap)const;
+		void ShowListDataSYSTEMTIME(SpanWchar spnBuf, SYSTEMTIME stSTime, bool fShouldSwap)const;
+		void ShowListDataGUID(SpanWchar spnBuf, GUID stGUID, bool fShouldSwap)const;
 		void UpdateDateTimeFormat();
 		void UpdateEditBoxOffsetToCurrHexCaret();
 		void UpdateStaticText();
@@ -1990,7 +1990,7 @@ void CHexDlgTemplMgr::SetTData(T tData, std::uint64_t u64Offset, bool fShouldSwa
 	ut::SetIHexTData(*m_pHexCtrl, u64Offset, tData);
 }
 
-void CHexDlgTemplMgr::ShowListDataBool(std::span<wchar_t> spnBuf, std::uint8_t u8Data) const {
+void CHexDlgTemplMgr::ShowListDataBool(SpanWchar spnBuf, std::uint8_t u8Data) const {
 	if (spnBuf.empty())
 		return;
 
@@ -2000,7 +2000,7 @@ void CHexDlgTemplMgr::ShowListDataBool(std::span<wchar_t> spnBuf, std::uint8_t u
 }
 
 template<ut::TSize1248 T>
-void CHexDlgTemplMgr::ShowListDataNUMBER(std::span<wchar_t> spnBuf, T tData, bool fShouldSwap)const {
+void CHexDlgTemplMgr::ShowListDataNUMBER(SpanWchar spnBuf, T tData, bool fShouldSwap)const {
 	if (spnBuf.empty())
 		return;
 
@@ -2047,7 +2047,7 @@ void CHexDlgTemplMgr::ShowListDataNUMBER(std::span<wchar_t> spnBuf, T tData, boo
 }
 
 template<typename T> requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
-void CHexDlgTemplMgr::ShowListDataTimeT(std::span<wchar_t> spnBuf, T tTime, bool fShouldSwap)const {
+void CHexDlgTemplMgr::ShowListDataTimeT(SpanWchar spnBuf, T tTime, bool fShouldSwap)const {
 	if (spnBuf.empty())
 		return;
 
@@ -2058,7 +2058,7 @@ void CHexDlgTemplMgr::ShowListDataTimeT(std::span<wchar_t> spnBuf, T tTime, bool
 	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::TimeTToString(tTime, m_dwDateFormat, m_wchDateSepar)).out = L'\0';
 }
 
-void CHexDlgTemplMgr::ShowListDataFILETIME(std::span<wchar_t> spnBuf, FILETIME ft, bool fShouldSwap)const {
+void CHexDlgTemplMgr::ShowListDataFILETIME(SpanWchar spnBuf, FILETIME ft, bool fShouldSwap)const {
 	if (spnBuf.empty())
 		return;
 
@@ -2069,7 +2069,7 @@ void CHexDlgTemplMgr::ShowListDataFILETIME(std::span<wchar_t> spnBuf, FILETIME f
 	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::FileTimeToString(ft, m_dwDateFormat, m_wchDateSepar)).out = L'\0';
 }
 
-void CHexDlgTemplMgr::ShowListDataSYSTEMTIME(std::span<wchar_t> spnBuf, SYSTEMTIME st, bool fShouldSwap)const {
+void CHexDlgTemplMgr::ShowListDataSYSTEMTIME(SpanWchar spnBuf, SYSTEMTIME st, bool fShouldSwap)const {
 	if (spnBuf.empty())
 		return;
 
@@ -2080,7 +2080,7 @@ void CHexDlgTemplMgr::ShowListDataSYSTEMTIME(std::span<wchar_t> spnBuf, SYSTEMTI
 	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::SystemTimeToString(st, m_dwDateFormat, m_wchDateSepar)).out = L'\0';
 }
 
-void CHexDlgTemplMgr::ShowListDataGUID(std::span<wchar_t> spnBuf, GUID guid, bool fShouldSwap)const {
+void CHexDlgTemplMgr::ShowListDataGUID(SpanWchar spnBuf, GUID guid, bool fShouldSwap)const {
 	if (spnBuf.empty())
 		return;
 
@@ -2494,7 +2494,7 @@ void CHexDlgTemplMgr::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 		return;
 	}
 
-	const std::span<wchar_t> spnBuf { pItem->pszText, static_cast<std::size_t>(pItem->cchTextMax) };
+	const SpanWchar spnBuf { pItem->pszText, static_cast<std::size_t>(pItem->cchTextMax) };
 	const auto& pField = (*m_pVecFieldsCurr)[pItem->iItem];
 	const auto fShouldSwap = pField->fBigEndian == !IsSwapEndian();
 	using enum EHexTemplFieldType;
@@ -2688,7 +2688,7 @@ void CHexDlgTemplMgr::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 }
 
 void CHexDlgTemplMgr::WMNotifyListLinkClick(NMHDR* pNMHDR) {
-	const auto* const pLLI = reinterpret_cast<LISTEX::PLISTEXLINKINFO>(pNMHDR);
+	const auto pLLI = reinterpret_cast<LISTEX::PLISTEXLINKINFO>(pNMHDR);
 	if (pLLI->iItem < 0 || m_pVecFieldsCurr == nullptr || pLLI->iItem >= static_cast<int>(m_pVecFieldsCurr->size()))
 		return;
 

@@ -198,7 +198,7 @@ void CHexDlgBkmMgr::GoBookmark(std::uint64_t ullIndex) {
 		return;
 	}
 
-	if (const auto* const pBkm = GetByIndex(ullIndex); pBkm != nullptr && !pBkm->vecSpan.empty()) {
+	if (const auto pBkm = GetByIndex(ullIndex); pBkm != nullptr && !pBkm->vecSpan.empty()) {
 		m_u64IndexCurr = ullIndex;
 		const auto ullOffset = pBkm->vecSpan.front().ullOffset;
 		m_pHexCtrl->SetCaretPos(ullOffset);
@@ -307,7 +307,7 @@ void CHexDlgBkmMgr::RemoveByID(std::uint64_t ullID) {
 
 void CHexDlgBkmMgr::RemoveByOffset(std::uint64_t u64Offset) {
 	if (IsVirtual()) {
-		if (const auto* const pBkm = m_pVirtBkm->OnHexBkmHitTest(u64Offset); pBkm != nullptr) {
+		if (const auto pBkm = m_pVirtBkm->OnHexBkmHitTest(u64Offset); pBkm != nullptr) {
 			m_pVirtBkm->OnHexBkmRemoveByID(pBkm->ullID);
 		}
 	}
@@ -454,7 +454,7 @@ auto CHexDlgBkmMgr::WMCommand(const MSG& msg) -> INT_PTR {
 			}
 
 			for (const auto iIndexBkm : std::views::reverse(vecIndex)) { //Last indexes go first.
-				if (const auto* const pBkm = GetByIndex(iIndexBkm); pBkm != nullptr) {
+				if (const auto pBkm = GetByIndex(iIndexBkm); pBkm != nullptr) {
 					RemoveByID(pBkm->ullID);
 				}
 			}
@@ -691,7 +691,7 @@ void CHexDlgBkmMgr::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 		return;
 
 	const auto iItem = pItem->iItem;
-	const auto* const pBkm = GetByIndex(static_cast<std::uint64_t>(iItem));
+	const auto pBkm = GetByIndex(static_cast<std::uint64_t>(iItem));
 	if (pBkm == nullptr)
 		return;
 
