@@ -343,7 +343,7 @@ auto CMFCDialogDlg::OnGetDPIScaledSize(WPARAM /*wParam*/, LPARAM /*lParam*/)->LR
 	return CDialogEx::Default();
 }
 
-bool CMFCDialogDlg::OnHexGetColor(HEXCOLORINFO& hci) {
+auto CMFCDialogDlg::OnHexGetColor(HWND hWnd, std::uint64_t u64Offset)->std::optional<HEXCOLOR> {
 	static const std::vector<HEXCOLOR> vec {
 		{ RGB(50, 0, 0), RGB(255, 255, 255) }, { RGB(0, 150, 0), RGB(255, 255, 255) },
 		{ RGB(0, 150, 0), RGB(255, 255, 255) }, { RGB(0, 150, 0), RGB(255, 255, 255) },
@@ -358,12 +358,11 @@ bool CMFCDialogDlg::OnHexGetColor(HEXCOLORINFO& hci) {
 		{ RGB(0, 250, 0), RGB(255, 255, 255) }, { RGB(0, 250, 0), RGB(255, 255, 255) } };
 
 	//Sample code for custom colors:
-	if (hci.ullOffset < vec.size()) {
-		hci.stClr = vec[static_cast<std::size_t>(hci.ullOffset)];
-		return true;
+	if (hWnd == m_pHexDlg->GetWndHandle(EHexWnd::WND_MAIN) && u64Offset < vec.size()) {
+		return { vec[static_cast<std::size_t>(u64Offset)] };
 	}
 
-	return false;
+	return std::nullopt;
 }
 
 BOOL CMFCDialogDlg::OnInitDialog() {

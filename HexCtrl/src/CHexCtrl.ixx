@@ -206,6 +206,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetScrollRatio(float flRatio, bool fLines)override;
 		void SetSelection(SpanCHexSpan spnSel, bool fRedraw = true, bool fHighlight = false)override;
 		void SetUnprintableChar(wchar_t wch)override;
+		void SetVirtualColors(IHexVirtColors* pHexVirtColors)override;
 		void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags)override;
 		void ShowInfoBar(bool fShow, HEXINFOBAR hib = { })override;
 	private:
@@ -1671,6 +1672,15 @@ void CHexCtrl::SetUnprintableChar(wchar_t wch) {
 	SetUnprintableCharImpl(wch);
 }
 
+void CHexCtrl::SetVirtualColors(IHexVirtColors* pHexVirtColors) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+
+	m_stData.pHexVirtColors = pHexVirtColors;
+	if (IsDataSetImpl()) {
+		RedrawImpl();
+	}
+}
+
 void CHexCtrl::SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
@@ -2839,8 +2849,7 @@ void CHexCtrl::DrawHexText(HDC hDC, std::uint64_t u64StartLine, int iLines, std:
 	const auto u64StartOffset = u64StartLine * dwCapacity;
 	const auto rcTextClip = GetRectTextClipArea();
 	std::size_t uzIndexToPrint { 0 };
-	HEXCOLORINFO hci { .hdr { m_Wnd, static_cast<UINT>(m_Wnd.GetDlgCtrlID()) },
-		.stClr { .clrBk { m_stColors.clrBkHex }, .clrText { m_stColors.clrFontHex } } };
+	HEXCOLOR clrMain;
 	GDIUT::CDC dc(hDC);
 	dc.SelectObject(m_hFntMain);
 	COLORREF clrBkLast { CLR_INVALID };
@@ -2850,14 +2859,14 @@ void CHexCtrl::DrawHexText(HDC hDC, std::uint64_t u64StartLine, int iLines, std:
 	wstrHex.reserve(dwCapacity * 3);
 	wstrText.reserve(dwCapacity);
 
-	const auto lmbSetColors = [&](const HEXCOLOR& stClr) {
-		if (stClr.clrText != clrTextLast) {
-			dc.SetTextColor(stClr.clrText);
-			clrTextLast = stClr.clrText;
+	const auto lmbSetColors = [&](const HEXCOLOR& clr) {
+		if (clr.clrText != clrTextLast) {
+			dc.SetTextColor(clr.clrText);
+			clrTextLast = clr.clrText;
 		}
-		if (stClr.clrBk != clrBkLast) {
-			dc.SetBkColor(stClr.clrBk);
-			clrBkLast = stClr.clrBk;
+		if (clr.clrBk != clrBkLast) {
+			dc.SetBkColor(clr.clrBk);
+			clrBkLast = clr.clrBk;
 		}
 		};
 
@@ -2873,8 +2882,9 @@ void CHexCtrl::DrawHexText(HDC hDC, std::uint64_t u64StartLine, int iLines, std:
 		HEXCOLOR clrTextCurr { clrTextPrev };
 
 		const auto lmbDraw = [&]() {
-			if (wstrHex.empty())
+			if (wstrHex.empty()) {
 				return;
+			}
 
 			lmbSetColors(clrHexPrev);
 			::ExtTextOutW(dc, iHexPosToPrintX, iPosToPrintY, 0, nullptr,
@@ -2890,22 +2900,22 @@ void CHexCtrl::DrawHexText(HDC hDC, std::uint64_t u64StartLine, int iLines, std:
 		for (auto itChunk { 0U }; itChunk < dwCapacity && uzIndexToPrint < wsvText.size(); ++itChunk, ++uzIndexToPrint) {
 			const auto u64OffsetCurr = u64StartOffset + uzIndexToPrint;
 			if (m_stData.pHexVirtColors != nullptr) {
-				hci.ullOffset = u64OffsetCurr;
-				if (m_stData.pHexVirtColors->OnHexGetColor(hci)) {
-					clrTextCurr = hci.stClr; //Text area color is now equal to the Hex area color.
+				if (const auto optClr = m_stData.pHexVirtColors->OnHexGetColor(m_Wnd, u64OffsetCurr); optClr) {
+					clrMain.clrBk = (optClr->clrBk != CLR_INVALID) ? optClr->clrBk : m_stColors.clrBkHex;
+					clrMain.clrText = (optClr->clrText != CLR_INVALID) ? optClr->clrText : m_stColors.clrFontHex;
+					clrTextCurr.clrBk = (optClr->clrBk != CLR_INVALID) ? optClr->clrBk : m_stColors.clrBkText;
+					clrTextCurr.clrText = (optClr->clrText != CLR_INVALID) ? optClr->clrText : m_stColors.clrFontText;
 				}
 				else {
-					hci.stClr.clrBk = m_stColors.clrBkHex;
-					hci.stClr.clrText = m_stColors.clrFontHex;
-					clrTextCurr.clrBk = m_stColors.clrBkText;
-					clrTextCurr.clrText = m_stColors.clrFontText;
+					clrMain = { .clrBk { m_stColors.clrBkHex }, .clrText { m_stColors.clrFontHex } };
+					clrTextCurr = { .clrBk { m_stColors.clrBkText }, .clrText { m_stColors.clrFontText } };
 				}
 			}
 
-			if (clrHexPrev != hci.stClr || clrTextPrev != clrTextCurr) { //If it's a different color.
+			if (clrHexPrev != clrMain || clrTextPrev != clrTextCurr) { //If it's a different color.
 				lmbDraw();
 				fRecalcPosition = true;
-				clrHexPrev = hci.stClr;
+				clrHexPrev = clrMain;
 				clrTextPrev = clrTextCurr;
 			}
 

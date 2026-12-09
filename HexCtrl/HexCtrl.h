@@ -169,7 +169,7 @@ namespace HEXCTRL {
 	public:
 		virtual ~IHexBookmarks() = default;
 		virtual auto AddBkm(const HEXBKM& bkm) -> std::uint64_t = 0;              //Creates new bookmark and returns its ID.
-		[[nodiscard]] virtual auto GetAllBkms()const -> SpanCHexBkm = 0;           //Returns array of all bookmarks.
+		[[nodiscard]] virtual auto GetAllBkms()const -> SpanCHexBkm = 0;          //Returns array of all bookmarks.
 		[[nodiscard]] virtual auto GetByID(std::uint64_t u64ID)const -> PCHEXBKM = 0; //Get bookmark by ID.
 		[[nodiscard]] virtual auto GetByIndex(std::uint64_t u64Index)const -> PCHEXBKM = 0; //Get bookmark by index.
 		[[nodiscard]] virtual auto GetCount()const -> std::uint64_t = 0;          //Get bookmarks count.
@@ -201,21 +201,15 @@ namespace HEXCTRL {
 	using PHEXMENUINFO = HEXMENUINFO*;
 
 	/********************************************************************************************
-	* HEXCOLORINFO: Struct for HexCtrl custom colors, used in the IHexVirtColors interface.     *
-	********************************************************************************************/
-	struct HEXCOLORINFO {
-		NMHDR         hdr { };       //Standard Windows header.
-		std::uint64_t ullOffset { }; //Offset for the color.
-		HEXCOLOR      stClr;         //Colors of the given offset.
-	};
-
-	/********************************************************************************************
 	* IHexVirtColors: Pure abstract class for HexCtrl custom colors.                            *
+	* Return std::nullopt to use default control colors for the given offset.                   *
+	* Return HEXCOLOR with either clrBk or clrText set to CLR_INVALID to keep the default       *
+	* background or text color respectively while overriding the other.                         *
 	********************************************************************************************/
 	class IHexVirtColors {
 	public:
 		virtual ~IHexVirtColors() = default;
-		virtual bool OnHexGetColor(HEXCOLORINFO&) = 0; //Should return true if colors are set.
+		[[nodiscard]] virtual auto OnHexGetColor(HWND hWnd, std::uint64_t u64Offset) -> std::optional<HEXCOLOR> = 0;
 	};
 
 	/********************************************************************************************
@@ -478,6 +472,7 @@ namespace HEXCTRL {
 		virtual void SetScrollRatio(float flRatio, bool fLines) = 0; //Set mouse-wheel scroll ratio in screens or in lines.
 		virtual void SetSelection(SpanCHexSpan spnSel, bool fRedraw = true, bool fHighlight = false) = 0; //Set current selection.
 		virtual void SetUnprintableChar(wchar_t wch) = 0;      //Set unprintable replacement character.
+		virtual void SetVirtualColors(IHexVirtColors* pHexVirtColors) = 0; //Set virtual colors pointer, or nullptr to disable.
 		virtual void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags = SWP_NOACTIVATE | SWP_NOZORDER) = 0;
 		virtual void ShowInfoBar(bool fShow, HEXINFOBAR hib = { }) = 0; //Show/hide InfoBar, and set what data to show.
 	};

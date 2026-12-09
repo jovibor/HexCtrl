@@ -28,7 +28,7 @@ private:
 	auto OnDPIChanged(WPARAM wParam, LPARAM lParam) -> LRESULT;
 	afx_msg void OnDropFiles(HDROP hDropInfo);
 	auto OnGetDPIScaledSize(WPARAM wParam, LPARAM lParam) -> LRESULT;
-	bool OnHexGetColor(HEXCOLORINFO& hci)override;
+	auto OnHexGetColor(HWND hWnd, std::uint64_t u64Offset) -> std::optional<HEXCOLOR>override;
 	BOOL OnInitDialog()override;
 	BOOL OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult)override;
 	afx_msg void OnNotifyHexContextMenu(NMHDR* pNMHDR, LRESULT* pResult);

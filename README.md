@@ -80,6 +80,7 @@
   * [SetScrollRatio](#setscrollratio)
   * [SetSelection](#setselection)
   * [SetUnprintableChar](#setunprintablechar)
+  * [SetVirtualColors](#setvirtualcolors)
   * [SetWindowPos](#setwindowpos)
   * [ShowInfoBar](#showinfobar)
    </details>
@@ -87,7 +88,6 @@
   * [HEXBKM](#hexbkm)
   * [HEXBKMINFO](#hexbkminfo)
   * [HEXCOLOR](#hexcolor)
-  * [HEXCOLORINFO](#hexcolorinfo)
   * [HEXCOLORS](#hexcolors)
   * [HEXCREATE](#hexcreate)
   * [HEXDATA](#hexdata)
@@ -280,11 +280,11 @@ But if you have big and complicated data logic and want to handle all these book
 In this mode all bookmarks' burden is handled by yourself by implementing the [`IHexVirtBookmarks`](#ihexvirtbookmarks) interface, and providing a pointer to this implementation to the **HexCtrl** by calling the [`IHexBookmarks::SetVirtualBkm`](#ihexbookmarks) method.
 
 ## [](#)Custom Colors
-If you'd like to colorize data regions with your own custom colors, use the [`IHexVirtColors`](#ihexvirtcolors) interface.
+If you'd like to colorize data regions with your own custom colors, use the [`IHexVirtColors`](#ihexvirtcolors) interface.  
+You can assign a pointer to your implementation either through [`HEXDATA::pHexVirtColors`](#hexdata) when calling [`SetData`](#setdata), or dynamically at any time via [`SetVirtualColors`](#setvirtualcolors).
 
-To use it set the [`HEXDATA::pHexVirtColors`](#hexdata) member to a valid instance of your own class that implements this interface, prior to calling the [`SetData`](#setdata) method.
-
-The `OnHexGetColor` method of this interface takes [`HEXCOLORINFO`](#hexcolorinfo) struct as an argument. The `HEXCOLORINFO::ullOffset` member indicates the offset for which the color is requested. This method should return `true` if it sets custom colors for the given offset or `false` for default colors.
+The `OnHexGetColor` method of this interface takes the control's `HWND` and the requested byte offset (`u64Offset`), and returns `std::optional<HEXCOLOR>`.  
+Return `std::nullopt` to use the default control colors for the given offset, or return a [`HEXCOLOR`](#hexcolor) structure with custom `clrBk` and/or `clrText` values (setting either member to `CLR_INVALID` preserves the control's default background or text color while overriding the other).
 
 ## [](#)Templates
 ![](docs/img/HexCtrl_Templates.jpg)  
@@ -498,7 +498,7 @@ Returns current capacity.
 
 ### [](#)GetCaretPos
 ```cpp
-[[nodiscard]] auto GetCaretPos()const->ULONGLONG;
+[[nodiscard]] auto GetCaretPos()const->std::uint64_t;
 ```
 Returns the caret's position.
 
@@ -531,7 +531,7 @@ In the Virtual mode returned data size can not exceed current [cache size](#getc
 
 ### [](#)GetDataSize
 ```cpp
-[[nodiscard]] auto GetDataSize()const->ULONGLONG;
+[[nodiscard]] auto GetDataSize()const->std::uint64_t;
 ```
 Returns currently set data size.
 
@@ -569,19 +569,19 @@ When the user clicks custom menu, control sends `WM_NOTIFY` message to its paren
 
 ### [](#)GetOffset
 ```cpp
-[[nodiscard]] auto GetOffset(ULONGLONG ullOffset, bool fGetVirt)const->ULONGLONG;
+[[nodiscard]] auto GetOffset(std::uint64_t u64Offset, bool fGetVirt)const->std::uint64_t;
 ```
 Converts offset from virtual to flat, and vice versa.
 
 ### [](#)GetPagesCount
 ```cpp
-[[nodiscard]] auto GetPagesCount()const->ULONGLONG;
+[[nodiscard]] auto GetPagesCount()const->std::uint64_t;
 ```
 Returns current count of pages set by the [`SetPageSize`](#setpagesize) method.
 
 ### [](#)GetPagePos
 ```cpp
-[[nodiscard]] auto GetPagePos()const->ULONGLONG;
+[[nodiscard]] auto GetPagePos()const->std::uint64_t;
 ```
 Returns a page number that the cursor stays at.
 
@@ -623,7 +623,7 @@ Returns `HWND` for **HexCtrl**'s main window or one of its [`internal dialogs`](
 
 ### [](#)GoToOffset
 ```cpp
-void GoToOffset(ULONGLONG ullOffset, int iPosAt = 0);
+void GoToOffset(std::uint64_t u64Offset, int iPosAt = 0);
 ```
 Go to the given offset. The second argument `iPosAt` can take three values:  
 * `-1` - offset will appear at the top line
@@ -664,7 +664,7 @@ Shows whether **HexCtrl** is created or not.
 ```cpp
 [[nodiscard]] bool IsDataSet()const;
 ```
-Shows whether a data was set to **HexCtrl** or not
+Shows whether a data was set to **HexCtrl** or not.
 
 ### [](#)IsHexCharsUpper
 ```cpp
@@ -686,7 +686,7 @@ Is "Offset" currently represented (shown) as Hex or as Decimal. It can be change
 
 ### [](#)IsOffsetVisible
 ```cpp
-[[nodiscard]] auto IsOffsetVisible(ULONGLONG ullOffset)const->HEXVISION;
+[[nodiscard]] auto IsOffsetVisible(std::uint64_t u64Offset)const->HEXVISION;
 ```
 Checks for offset visibility and returns [`HEXVISION`](#hexvision) as a result.
 
@@ -733,7 +733,7 @@ Sets **HexCtrl**'s current capacity.
 
 ### [](#)SetCaretPos
 ```cpp
-void SetCaretPos(ULONGLONG ullOffset, bool fHighLow = true, bool fRedraw = true);
+void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true, bool fRedraw = true);
 ```
 Sets the caret to the given offset. The `fHighLow` flag shows which part of the hex chunk, low or high, a caret must be set to.
 
@@ -747,10 +747,7 @@ Sets extra space to add between chars, in pixels.
 ```cpp
 void SetCodepage(int iCodepage);
 ```
-Sets the code page for the **HexCtrl**'s text area. Takes [code page identifier](https://docs.microsoft.com/en-us/windows/win32/intl/code-page-identifiers) as an argument, or `-1` for default ASCII-only characters.  
-
-> [!NOTE]
-Code page identifier must represent [Single-byte Character Set](https://docs.microsoft.com/en-us/windows/win32/intl/single-byte-character-sets). Multi-byte character sets are not currently supported.
+Sets the code page for the **HexCtrl**'s text area. Takes [code page identifier](https://docs.microsoft.com/en-us/windows/win32/intl/code-page-identifiers) as an argument, or `-1` for default **ASCII**-only characters, or `0` for **UTF-16**.
 
 ### [](#)SetColors
 ```cpp
@@ -774,9 +771,9 @@ For default values see the [`IDR_HEXCTRL_JSON_KEYBIND.json`](https://github.com/
 
 ### [](#)SetData
 ```cpp
-void SetData(const HEXDATA& hds, bool fAdjust = false);
+void SetData(const HEXDATA& hd, bool fAdjust = false);
 ```
-Main method to set data for **HexCtrl**. It takes [`HEXDATA`](#hexdata) struct as an  argument.  
+Main method to set data for **HexCtrl**. It takes [`HEXDATA`](#hexdata) struct as an argument.  
 The `fAdjust` flag when set to `true` allows adjusting already set data. For example to switch between [virtual](#virtual-data-mode) and normal data modes.
 
 ### [](#)SetDateInfo
@@ -862,6 +859,12 @@ void SetUnprintableChar(wchar_t wch);
 ```
 Sets replacement char for unprintable characters.
 
+### [](#)SetVirtualColors
+```cpp
+void SetVirtualColors(IHexVirtColors* pHexVirtColors);
+```
+Sets a pointer to the [`IHexVirtColors`](#ihexvirtcolors) interface for custom cell coloring, or `nullptr` to disable it.
+
 ### [](#)SetWindowPos
 ```cpp
 void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags = SWP_NOACTIVATE | SWP_NOZORDER);
@@ -912,16 +915,6 @@ struct HEXCOLOR {
     auto operator<=>(const HEXCOLOR&)const = default;
 };
 using PHEXCOLOR = HEXCOLOR*;
-```
-
-### [](#)HEXCOLORINFO
-Struct for hex chunks' color information.
-```cpp
-struct HEXCOLORINFO {
-    NMHDR         hdr { };       //Standard Windows header.
-    std::uint64_t ullOffset { }; //Offset for the color.
-    HEXCOLOR      stClr;         //Colors of the given offset.
-};
 ```
 
 ### [](#)HEXCOLORS
@@ -1131,18 +1124,18 @@ This interface is responsible for the **HexCtrl**'s bookmarks machinery. To obta
 
 #### [](#)IHexBookmarks::AddBkm
 ```cpp
-auto AddBkm(const HEXBKM& hbs)->std::uint64_t;
+auto AddBkm(const HEXBKM& bkm)->std::uint64_t;
 ```
 Adds new bookmark to the control, returns created bookmark's ID.
 
 **Example:**
 ```cpp
-HEXBKM hbs;
-hbs.vecSpan.emplace_back(0x1, 10);
-hbs.stClr.clrBk = RGB(0, 255, 0);
-hbs.stClr.clrText = RGB(255, 255, 255);
-hbs.wstrDesc = L"My bookmark, with green bk and white text.";
-m_myHex->GetBookmarks()->AddBkm(hbs);
+HEXBKM bkm;
+bkm.vecSpan.emplace_back(0x1, 10);
+bkm.stClr.clrBk = RGB(0, 255, 0);
+bkm.stClr.clrText = RGB(255, 255, 255);
+bkm.wstrDesc = L"My bookmark, with green bk and white text.";
+m_myHex->GetBookmarks()->AddBkm(bkm);
 ```
 
 #### [](#)IHexBookmarks::GetAllBkms
@@ -1317,7 +1310,8 @@ Called when an existing bookmark's properties (such as description, spans, or co
 ```cpp
 class IHexVirtColors {
 public:
-    virtual bool OnHexGetColor(HEXCOLORINFO&) = 0; //Should return true if colors are set.
+    virtual ~IHexVirtColors() = default;
+    [[nodiscard]] virtual auto OnHexGetColor(HWND hWnd, std::uint64_t u64Offset) -> std::optional<HEXCOLOR> = 0;
 };
 ```
 
