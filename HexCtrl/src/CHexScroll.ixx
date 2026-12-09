@@ -59,7 +59,7 @@ namespace HEXCTRL::INTERNAL {
 		void WMMouseMove(POINT pt);
 		void WMNCActivate()const;
 		void WMNCCalcSize(NCCALCSIZE_PARAMS* pCSP);
-		void WMNCPaint()const;
+		void WMNCPaint();
 		void WMSetCursor(UINT uHitTest, UINT uMsg);
 		/************************************************************************************
 		* END OF THE CALLBACK METHODS.                                                      *
@@ -67,9 +67,9 @@ namespace HEXCTRL::INTERNAL {
 	private:
 		[[nodiscard]] auto AdjustRCForNC(GDIUT::CRect rc)const -> GDIUT::CRect;
 		void CreateArrows();
-		void DrawScrollBar()const;     //Draw the whole Scrollbar.
-		void DrawArrows(GDIUT::CDC dc)const; //Draw arrows.
-		void DrawThumb(GDIUT::CDC dc)const;  //Draw the Scroll thumb.
+		void DrawScrollBar(HDC hdcParent = nullptr); //Draw the whole Scrollbar.
+		void DrawArrows(GDIUT::CDC dc, const GDIUT::CRect& rcScroll)const;
+		void DrawThumb(GDIUT::CDC dc, const GDIUT::CRect& rcScroll)const;
 		[[nodiscard]] auto GetFirstArrowRect(bool fClientCoord = false)const -> GDIUT::CRect;
 		[[nodiscard]] auto GetLastArrowRect(bool fClientCoord = false)const -> GDIUT::CRect;
 		[[nodiscard]] auto GetFirstChannelRect(bool fClientCoord = false)const -> GDIUT::CRect; //Rect between first arrow and thumb.
@@ -77,11 +77,13 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetNCDelta()const -> SIZE; //Non-client area delta.
 		[[nodiscard]] auto GetParent()const -> GDIUT::CWnd;
 		[[nodiscard]] auto GetParentRect(bool fClient = true)const -> GDIUT::CRect;
-		[[nodiscard]] auto GetScrollRect()const -> GDIUT::CRect;          //Scroll's whole rect.
+		[[nodiscard]] auto GetScrollRect()const -> GDIUT::CRect; //Scroll's whole rect.
+		[[nodiscard]] auto GetScrollWorkAreaRect(const GDIUT::CRect& rcScroll)const -> GDIUT::CRect;
 		[[nodiscard]] auto GetScrollWorkAreaRect(bool fClientCoord = false)const -> GDIUT::CRect; //Rect without arrows.
 		[[nodiscard]] auto GetScrollSizeWH()const -> UINT;         //Scroll size in pixels, width or height.
 		[[nodiscard]] auto GetScrollWorkAreaSizeWH()const -> UINT; //Scroll size (WH) without arrows.
 		[[nodiscard]] auto GetThumbPos()const -> std::uint32_t; //Current Thumb pos.
+		[[nodiscard]] auto GetThumbRect(const GDIUT::CRect& rcScroll)const -> GDIUT::CRect;
 		[[nodiscard]] auto GetThumbRect(bool fClientCoord = false)const -> GDIUT::CRect;
 		[[nodiscard]] auto GetThumbSizeWH()const -> UINT;
 		[[nodiscard]] bool IsVert()const;           //Is vertical or horizontal scrollbar.
@@ -98,6 +100,7 @@ namespace HEXCTRL::INTERNAL {
 		enum class ETimer : std::uint16_t;
 		GDIUT::CWnd m_Wnd;
 		GDIUT::CWnd m_WndParent;
+		GDIUT::CBackBufferDC m_BackBufferDC;
 		CHexScroll* m_pSibling { };   //Sibling scrollbar, added with AddSibling.
 		HBITMAP m_hBmpArrowFirst { }; //Up or Left arrow bitmap.
 		HBITMAP m_hBmpArrowLast { };  //Down or Right arrow bitmap.
@@ -107,7 +110,9 @@ namespace HEXCTRL::INTERNAL {
 		std::uint64_t m_u64Line { };    //Size of one line scroll, when clicking arrow.
 		std::uint64_t m_u64Page { };    //Size of page scroll, when clicking channel.
 		std::uint64_t m_u64SizeMax { }; //Maximum scroll size (limit).
-		std::uint32_t m_u32ClientSize { }; //Cached client width or height.
+		//Cached parent client height (if vert) or width (if horz) after sibling scrollbar subtraction;
+		//defines both the scrollbar's pixel length and the visible viewport span for scroll range/thumb math.
+		std::uint32_t m_u32ClientSize { };
 		DWORD m_dwBarSizeWH { };      //Scrollbar size (width if vertical, height if horz).
 		COLORREF m_clrBar { };        //Scroll bar color.
 		COLORREF m_clrThumb { };      //Scroll thumb color.
@@ -420,15 +425,14 @@ void CHexScroll::WMNCCalcSize(NCCALCSIZE_PARAMS* pCSP) {
 		const auto lFullH = (std::max)(0L, pCSP->rgrc[0].bottom - pCSP->rgrc[0].top);
 		auto* const pVert = IsVert() ? this : m_pSibling;
 		auto* const pHorz = IsVert() ? m_pSibling : this;
-
 		const auto lBarW = (pVert != nullptr && pVert->m_fCreated) ? static_cast<LONG>(pVert->m_dwBarSizeWH) : 0L;
 		const auto lBarH = (pHorz != nullptr && pHorz->m_fCreated) ? static_cast<LONG>(pHorz->m_dwBarSizeWH) : 0L;
 		const auto u64MaxV = (pVert != nullptr && pVert->m_fCreated) ? pVert->m_u64SizeMax : 0ULL;
 		const auto u64MaxH = (pHorz != nullptr && pHorz->m_fCreated) ? pHorz->m_u64SizeMax : 0ULL;
-
 		bool fShowV = (pVert != nullptr && pVert->m_fCreated) && (static_cast<std::uint64_t>(lFullH) < u64MaxV);
 		bool fShowH = (pHorz != nullptr && pHorz->m_fCreated)
 			&& (static_cast<std::uint64_t>((std::max)(0L, lFullW - (fShowV ? lBarW : 0L))) < u64MaxH);
+
 		if (fShowH && !fShowV && pVert != nullptr && pVert->m_fCreated) {
 			fShowV = static_cast<std::uint64_t>((std::max)(0L, lFullH - lBarH)) < u64MaxV;
 		}
@@ -449,11 +453,9 @@ void CHexScroll::WMNCCalcSize(NCCALCSIZE_PARAMS* pCSP) {
 	}
 
 	if (m_fVisible) {
-		if (GetScrollPos() > (m_u64SizeMax - m_u32ClientSize)) {
-			SetScrollPos(m_u64SizeMax - m_u32ClientSize);
-		}
-		else {
-			DrawScrollBar();
+		const auto u64Max = m_u64SizeMax > m_u32ClientSize ? m_u64SizeMax - m_u32ClientSize : 0ULL;
+		if (GetScrollPos() > u64Max) {
+			SetScrollPos(u64Max);
 		}
 	}
 	else {
@@ -461,20 +463,21 @@ void CHexScroll::WMNCCalcSize(NCCALCSIZE_PARAMS* pCSP) {
 	}
 }
 
-void CHexScroll::WMNCPaint()const {
-	if (!m_fCreated) { return; }
+void CHexScroll::WMNCPaint() {
+	if (!m_fCreated || !IsVisible()) { return; }
 
-	DrawScrollBar();
+	const auto wndParent = GetParent();
+	const GDIUT::CDC dcParent = wndParent.GetWindowDC();
+	DrawScrollBar(dcParent);
 
-	if (IsVert() && IsVisible() && IsSiblingVisible()) {
+	if (IsVert() && IsSiblingVisible()) {
 		const auto rcVert = GetScrollRect();
 		const GDIUT::CRect rcCorner(rcVert.left, rcVert.bottom, rcVert.right,
 			rcVert.bottom + static_cast<LONG>(m_pSibling->m_dwBarSizeWH));
-		const auto wndParent = GetParent();
-		const GDIUT::CDC dcParent = wndParent.GetWindowDC();
 		dcParent.FillSolidRect(rcCorner, ::GetSysColor(COLOR_3DFACE));
-		wndParent.ReleaseDC(dcParent);
 	}
+
+	wndParent.ReleaseDC(dcParent);
 }
 
 void CHexScroll::WMSetCursor(UINT uHitTest, UINT uMsg) {
@@ -549,44 +552,35 @@ void CHexScroll::CreateArrows() {
 	wndParent.ReleaseDC(hDC);
 }
 
-void CHexScroll::DrawScrollBar()const {
+void CHexScroll::DrawScrollBar(HDC hdcParent) {
 	if (!IsVisible()) {
 		return;
 	}
 
-	const auto rcSNC = GetScrollRect(); //Scroll bar with any additional non-client area.
-	if (rcSNC.IsRectEmpty()) {
+	const auto rcScroll = GetScrollRect(); //Scroll bar rect.
+	if (rcScroll.IsRectEmpty()) {
 		return;
 	}
 
+	const bool fOwnDC = (hdcParent == nullptr);
 	const auto wndParent = GetParent();
-	const GDIUT::CDC dcParent = wndParent.GetWindowDC();
-	const GDIUT::CDC dcMem = dcParent.CreateCompatibleDC();
-	const auto hBMP = dcParent.CreateCompatibleBitmap(rcSNC.Width(), rcSNC.Height());
-	if (hBMP == nullptr) {
-		dcMem.DeleteDC();
-		wndParent.ReleaseDC(dcParent);
-		return;
+	if (fOwnDC) {
+		hdcParent = wndParent.GetWindowDC();
 	}
 
-	const auto hOldBmp = dcMem.SelectObject(hBMP);
-	dcMem.SetViewportOrgEx(-rcSNC.left, -rcSNC.top);
-	dcMem.FillSolidRect(rcSNC, m_clrBar);
-	DrawArrows(dcMem);
-	DrawThumb(dcMem);
+	{ //This scope is needed for CMemDC destructor to run earlier than wndParent.ReleaseDC.
+		GDIUT::CMemDC dcMem(hdcParent, rcScroll, m_BackBufferDC);
+		dcMem.FillSolidRect(rcScroll, m_clrBar);
+		DrawArrows(dcMem, rcScroll);
+		DrawThumb(dcMem, rcScroll);
+	}
 
-	//Restore to zero before BitBlt, so BitBlt copies always from {0, 0} coords.
-	dcMem.SetViewportOrgEx(0, 0);
-	//Copy the drawn scrollbar from the dcMem to the parent window's DC.
-	dcParent.BitBlt(rcSNC.left, rcSNC.top, rcSNC.Width(), rcSNC.Height(), dcMem, 0, 0, SRCCOPY);
-	dcMem.SelectObject(hOldBmp); //To avoid leaking of the original stock 1x1 bitmap.
-	::DeleteObject(hBMP);
-	dcMem.DeleteDC();
-	wndParent.ReleaseDC(dcParent);
+	if (fOwnDC) {
+		wndParent.ReleaseDC(hdcParent);
+	}
 }
 
-void CHexScroll::DrawArrows(GDIUT::CDC dc)const {
-	const auto rcScroll = GetScrollRect();
+void CHexScroll::DrawArrows(GDIUT::CDC dc, const GDIUT::CRect& rcScroll)const {
 	const auto iFirstBtnOffsetDrawX = rcScroll.left;
 	const auto iFirstBtnOffsetDrawY = rcScroll.top;
 	const auto iLastBtnOffsetDrawX = IsVert() ? rcScroll.left
@@ -603,8 +597,8 @@ void CHexScroll::DrawArrows(GDIUT::CDC dc)const {
 	dcMem.DeleteDC();
 }
 
-void CHexScroll::DrawThumb(GDIUT::CDC dc)const {
-	if (const auto rcThumb = GetThumbRect(); !rcThumb.IsRectNull()) {
+void CHexScroll::DrawThumb(GDIUT::CDC dc, const GDIUT::CRect& rcScroll)const {
+	if (const auto rcThumb = GetThumbRect(rcScroll); !rcThumb.IsRectNull()) {
 		dc.FillSolidRect(rcThumb, m_clrThumb);
 	}
 }
@@ -623,12 +617,22 @@ auto CHexScroll::GetFirstArrowRect(bool fClientCoord)const->GDIUT::CRect {
 
 auto CHexScroll::GetFirstChannelRect(bool fClientCoord)const->GDIUT::CRect {
 	const auto rcThumb = GetThumbRect();
+	if (rcThumb.IsRectEmpty()) {
+		return { };
+	}
+
 	const auto rcArrow = GetFirstArrowRect();
 	GDIUT::CRect rc;
 	if (IsVert()) {
+		if (rcThumb.top <= rcArrow.bottom) {
+			return { };
+		}
 		rc.SetRect(rcArrow.left, rcArrow.bottom, rcArrow.right, rcThumb.top);
 	}
 	else {
+		if (rcThumb.left <= rcArrow.right) {
+			return { };
+		}
 		rc.SetRect(rcArrow.right, rcArrow.top, rcThumb.left, rcArrow.bottom);
 	}
 
@@ -649,12 +653,22 @@ auto CHexScroll::GetLastArrowRect(bool fClientCoord)const->GDIUT::CRect {
 
 auto CHexScroll::GetLastChannelRect(bool fClientCoord)const->GDIUT::CRect {
 	const auto rcThumb = GetThumbRect();
+	if (rcThumb.IsRectEmpty()) {
+		return { };
+	}
+
 	const auto rcArrow = GetLastArrowRect();
 	GDIUT::CRect rc;
 	if (IsVert()) {
+		if (rcArrow.top <= rcThumb.bottom) {
+			return { };
+		}
 		rc.SetRect(rcArrow.left, rcThumb.bottom, rcArrow.right, rcArrow.top);
 	}
 	else {
+		if (rcArrow.left <= rcThumb.right) {
+			return { };
+		}
 		rc.SetRect(rcThumb.right, rcArrow.top, rcArrow.left, rcArrow.bottom);
 	}
 
@@ -700,8 +714,8 @@ auto CHexScroll::GetScrollRect()const->GDIUT::CRect {
 	return rcScroll;
 }
 
-auto CHexScroll::GetScrollWorkAreaRect(bool fClientCoord)const->GDIUT::CRect {
-	auto rc = GetScrollRect();
+auto CHexScroll::GetScrollWorkAreaRect(const GDIUT::CRect& rcScroll)const->GDIUT::CRect {
+	auto rc = rcScroll;
 	if (IsVert()) {
 		rc.DeflateRect(0, m_dwBarSizeWH, 0, m_dwBarSizeWH);
 	}
@@ -709,11 +723,16 @@ auto CHexScroll::GetScrollWorkAreaRect(bool fClientCoord)const->GDIUT::CRect {
 		rc.DeflateRect(m_dwBarSizeWH, 0, m_dwBarSizeWH, 0);
 	}
 
+	return rc;
+}
+
+auto CHexScroll::GetScrollWorkAreaRect(bool fClientCoord)const->GDIUT::CRect {
+	const auto rc = GetScrollWorkAreaRect(GetScrollRect());
 	return fClientCoord ? AdjustRCForNC(rc) : rc;
 }
 
 auto CHexScroll::GetScrollSizeWH()const->UINT {
-	return IsVert() ? GetScrollRect().Height() : GetScrollRect().Width();
+	return m_u32ClientSize;
 }
 
 auto CHexScroll::GetScrollWorkAreaSizeWH()const->UINT {
@@ -744,13 +763,13 @@ auto CHexScroll::GetThumbPos()const->std::uint32_t {
 	return uiMaxThumbPos > 1U ? (std::min)(uiPos, uiMaxThumbPos - 1U) : 0U;
 }
 
-auto CHexScroll::GetThumbRect(bool fClientCoord)const -> GDIUT::CRect {
+auto CHexScroll::GetThumbRect(const GDIUT::CRect& rcScroll)const->GDIUT::CRect {
 	const auto uiThumbSize = GetThumbSizeWH();
 	if (uiThumbSize == 0) {
 		return { };
 	}
 
-	const auto rcScrollWA = GetScrollWorkAreaRect();
+	const auto rcScrollWA = GetScrollWorkAreaRect(rcScroll);
 	const auto lThumbSize = static_cast<LONG>(uiThumbSize);
 	const auto lThumbPos = static_cast<LONG>((std::min)(GetThumbPos(),
 		static_cast<UINT>((std::numeric_limits<LONG>::max)())));
@@ -770,6 +789,11 @@ auto CHexScroll::GetThumbRect(bool fClientCoord)const -> GDIUT::CRect {
 		rc.bottom = rc.top + lBarSize;
 	}
 
+	return rc;
+}
+
+auto CHexScroll::GetThumbRect(bool fClientCoord)const->GDIUT::CRect {
+	const auto rc = GetThumbRect(GetScrollRect());
 	return fClientCoord ? AdjustRCForNC(rc) : rc;
 }
 

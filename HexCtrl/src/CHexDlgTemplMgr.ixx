@@ -1134,7 +1134,7 @@ auto CHexTemplates::GetHexCtrl()const->IHexCtrl* {
 
 
 namespace HEXCTRL::INTERNAL {
-	class CHexDlgTemplMgr final : public IHexTemplates {
+	class CHexDlgTemplMgr final : public IHexTemplates, LISTEX::IListExVirtual {
 	public:
 		bool AddTemplateFile(const wchar_t* pwszFilePath)override;
 		void ApplyCurr(std::uint64_t u64Offset);
@@ -1183,20 +1183,21 @@ namespace HEXCTRL::INTERNAL {
 		void OnCheckHex();
 		void OnCheckSwapEndian();
 		void OnCheckMin();
+		auto OnListExGetColors(HWND hWnd, int iItem, int iSubItem) -> std::optional<LISTEX::LISTEXCOLOR> override;
 		void OnOK();
 		void OnTemplateApplyDisapply(std::uint64_t u64TemplateID, bool fApply);
 		void OnTemplateAddRemove(const TEMPLFILE& tf, bool fAdd, std::wstring_view wsvTemplateName = { });
 		void PreTranslateComboTempl(MSG* pMsg);
 		void RedrawHexCtrl();
-		[[nodiscard]] bool SetDataBool(LPCWSTR pwszText, std::uint64_t u64Offset)const;
+		[[nodiscard]] bool SetDataBool(std::wstring_view wsv, std::uint64_t u64Offset)const;
 		template<ut::TSize1248 T>
-		[[nodiscard]] bool SetDataNUMBER(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
+		[[nodiscard]] bool SetDataNUMBER(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const;
 		template<typename T>
 			requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
-		[[nodiscard]] bool SetDataTimeT(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
-		[[nodiscard]] bool SetDataFILETIME(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
-		[[nodiscard]] bool SetDataSYSTEMTIME(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
-		[[nodiscard]] bool SetDataGUID(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const;
+		[[nodiscard]] bool SetDataTimeT(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const;
+		[[nodiscard]] bool SetDataFILETIME(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const;
+		[[nodiscard]] bool SetDataSYSTEMTIME(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const;
+		[[nodiscard]] bool SetDataGUID(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const;
 		void SetDlgButtonsState(); //Enable/disable button states depending on templates existence.
 		void SetHexSelByField(PCHEXTEMPLFIELD pField);
 		template <ut::TSize1248 T>
@@ -1207,9 +1208,9 @@ namespace HEXCTRL::INTERNAL {
 		template<typename T>
 			requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
 		void ShowListDataTimeT(SpanWchar spnBuf, T tTime, bool fShouldSwap)const;
-		void ShowListDataFILETIME(SpanWchar spnBuf, FILETIME stFTime, bool fShouldSwap)const;
-		void ShowListDataSYSTEMTIME(SpanWchar spnBuf, SYSTEMTIME stSTime, bool fShouldSwap)const;
-		void ShowListDataGUID(SpanWchar spnBuf, GUID stGUID, bool fShouldSwap)const;
+		void ShowListDataFILETIME(SpanWchar spnBuf, FILETIME ft, bool fShouldSwap)const;
+		void ShowListDataSYSTEMTIME(SpanWchar spnBuf, SYSTEMTIME st, bool fShouldSwap)const;
+		void ShowListDataGUID(SpanWchar spnBuf, GUID guid, bool fShouldSwap)const;
 		void UpdateDateTimeFormat();
 		void UpdateEditBoxOffsetToCurrHexCaret();
 		void UpdateStaticText();
@@ -1219,16 +1220,13 @@ namespace HEXCTRL::INTERNAL {
 		auto WMCtlColorStatic(const MSG& msg) -> INT_PTR;
 		auto WMDestroy() -> INT_PTR;
 		auto WMDPIChanged(const MSG& msg) -> INT_PTR;
-		auto WMDrawItem(const MSG& msg) -> INT_PTR;
 		auto WMGetDPIScaledSize(const MSG& msg) -> INT_PTR;
 		auto WMInitDialog(const MSG& msg) -> INT_PTR;
-		auto WMMeasureItem(const MSG& msg) -> INT_PTR;
 		auto WMMouseActivate(const MSG& msg) -> INT_PTR;
 		auto WMNotify(const MSG& msg) -> INT_PTR;
 		void WMNotifyListDblClick(NMHDR* pNMHDR);
 		void WMNotifyListEditBegin(NMHDR* pNMHDR);
 		void WMNotifyListEnterPressed(NMHDR* pNMHDR);
-		void WMNotifyListGetColor(NMHDR* pNMHDR);
 		void WMNotifyListGetDispInfo(NMHDR* pNMHDR);
 		void WMNotifyListHdrRClick(NMHDR* pNMHDR);
 		void WMNotifyListItemChanged(NMHDR* pNMHDR);
@@ -1448,10 +1446,8 @@ auto CHexDlgTemplMgr::ProcessMsg(const MSG& msg)->INT_PTR {
 	case WM_CTLCOLORSTATIC: return WMCtlColorStatic(msg);
 	case WM_DESTROY: return WMDestroy();
 	case WM_DPICHANGED: return WMDPIChanged(msg);
-	case WM_DRAWITEM: return WMDrawItem(msg);
 	case WM_GETDPISCALEDSIZE: return WMGetDPIScaledSize(msg);
 	case WM_INITDIALOG: return WMInitDialog(msg);
-	case WM_MEASUREITEM: return WMMeasureItem(msg);
 	case WM_MOUSEACTIVATE: return WMMouseActivate(msg);
 	case WM_NOTIFY: return WMNotify(msg);
 	case WM_SIZE: return WMSize(msg);
@@ -1510,6 +1506,7 @@ void CHexDlgTemplMgr::UpdateData() {
 
 	m_ListEx.RedrawWindow();
 }
+
 
 //Private methods.
 
@@ -1701,6 +1698,51 @@ void CHexDlgTemplMgr::OnCheckMin() {
 	m_WndBtnMin.SetBitmap(fMinimize ? m_hBmpMax : m_hBmpMin); //Set arrow bitmap to the min-max checkbox.
 }
 
+auto CHexDlgTemplMgr::OnListExGetColors(HWND hWnd, int iItem, int iSubItem)->std::optional<LISTEX::LISTEXCOLOR> {
+	if (iItem < 0 || hWnd != m_ListEx || m_pVecFieldsCurr == nullptr || iItem >= static_cast<int>(m_pVecFieldsCurr->size())) {
+		return std::nullopt;
+	}
+
+	constexpr auto clrTextBluish { RGB(16, 42, 255) };  //Bluish text.
+	constexpr auto clrTextGreenish { RGB(0, 110, 0) };  //Green text.
+	constexpr auto clrBkGreyish { RGB(235, 235, 235) }; //Grayish bk.
+
+	const auto& pField = (*m_pVecFieldsCurr)[iItem];
+	const auto eType = pField->eType;
+	using enum EHexTemplFieldType;
+
+	//List items with nested structs colored separately with greyish bk.
+	if (!pField->vecNested.empty() && iSubItem != COL_COLORS) {
+		LISTEX::LISTEXCOLOR clr { .clrBk { clrBkGreyish } };
+		if (iSubItem == COL_TYPE) {
+			if (eType == type_custom) {
+				if (pField->u32CustomTypeID > 0) {
+					clr.clrText = clrTextGreenish;
+				}
+			}
+			else if (eType != custom_size) {
+				clr.clrText = clrTextBluish;
+			}
+		}
+
+		return clr;
+	}
+
+	switch (iSubItem) {
+	case COL_TYPE:
+		if (eType != type_custom && eType != custom_size) {
+			return LISTEX::LISTEXCOLOR { .clrText { clrTextBluish } };
+		}
+		break;
+	case COL_COLORS:
+		return LISTEX::LISTEXCOLOR { .clrBk { pField->stClr.clrBk }, .clrText { pField->stClr.clrText } };
+	default:
+		break;
+	}
+
+	return std::nullopt;
+}
+
 void CHexDlgTemplMgr::OnOK() {
 	const auto wndFocus = GDIUT::CWnd::GetFocus();
 	//When Enter is pressed anywhere in the dialog, and focus is on the m_ListEx,
@@ -1858,15 +1900,14 @@ void CHexDlgTemplMgr::RedrawHexCtrl() {
 	}
 }
 
-bool CHexDlgTemplMgr::SetDataBool(LPCWSTR pwszText, std::uint64_t u64Offset) const {
+bool CHexDlgTemplMgr::SetDataBool(std::wstring_view wsv, std::uint64_t u64Offset) const {
 	if (IsShowAsHex()) {
-		if (const auto opt = stn::StrToUInt8(pwszText, 16); opt) {
+		if (const auto opt = stn::StrToUInt8(wsv, 16); opt) {
 			SetTData(*opt, u64Offset, false);
 			return true;
 		}
 	}
 	else {
-		const std::wstring_view wsv { pwszText };
 		bool fToSet;
 		if (wsv == L"true") {
 			fToSet = true;
@@ -1885,19 +1926,19 @@ bool CHexDlgTemplMgr::SetDataBool(LPCWSTR pwszText, std::uint64_t u64Offset) con
 }
 
 template<ut::TSize1248 T>
-bool CHexDlgTemplMgr::SetDataNUMBER(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const {
+bool CHexDlgTemplMgr::SetDataNUMBER(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const {
 	if (IsShowAsHex()) {
 		using UT = //Interpret type as unsigned of the same size.
 			std::conditional_t<sizeof(T) == 1, std::uint8_t,
 			std::conditional_t<sizeof(T) == 2, std::uint16_t,
 			std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>>>;
-		if (const auto opt = stn::StrToNum<UT>(pwszText, 16); opt) {
+		if (const auto opt = stn::StrToNum<UT>(wsv, 16); opt) {
 			SetTData(*opt, u64Offset, fShouldSwap);
 			return true;
 		}
 	}
 	else {
-		if (const auto opt = stn::StrToNum<T>(pwszText); opt) {
+		if (const auto opt = stn::StrToNum<T>(wsv); opt) {
 			SetTData(*opt, u64Offset, fShouldSwap);
 			return true;
 		}
@@ -1906,8 +1947,8 @@ bool CHexDlgTemplMgr::SetDataNUMBER(LPCWSTR pwszText, std::uint64_t u64Offset, b
 }
 
 template<typename T> requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
-bool CHexDlgTemplMgr::SetDataTimeT(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const {
-	if (const auto optTime = ut::StringToTimeT<T>(pwszText, m_dwDateFormat); optTime) {
+bool CHexDlgTemplMgr::SetDataTimeT(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const {
+	if (const auto optTime = ut::StringToTimeT<T>(wsv, m_dwDateFormat); optTime) {
 		SetTData(*optTime, u64Offset, fShouldSwap);
 		return true;
 	}
@@ -1915,8 +1956,8 @@ bool CHexDlgTemplMgr::SetDataTimeT(LPCWSTR pwszText, std::uint64_t u64Offset, bo
 	return false;
 }
 
-bool CHexDlgTemplMgr::SetDataFILETIME(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const {
-	const auto optFileTime = ut::StringToFileTime(pwszText, m_dwDateFormat);
+bool CHexDlgTemplMgr::SetDataFILETIME(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const {
+	const auto optFileTime = ut::StringToFileTime(wsv, m_dwDateFormat);
 	if (!optFileTime)
 		return false;
 
@@ -1925,8 +1966,8 @@ bool CHexDlgTemplMgr::SetDataFILETIME(LPCWSTR pwszText, std::uint64_t u64Offset,
 	return true;
 }
 
-bool CHexDlgTemplMgr::SetDataSYSTEMTIME(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap)const {
-	const auto optSysTime = ut::StringToSystemTime(pwszText, m_dwDateFormat);
+bool CHexDlgTemplMgr::SetDataSYSTEMTIME(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const {
+	const auto optSysTime = ut::StringToSystemTime(wsv, m_dwDateFormat);
 	if (!optSysTime)
 		return false;
 
@@ -1939,10 +1980,18 @@ bool CHexDlgTemplMgr::SetDataSYSTEMTIME(LPCWSTR pwszText, std::uint64_t u64Offse
 	return true;
 }
 
-bool CHexDlgTemplMgr::SetDataGUID(LPCWSTR pwszText, std::uint64_t u64Offset, bool fShouldSwap) const {
-	GUID guid;
-	if (::IIDFromString(pwszText, &guid) != S_OK)
+bool CHexDlgTemplMgr::SetDataGUID(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap) const {
+	if (wsv.size() != 38) { //{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}
 		return false;
+	}
+
+	wchar_t szGuid[39] { };
+	std::ranges::copy(wsv, szGuid);
+
+	GUID guid;
+	if (::IIDFromString(szGuid, &guid) != S_OK) {
+		return false;
+	}
 
 	if (fShouldSwap) {
 		guid = ut::ByteSwap(guid);
@@ -2237,15 +2286,6 @@ auto CHexDlgTemplMgr::WMDPIChanged([[maybe_unused]] const MSG& msg)->INT_PTR {
 	return 0;
 }
 
-auto CHexDlgTemplMgr::WMDrawItem(const MSG& msg)->INT_PTR {
-	const auto pDIS = reinterpret_cast<LPDRAWITEMSTRUCT>(msg.lParam);
-	if (pDIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_TEMPLMGR_LIST)) {
-		m_ListEx.DrawItem(pDIS);
-	}
-
-	return TRUE;
-}
-
 auto CHexDlgTemplMgr::WMGetDPIScaledSize([[maybe_unused]] const MSG& msg)->INT_PTR {
 	//This message is sent to top-level windows with a DPI_AWARENESS_CONTEXT
 	//of Per Monitor v2 before a WM_DPICHANGED message is sent.
@@ -2269,7 +2309,7 @@ auto CHexDlgTemplMgr::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_WndCmbTempl.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_TEMPLMGR_COMBO_TEMPLATES));
 	m_WndTree.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_TEMPLMGR_TREE));
 
-	m_ListEx.Create({ .hWndParent { m_Wnd }, .uID { IDC_HEXCTRL_TEMPLMGR_LIST }, .flSizeFontList { 10.F },
+	m_ListEx.Create({ .hWndParent { m_Wnd }, .pVirtual { this }, .uID { IDC_HEXCTRL_TEMPLMGR_LIST }, .flSizeFontList { 10.F },
 		.flSizeFontHdr { 10.F }, .fDialogCtrl { true }, .fLinks { true } });
 	m_ListEx.SetExtendedStyle(LVS_EX_HEADERDRAGDROP | LVS_EX_FULLROWSELECT);
 	const auto flDPIScale = GDIUT::GetDPIScaleForHWND(m_ListEx);
@@ -2329,15 +2369,6 @@ auto CHexDlgTemplMgr::WMInitDialog(const MSG& msg)->INT_PTR {
 	return TRUE;
 }
 
-auto CHexDlgTemplMgr::WMMeasureItem(const MSG& msg)->INT_PTR {
-	const auto pMIS = reinterpret_cast<LPMEASUREITEMSTRUCT>(msg.lParam);
-	if (pMIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_TEMPLMGR_LIST)) {
-		m_ListEx.MeasureItem(pMIS);
-	}
-
-	return TRUE;
-}
-
 auto CHexDlgTemplMgr::WMMouseActivate([[maybe_unused]] const MSG& msg)->INT_PTR {
 	if (const auto pHex = GetHexCtrl(); pHex != nullptr && pHex->IsCreated() && pHex->IsDataSet()) {
 		UpdateDateTimeFormat();
@@ -2360,7 +2391,6 @@ auto CHexDlgTemplMgr::WMNotify(const MSG& msg)->INT_PTR {
 		case NM_DBLCLK: WMNotifyListDblClick(pNMHDR); break;
 		case NM_RETURN: WMNotifyListEnterPressed(pNMHDR); break;
 		case LISTEX::LISTEX_MSG_EDITBEGIN: WMNotifyListEditBegin(pNMHDR); break;
-		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); break;
 		case LISTEX::LISTEX_MSG_HDRRBTNUP: WMNotifyListHdrRClick(pNMHDR); break;
 		case LISTEX::LISTEX_MSG_LINKCLICK: WMNotifyListLinkClick(pNMHDR); break;
 		case LISTEX::LISTEX_MSG_SETDATA: WMNotifyListSetData(pNMHDR); break;
@@ -2430,55 +2460,6 @@ void CHexDlgTemplMgr::WMNotifyListEnterPressed([[maybe_unused]] NMHDR* pNMHDR) {
 	//Simulate DblClick in List with Enter key.
 	NMITEMACTIVATE nmii { .iItem = m_ListEx.GetSelectionMark() };
 	WMNotifyListDblClick(&nmii.hdr);
-}
-
-void CHexDlgTemplMgr::WMNotifyListGetColor(NMHDR* pNMHDR) {
-	constexpr auto clrTextBluish { RGB(16, 42, 255) };  //Bluish text.
-	constexpr auto clrTextGreenish { RGB(0, 110, 0) };  //Green text.
-	constexpr auto clrBkGreyish { RGB(235, 235, 235) }; //Grayish bk.
-
-	const auto pLCI = reinterpret_cast<LISTEX::PLISTEXCOLORINFO>(pNMHDR);
-	if (pLCI->iItem < 0 || m_pVecFieldsCurr == nullptr || pLCI->iItem >= static_cast<int>(m_pVecFieldsCurr->size()))
-		return;
-
-	const auto& pField = (*m_pVecFieldsCurr)[pLCI->iItem];
-	const auto eType = pField->eType;
-	using enum EHexTemplFieldType;
-
-	pLCI->stClr.clrText = HEXCOLOR { }.clrText; //Default text color.
-
-	//List items with nested structs colored separately with greyish bk.
-	if (!pField->vecNested.empty() && pLCI->iSubItem != COL_COLORS) {
-		pLCI->stClr.clrBk = clrBkGreyish;
-		if (pLCI->iSubItem == COL_TYPE) {
-			if (eType == type_custom) {
-				if (pField->u32CustomTypeID > 0) {
-					pLCI->stClr.clrText = clrTextGreenish;
-				}
-			}
-			else if (eType != custom_size) {
-				pLCI->stClr.clrText = clrTextBluish;
-			}
-		}
-
-		return;
-	}
-
-	switch (pLCI->iSubItem) {
-	case COL_TYPE:
-		if (eType != type_custom && eType != custom_size) {
-			pLCI->stClr.clrText = clrTextBluish;
-			pLCI->stClr.clrBk = HEXCOLOR { }.clrBk; //Default bk color.
-			return;
-		}
-		break;
-	case COL_COLORS:
-		pLCI->stClr.clrBk = pField->stClr.clrBk;
-		pLCI->stClr.clrText = pField->stClr.clrText;
-		return;
-	default:
-		break;
-	}
 }
 
 void CHexDlgTemplMgr::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
@@ -2846,11 +2827,7 @@ void CHexDlgTemplMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 		return;
 	}
 
-	const auto pwszText = pLDI->pwszData;
-	if (pwszText == nullptr) {
-		return;
-	}
-
+	const auto wsvData = pLDI->wstrData;
 	const auto& pField = (*m_pVecFieldsCurr)[pLDI->iItem];
 
 	if (pLDI->iSubItem == COL_DATA) {
@@ -2876,60 +2853,60 @@ void CHexDlgTemplMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 		switch (pField->eType) {
 		case custom_size:
 			switch (pField->u32Size) {
-			case 1: fSetRet = SetDataNUMBER<std::uint8_t>(pwszText, u64Offset, false); break;
-			case 2: fSetRet = SetDataNUMBER<std::uint16_t>(pwszText, u64Offset, fShouldSwap); break;
-			case 4: fSetRet = SetDataNUMBER<std::uint32_t>(pwszText, u64Offset, fShouldSwap); break;
-			case 8: fSetRet = SetDataNUMBER<std::uint64_t>(pwszText, u64Offset, fShouldSwap); break;
+			case 1: fSetRet = SetDataNUMBER<std::uint8_t>(wsvData, u64Offset, false); break;
+			case 2: fSetRet = SetDataNUMBER<std::uint16_t>(wsvData, u64Offset, fShouldSwap); break;
+			case 4: fSetRet = SetDataNUMBER<std::uint32_t>(wsvData, u64Offset, fShouldSwap); break;
+			case 8: fSetRet = SetDataNUMBER<std::uint64_t>(wsvData, u64Offset, fShouldSwap); break;
 			default: break;
 			}
 			break;
 		case type_bool:
-			fSetRet = SetDataBool(pwszText, u64Offset);
+			fSetRet = SetDataBool(wsvData, u64Offset);
 			break;
 		case type_int8:
-			fSetRet = SetDataNUMBER<std::int8_t>(pwszText, u64Offset, false);
+			fSetRet = SetDataNUMBER<std::int8_t>(wsvData, u64Offset, false);
 			break;
 		case type_uint8:
-			fSetRet = SetDataNUMBER<std::uint8_t>(pwszText, u64Offset, false);
+			fSetRet = SetDataNUMBER<std::uint8_t>(wsvData, u64Offset, false);
 			break;
 		case type_int16:
-			fSetRet = SetDataNUMBER<std::int16_t>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::int16_t>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_uint16:
-			fSetRet = SetDataNUMBER<std::uint16_t>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::uint16_t>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_int32:
-			fSetRet = SetDataNUMBER<std::int32_t>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::int32_t>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_uint32:
-			fSetRet = SetDataNUMBER<std::uint32_t>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::uint32_t>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_int64:
-			fSetRet = SetDataNUMBER<std::int64_t>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::int64_t>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_uint64:
-			fSetRet = SetDataNUMBER<std::uint64_t>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataNUMBER<std::uint64_t>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_float:
-			fSetRet = SetDataNUMBER<float>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataNUMBER<float>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_double:
-			fSetRet = SetDataNUMBER<double>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataNUMBER<double>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_time32:
-			fSetRet = SetDataTimeT<__time32_t>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataTimeT<__time32_t>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_time64:
-			fSetRet = SetDataTimeT<__time64_t>(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataTimeT<__time64_t>(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_filetime:
-			fSetRet = SetDataFILETIME(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataFILETIME(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_systemtime:
-			fSetRet = SetDataSYSTEMTIME(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataSYSTEMTIME(wsvData, u64Offset, fShouldSwap);
 			break;
 		case type_guid:
-			fSetRet = SetDataGUID(pwszText, u64Offset, fShouldSwap);
+			fSetRet = SetDataGUID(wsvData, u64Offset, fShouldSwap);
 			break;
 		default:
 			break;
@@ -2941,7 +2918,7 @@ void CHexDlgTemplMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 		}
 	}
 	else if (pLDI->iSubItem == COL_DESCR) {
-		pField->wstrDescr = pwszText;
+		pField->wstrDescr = wsvData;
 	}
 
 	RedrawHexCtrl();

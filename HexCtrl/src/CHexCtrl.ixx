@@ -383,6 +383,7 @@ namespace HEXCTRL::INTERNAL {
 		HEXCOLORS m_stColors;                 //All HexCtrl colors.
 		HEXDATA m_stData;                     //Main data struct.
 		HINSTANCE m_hInstRes { };             //Hinstance of the HexCtrl resources.
+		GDIUT::CBackBufferDC m_BackBufferDC;
 		GDIUT::CWnd m_Wnd;                    //Main window.
 		GDIUT::CWnd m_WndTT;                  //Tooltip window.
 		GDIUT::CMenu m_MenuMain;              //Main popup menu.
@@ -5845,8 +5846,9 @@ auto CHexCtrl::WMNCPaint(const MSG& msg)->LRESULT {
 auto CHexCtrl::WMPaint()->LRESULT {
 	GDIUT::CPaintDC dcPaint(m_Wnd);
 
-	if (!IsDrawable()) //Control should not be rendered atm.
+	if (!IsDrawable()) { //Control should not be rendered atm.
 		return 0;
+	}
 
 	const auto rcClient = m_Wnd.GetClientRect();
 
@@ -5859,11 +5861,12 @@ auto CHexCtrl::WMPaint()->LRESULT {
 	}
 
 	//To prevent drawing in too small window (can cause hangs).
-	if (rcClient.IsRectEmpty() || rcClient.Height() <= m_iHeightTopRectPx + m_iHeightBottomOffAreaPx)
+	if (rcClient.IsRectEmpty() || rcClient.Height() <= m_iHeightTopRectPx + m_iHeightBottomOffAreaPx) {
 		return 0;
+	}
 
 	//Drawing through CMemDC to avoid flickering.
-	GDIUT::CMemDC dcMem(dcPaint, rcClient);
+	GDIUT::CMemDC dcMem(dcPaint, rcClient, m_BackBufferDC);
 	DrawWindow(dcMem);
 	DrawInfoBar(dcMem);
 

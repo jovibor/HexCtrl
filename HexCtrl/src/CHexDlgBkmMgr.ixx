@@ -21,7 +21,7 @@ export module HEXCTRL:CHexDlgBkmMgr;
 import :HexUtility;
 
 namespace HEXCTRL::INTERNAL {
-	class CHexDlgBkmMgr final : public IHexBookmarks {
+	class CHexDlgBkmMgr final : public IHexBookmarks, LISTEX::IListExVirtual {
 	public:
 		auto AddBkm(const HEXBKM& bkm) -> std::uint64_t override;
 		void CreateDlg()const;
@@ -58,6 +58,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool IsShowAsHex()const;
 		void OnCancel();
 		void OnCheckHex();
+		auto OnListExGetColors(HWND hWnd, int iItem, int iSubItem) -> std::optional<LISTEX::LISTEXCOLOR> override;
 		void RedrawHexCtrl();
 		void RemoveBkmByID(std::uint64_t ullID);
 		void UpdateListCount(bool fPreserveSelected = false);
@@ -65,14 +66,11 @@ namespace HEXCTRL::INTERNAL {
 		auto WMCommand(const MSG& msg) -> INT_PTR;
 		auto WMDestroy() -> INT_PTR;
 		auto WMDPIChanged(const MSG& msg) -> INT_PTR;
-		auto WMDrawItem(const MSG& msg) -> INT_PTR;
 		auto WMGetDPIScaledSize(const MSG& msg) -> INT_PTR;
 		auto WMInitDialog(const MSG& msg) -> INT_PTR;
-		auto WMMeasureItem(const MSG& msg) -> INT_PTR;
 		auto WMNotify(const MSG& msg) -> INT_PTR;
 		void WMNotifyListColumnClick();
 		void WMNotifyListDblClick(NMHDR* pNMHDR);
-		void WMNotifyListGetColor(NMHDR* pNMHDR);
 		void WMNotifyListGetDispInfo(NMHDR* pNMHDR);
 		void WMNotifyListItemChanged(NMHDR* pNMHDR);
 		void WMNotifyListRClick(NMHDR* pNMHDR);
@@ -271,10 +269,8 @@ auto CHexDlgBkmMgr::ProcessMsg(const MSG& msg)->INT_PTR {
 	case WM_COMMAND: return WMCommand(msg);
 	case WM_DESTROY: return WMDestroy();
 	case WM_DPICHANGED: return WMDPIChanged(msg);
-	case WM_DRAWITEM: return WMDrawItem(msg);
 	case WM_GETDPISCALEDSIZE: return WMGetDPIScaledSize(msg);
 	case WM_INITDIALOG: return WMInitDialog(msg);
-	case WM_MEASUREITEM: return WMMeasureItem(msg);
 	case WM_NOTIFY: return WMNotify(msg);
 	default:
 		return 0;
@@ -387,6 +383,29 @@ void CHexDlgBkmMgr::OnCheckHex() {
 	m_ListEx.RedrawWindow();
 }
 
+auto CHexDlgBkmMgr::OnListExGetColors(HWND hWnd, int iItem, int iSubItem)->std::optional<LISTEX::LISTEXCOLOR> {
+	if (iItem < 0 || hWnd != m_ListEx) {
+		return std::nullopt;
+	}
+
+	switch (iSubItem) {
+	case 4: //Bk color.
+		if (const auto pBkm = GetByIndex(iItem); pBkm != nullptr) {
+			return LISTEX::LISTEXCOLOR { .clrBk { pBkm->stClr.clrBk } };
+		}
+		break;
+	case 5: //Text color.
+		if (const auto pBkm = GetByIndex(iItem); pBkm != nullptr) {
+			return LISTEX::LISTEXCOLOR { .clrBk { pBkm->stClr.clrText } };
+		}
+		break;
+	default:
+		break;
+	}
+
+	return std::nullopt;
+}
+
 void CHexDlgBkmMgr::RedrawHexCtrl() {
 	if (m_pHexCtrl != nullptr && m_pHexCtrl->IsDataSet()) {
 		m_pHexCtrl->Redraw();
@@ -491,15 +510,6 @@ auto CHexDlgBkmMgr::WMDPIChanged([[maybe_unused]] const MSG& msg)->INT_PTR {
 	return 0;
 }
 
-auto CHexDlgBkmMgr::WMDrawItem(const MSG& msg)->INT_PTR {
-	const auto pDIS = reinterpret_cast<LPDRAWITEMSTRUCT>(msg.lParam);
-	if (pDIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_BKMMGR_LIST)) {
-		m_ListEx.DrawItem(pDIS);
-	}
-
-	return TRUE;
-}
-
 auto CHexDlgBkmMgr::WMGetDPIScaledSize([[maybe_unused]] const MSG& msg)->INT_PTR {
 	//This message is sent to top-level windows with a DPI_AWARENESS_CONTEXT
 	//of Per Monitor v2 before a WM_DPICHANGED message is sent.
@@ -515,7 +525,7 @@ auto CHexDlgBkmMgr::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_WndBtnHex.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_BKMMGR_CHK_HEX));
 	m_WndBtnTT.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_BKMMGR_CHK_TT));
 
-	m_ListEx.Create({ .hWndParent { m_Wnd }, .uID { IDC_HEXCTRL_BKMMGR_LIST }, .flSizeFontList { 10.F },
+	m_ListEx.Create({ .hWndParent { m_Wnd }, .pVirtual { this }, .uID { IDC_HEXCTRL_BKMMGR_LIST }, .flSizeFontList { 10.F },
 		.flSizeFontHdr { 10.F }, .fDialogCtrl { true }, .fSortable { true } });
 	m_ListEx.SetExtendedStyle(LVS_EX_HEADERDRAGDROP | LVS_EX_FULLROWSELECT);
 	const auto flDPIScale = GDIUT::GetDPIScaleForHWND(m_ListEx);
@@ -546,15 +556,6 @@ auto CHexDlgBkmMgr::WMInitDialog(const MSG& msg)->INT_PTR {
 	return TRUE;
 }
 
-auto CHexDlgBkmMgr::WMMeasureItem(const MSG& msg)->INT_PTR {
-	const auto pMIS = reinterpret_cast<LPMEASUREITEMSTRUCT>(msg.lParam);
-	if (pMIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_BKMMGR_LIST)) {
-		m_ListEx.MeasureItem(pMIS);
-	}
-
-	return TRUE;
-}
-
 auto CHexDlgBkmMgr::WMNotify(const MSG& msg)->INT_PTR {
 	const auto pNMHDR = reinterpret_cast<NMHDR*>(msg.lParam);
 	switch (pNMHDR->idFrom) {
@@ -565,7 +566,6 @@ auto CHexDlgBkmMgr::WMNotify(const MSG& msg)->INT_PTR {
 		case LVN_ITEMCHANGED: WMNotifyListItemChanged(pNMHDR); return TRUE;
 		case NM_DBLCLK: WMNotifyListDblClick(pNMHDR); return TRUE;
 		case NM_RCLICK: WMNotifyListRClick(pNMHDR); return TRUE;
-		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); return TRUE;
 		case LISTEX::LISTEX_MSG_SETDATA: WMNotifyListSetData(pNMHDR); return TRUE;
 		default:
 			break;
@@ -662,28 +662,6 @@ void CHexDlgBkmMgr::WMNotifyListDblClick(NMHDR* pNMHDR) {
 	UpdateBkm(bkmUpdated);
 }
 
-void CHexDlgBkmMgr::WMNotifyListGetColor(NMHDR* pNMHDR) {
-	const auto pLCI = reinterpret_cast<LISTEX::PLISTEXCOLORINFO>(pNMHDR);
-	if (pLCI->iItem < 0) { return; }
-
-	switch (pLCI->iSubItem) {
-	case 4: //Bk color.
-		if (const auto pBkm = GetByIndex(pLCI->iItem); pBkm != nullptr) {
-			pLCI->stClr.clrBk = pBkm->stClr.clrBk;
-			return;
-		}
-		break;
-	case 5: //Text color.
-		if (const auto pBkm = GetByIndex(pLCI->iItem); pBkm != nullptr) {
-			pLCI->stClr.clrBk = pBkm->stClr.clrText;
-			return;
-		}
-		break;
-	default:
-		break;
-	}
-}
-
 void CHexDlgBkmMgr::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 	const auto pNMDI = reinterpret_cast<NMLVDISPINFOW*>(pNMHDR);
 	const auto pItem = &pNMDI->item;
@@ -764,7 +742,7 @@ void CHexDlgBkmMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 			return;
 		}
 
-		const auto optOffset = stn::StrToUInt64(pLDI->pwszData);
+		const auto optOffset = stn::StrToUInt64(pLDI->wstrData);
 		if (!optOffset) {
 			::MessageBoxW(m_Wnd, L"Invalid offset format.", L"Format error", MB_ICONERROR);
 			return;
@@ -786,7 +764,7 @@ void CHexDlgBkmMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 			return;
 		}
 
-		const auto optSize = stn::StrToUInt64(pLDI->pwszData);
+		const auto optSize = stn::StrToUInt64(pLDI->wstrData);
 		if (!optSize) {
 			::MessageBoxW(m_Wnd, L"Invalid size format.", L"Format error", MB_ICONERROR);
 			return;
@@ -808,11 +786,11 @@ void CHexDlgBkmMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 		break;
 	}
 	case 3: { //Description.
-		if (bkmUpdated.wstrDesc == pLDI->pwszData) {
+		if (bkmUpdated.wstrDesc == pLDI->wstrData) {
 			return;
 		}
 
-		bkmUpdated.wstrDesc = pLDI->pwszData;
+		bkmUpdated.wstrDesc = pLDI->wstrData;
 		break;
 	}
 	default:

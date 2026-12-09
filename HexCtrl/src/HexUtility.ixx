@@ -1702,16 +1702,58 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		HWND m_hWnd { };
 	};
 
+	class CBackBufferDC final {
+	public:
+		CBackBufferDC() = default;
+		CBackBufferDC(const CBackBufferDC&) = delete;
+		CBackBufferDC& operator=(const CBackBufferDC&) = delete;
+		~CBackBufferDC() { Release(); }
+		[[nodiscard]] auto Prepare(HDC hDCOrig, int iWidth, int iHeight) -> HDC {
+			if (m_hDC == nullptr) {
+				m_hDC = ::CreateCompatibleDC(hDCOrig);
+				assert(m_hDC != nullptr);
+			}
+
+			if (m_hBmp == nullptr || iWidth > m_size.cx || iHeight > m_size.cy) {
+				if (m_hBmp != nullptr) {
+					::SelectObject(m_hDC, m_hOldBmp);
+					::DeleteObject(m_hBmp);
+					m_hBmp = nullptr;
+				}
+				m_hBmp = ::CreateCompatibleBitmap(hDCOrig, iWidth, iHeight);
+				assert(m_hBmp != nullptr);
+				m_hOldBmp = ::SelectObject(m_hDC, m_hBmp);
+				m_size = { .cx { iWidth }, .cy { iHeight } };
+			}
+
+			return m_hDC;
+		}
+		void Release() {
+			if (m_hDC != nullptr) {
+				if (m_hBmp != nullptr) {
+					::SelectObject(m_hDC, m_hOldBmp);
+					::DeleteObject(m_hBmp);
+					m_hBmp = nullptr;
+					m_hOldBmp = nullptr;
+				}
+				::DeleteDC(m_hDC);
+				m_hDC = nullptr;
+			}
+			m_size = { };
+		}
+	private:
+		HDC m_hDC { };
+		HBITMAP m_hBmp { };
+		HGDIOBJ m_hOldBmp { };
+		SIZE m_size { };
+	};
+
 	class CMemDC final : public CDC {
 	public:
-		CMemDC(HDC hDC, RECT rc) : m_hDCOrig(hDC), m_rc(rc) {
-			m_hDC = ::CreateCompatibleDC(m_hDCOrig);
-			assert(m_hDC != nullptr);
+		CMemDC(HDC hDC, RECT rc, CBackBufferDC& buf) : m_hDCOrig(hDC), m_rc(rc) {
 			const auto iWidth = m_rc.right - m_rc.left;
 			const auto iHeight = m_rc.bottom - m_rc.top;
-			m_hBmp = ::CreateCompatibleBitmap(m_hDCOrig, iWidth, iHeight);
-			assert(m_hBmp != nullptr);
-			m_hOldBmp = ::SelectObject(m_hDC, m_hBmp);
+			m_hDC = buf.Prepare(m_hDCOrig, iWidth, iHeight);
 			::SetViewportOrgEx(m_hDC, -m_rc.left, -m_rc.top, nullptr);
 		}
 		CMemDC(const CMemDC&) = delete;
@@ -1721,14 +1763,9 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 			const auto iHeight = m_rc.bottom - m_rc.top;
 			::SetViewportOrgEx(m_hDC, 0, 0, nullptr); //Restore back to {0, 0}.
 			::BitBlt(m_hDCOrig, m_rc.left, m_rc.top, iWidth, iHeight, m_hDC, 0, 0, SRCCOPY);
-			::SelectObject(m_hDC, m_hOldBmp);
-			::DeleteObject(m_hBmp);
-			::DeleteDC(m_hDC);
 		}
 	private:
 		HDC m_hDCOrig { };
-		HBITMAP m_hBmp { };
-		HGDIOBJ m_hOldBmp { }; //To prevent any resource leaking.
 		RECT m_rc { };
 	};
 

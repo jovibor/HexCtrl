@@ -136,9 +136,7 @@ namespace HEXCTRL::INTERNAL {
 		auto WMCommand(const MSG& msg) -> INT_PTR;
 		auto WMCtlColorStatic(const MSG& msg) -> INT_PTR;
 		auto WMDestroy() -> INT_PTR;
-		auto WMDrawItem(const MSG& msg) -> INT_PTR;
 		auto WMInitDialog(const MSG& msg) -> INT_PTR;
-		auto WMMeasureItem(const MSG& msg) -> INT_PTR;
 		auto WMMouseActivate(const MSG& msg) -> INT_PTR;
 		auto WMNotify(const MSG& msg) -> INT_PTR;
 		void WMNotifyList(NMHDR* pNMHDR);
@@ -387,9 +385,7 @@ auto CHexDlgSearch::ProcessMsg(const MSG& msg)->INT_PTR {
 	case WM_COMMAND: return WMCommand(msg);
 	case WM_CTLCOLORSTATIC: return WMCtlColorStatic(msg);
 	case WM_DESTROY: return WMDestroy();
-	case WM_DRAWITEM: return WMDrawItem(msg);
 	case WM_INITDIALOG: return WMInitDialog(msg);
-	case WM_MEASUREITEM: return WMMeasureItem(msg);
 	case WM_MOUSEACTIVATE: return WMMouseActivate(msg);
 	case WM_NOTIFY: return WMNotify(msg);
 	default:
@@ -1931,16 +1927,6 @@ auto CHexDlgSearch::WMDestroy()->INT_PTR {
 	return TRUE;
 }
 
-auto CHexDlgSearch::WMDrawItem(const MSG& msg)->INT_PTR {
-	const auto pDIS = reinterpret_cast<LPDRAWITEMSTRUCT>(msg.lParam);
-	if (pDIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_SEARCH_LIST)) {
-		m_ListEx.DrawItem(pDIS);
-		return TRUE;
-	}
-
-	return FALSE;
-}
-
 auto CHexDlgSearch::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_Wnd.Attach(msg.hwnd);
 	m_WndStatResult.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_SEARCH_STAT_RESULT));
@@ -2021,16 +2007,6 @@ auto CHexDlgSearch::WMInitDialog(const MSG& msg)->INT_PTR {
 	UpdateTTState();
 
 	return TRUE;
-}
-
-auto CHexDlgSearch::WMMeasureItem(const MSG& msg)->INT_PTR {
-	const auto pMIS = reinterpret_cast<LPMEASUREITEMSTRUCT>(msg.lParam);
-	if (pMIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_SEARCH_LIST)) {
-		m_ListEx.MeasureItem(pMIS);
-		return TRUE;
-	}
-
-	return FALSE;
 }
 
 auto CHexDlgSearch::WMMouseActivate([[maybe_unused]] const MSG& msg)->INT_PTR {

@@ -138,9 +138,9 @@ void CMFCDialogDlg::FileOpen(std::wstring_view wsvPath, bool fResolveLnk) {
 	}
 
 	m_fFileOpen = true;
-	LARGE_INTEGER stFileSize;
-	::GetFileSizeEx(m_hFile, &stFileSize);
-	m_hds.spnData = { static_cast<std::byte*>(m_lpBase), static_cast<std::size_t>(stFileSize.QuadPart) };
+	LARGE_INTEGER fs;
+	::GetFileSizeEx(m_hFile, &fs);
+	m_hds.spnData = { static_cast<std::byte*>(m_lpBase), static_cast<std::size_t>(fs.QuadPart) };
 	m_hds.fMutable = IsRW();
 	m_pHexDlg->SetData(m_hds);
 	if (m_pHexPopup->IsCreated()) {

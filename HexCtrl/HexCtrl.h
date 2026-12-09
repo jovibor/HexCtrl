@@ -129,7 +129,7 @@ namespace HEXCTRL {
 	public:
 		virtual ~IHexVirtData() = default;
 		virtual void OnHexGetData(HEXDATAINFO&) = 0; //Data to get.
-		virtual void OnHexGetOffset(HEXDATAINFO& hdi, bool fGetVirt) = 0; //Offset<->VirtOffset conversion.
+		virtual void OnHexGetOffset(HEXDATAINFO&, bool fGetVirt) = 0; //Offset<->VirtOffset conversion.
 		virtual void OnHexSetData(const HEXDATAINFO&) = 0; //Data to set, if mutable.
 	};
 

@@ -20,7 +20,7 @@ export module HEXCTRL:CHexDlgDataInterp;
 import :HexUtility;
 
 namespace HEXCTRL::INTERNAL {
-	class CHexDlgDataInterp final {
+	class CHexDlgDataInterp final : LISTEX::IListExVirtual {
 	public:
 		void ClearData();
 		void CreateDlg()const;
@@ -51,6 +51,7 @@ namespace HEXCTRL::INTERNAL {
 		void OnCancel();
 		void OnCheckHex();
 		void OnCheckBigEndian();
+		auto OnListExGetColors(HWND hWnd, int iItem, int iSubItem) -> std::optional<LISTEX::LISTEXCOLOR> override;
 		void RedrawHexCtrl()const;
 		[[nodiscard]] bool SetDataBinary(std::wstring_view wsv)const;
 		template<ut::TSize1248 T>
@@ -97,14 +98,11 @@ namespace HEXCTRL::INTERNAL {
 		auto WMCommand(const MSG& msg) -> INT_PTR;
 		auto WMDestroy() -> INT_PTR;
 		auto WMDPIChanged(const MSG& msg) -> INT_PTR;
-		auto WMDrawItem(const MSG& msg) -> INT_PTR;
 		auto WMGetDPIScaledSize(const MSG& msg) -> INT_PTR;
 		auto WMInitDialog(const MSG& msg) -> INT_PTR;
-		auto WMMeasureItem(const MSG& msg) -> INT_PTR;
 		auto WMMouseActivate(const MSG& msg) -> INT_PTR;
 		auto WMNotify(const MSG& msg) -> INT_PTR;
 		void WMNotifyListEditBegin(NMHDR* pNMHDR);
-		void WMNotifyListGetColor(NMHDR* pNMHDR);
 		void WMNotifyListGetDispInfo(NMHDR* pNMHDR);
 		void WMNotifyListItemChanged(NMHDR* pNMHDR);
 		void WMNotifyListSetData(NMHDR* pNMHDR);
@@ -250,10 +248,8 @@ auto CHexDlgDataInterp::ProcessMsg(const MSG& msg)->INT_PTR {
 	case WM_CLOSE: return WMClose();
 	case WM_DESTROY: return WMDestroy();
 	case WM_DPICHANGED: return WMDPIChanged(msg);
-	case WM_DRAWITEM: return WMDrawItem(msg);
 	case WM_GETDPISCALEDSIZE: return WMGetDPIScaledSize(msg);
 	case WM_INITDIALOG: return WMInitDialog(msg);
-	case WM_MEASUREITEM: return WMMeasureItem(msg);
 	case WM_MOUSEACTIVATE: return WMMouseActivate(msg);
 	case WM_NOTIFY: return WMNotify(msg);
 	default:
@@ -338,6 +334,24 @@ void CHexDlgDataInterp::OnCheckHex() {
 
 void CHexDlgDataInterp::OnCheckBigEndian() {
 	OnCheckHex(); //They are the same.
+}
+
+auto CHexDlgDataInterp::OnListExGetColors(HWND hWnd, int iItem, int iSubItem)->std::optional<LISTEX::LISTEXCOLOR> {
+	if (iItem < 0 || iSubItem < 0 || hWnd != m_ListEx || iItem >= static_cast<int>(m_vecData.size())) {
+		return std::nullopt;
+	}
+
+	const auto pField = GetListData(iItem);
+
+	if (pField->eName == EName::NAME_BINARY) {
+		return LISTEX::LISTEXCOLOR { .clrBk { RGB(240, 255, 255) } };
+	}
+
+	if (!pField->fAllowEdit) {
+		return LISTEX::LISTEXCOLOR { .clrBk { RGB(245, 245, 245) } };
+	}
+
+	return std::nullopt;
 }
 
 void CHexDlgDataInterp::RedrawHexCtrl()const {
@@ -534,15 +548,17 @@ bool CHexDlgDataInterp::SetDataSYSTEMTIME(std::wstring_view wsv)const {
 }
 
 bool CHexDlgDataInterp::SetDataGUID(std::wstring_view wsv)const {
-	if (wsv.size() != 38) //{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}
+	if (wsv.size() != 38) { //{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}
 		return false;
+	}
 
 	wchar_t szGuid[39] { };
 	std::ranges::copy(wsv, szGuid);
 
 	GUID guid;
-	if (::IIDFromString(szGuid, &guid) != S_OK)
+	if (::IIDFromString(szGuid, &guid) != S_OK) {
 		return false;
+	}
 
 	if (IsBigEndian()) {
 		guid = ut::ByteSwap(guid);
@@ -1223,15 +1239,6 @@ auto CHexDlgDataInterp::WMDPIChanged([[maybe_unused]] const MSG& msg)->INT_PTR {
 	return 0;
 }
 
-auto CHexDlgDataInterp::WMDrawItem(const MSG& msg)->INT_PTR {
-	const auto pDIS = reinterpret_cast<LPDRAWITEMSTRUCT>(msg.lParam);
-	if (pDIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_DATAINTERP_LIST)) {
-		m_ListEx.DrawItem(pDIS);
-	}
-
-	return TRUE;
-}
-
 auto CHexDlgDataInterp::WMGetDPIScaledSize([[maybe_unused]] const MSG& msg)->INT_PTR {
 	//This message is sent to top-level windows with a DPI_AWARENESS_CONTEXT
 	//of Per Monitor v2 before a WM_DPICHANGED message is sent.
@@ -1268,7 +1275,7 @@ auto CHexDlgDataInterp::WMInitDialog(const MSG& msg)->INT_PTR {
 	};
 	m_vecData = std::move(vecData);
 
-	m_ListEx.Create({ .hWndParent { m_Wnd }, .uID { IDC_HEXCTRL_DATAINTERP_LIST }, .fDialogCtrl { true } });
+	m_ListEx.Create({ .hWndParent { m_Wnd }, .pVirtual { this }, .uID { IDC_HEXCTRL_DATAINTERP_LIST }, .fDialogCtrl { true } });
 	m_ListEx.SetExtendedStyle(LVS_EX_HEADERDRAGDROP | LVS_EX_FULLROWSELECT);
 	const auto flDPIScale = GDIUT::GetDPIScaleForHWND(m_ListEx);
 	m_ListEx.InsertColumn(0, L"Data type", LVCFMT_LEFT, std::lround(143 * flDPIScale));
@@ -1283,15 +1290,6 @@ auto CHexDlgDataInterp::WMInitDialog(const MSG& msg)->INT_PTR {
 
 	UpdateDateTimeFormat();
 	UpdateListData();
-
-	return TRUE;
-}
-
-auto CHexDlgDataInterp::WMMeasureItem(const MSG& msg)->INT_PTR {
-	const auto pMIS = reinterpret_cast<LPMEASUREITEMSTRUCT>(msg.lParam);
-	if (pMIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_DATAINTERP_LIST)) {
-		m_ListEx.MeasureItem(pMIS);
-	}
 
 	return TRUE;
 }
@@ -1314,7 +1312,6 @@ auto CHexDlgDataInterp::WMNotify(const MSG& msg)->INT_PTR {
 		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); return TRUE;
 		case LVN_ITEMCHANGED: WMNotifyListItemChanged(pNMHDR); return TRUE;
 		case LISTEX::LISTEX_MSG_EDITBEGIN: WMNotifyListEditBegin(pNMHDR); return TRUE;
-		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); return TRUE;
 		case LISTEX::LISTEX_MSG_SETDATA: WMNotifyListSetData(pNMHDR); return TRUE;
 		default: break;
 		}
@@ -1329,37 +1326,18 @@ void CHexDlgDataInterp::WMNotifyListEditBegin(NMHDR* pNMHDR) {
 	const auto pLDI = reinterpret_cast<LISTEX::PLISTEXDATAINFO>(pNMHDR);
 	const auto iItem = pLDI->iItem;
 	const auto iSubItem = pLDI->iSubItem;
-	if (iItem < 0 || iSubItem < 0 || iItem >= static_cast<int>(m_vecData.size()))
+	if (iItem < 0 || iSubItem != 1 || iItem >= static_cast<int>(m_vecData.size())) {
+		pLDI->fAllowEdit = false;
 		return;
+	}
 
 	const auto pField = GetListData(iItem);
 	pLDI->fAllowEdit = m_pHexCtrl->IsDataSet() ? pField->fAllowEdit : false;
 	if (pLDI->fAllowEdit && (pField->eName == EName::NAME_UTF8 || pField->eName == EName::NAME_UTF16)) {
 		GDIUT::CWndEdit(pLDI->hWndEdit).SetCueBanner(L"Enter Unicode character:", true);
-		if (const auto u = pField->wstrValue.find(L" (U+");	u != std::wstring::npos
-			&& pLDI->pwszData != nullptr && u < std::wcslen(pLDI->pwszData)) {
-			pLDI->pwszData[u] = L'\0'; //Null terminating the buffer to not show the "(U+...)" part in the edit box.
+		if (const auto u = pField->wstrValue.find(L" (U+");	u != std::wstring::npos) {
+			pLDI->wstrData = pField->wstrValue.substr(0, u); //To not show the "(U+...)" part in the edit box.
 		}
-	}
-}
-
-void CHexDlgDataInterp::WMNotifyListGetColor(NMHDR* pNMHDR) {
-	const auto pLCI = reinterpret_cast<LISTEX::PLISTEXCOLORINFO>(pNMHDR);
-	const auto iItem = pLCI->iItem;
-	const auto iSubItem = pLCI->iSubItem;
-	if (iItem < 0 || iSubItem < 0 || iItem >= static_cast<int>(m_vecData.size()))
-		return;
-
-	const auto pField = GetListData(iItem);
-
-	if (pField->eName == EName::NAME_BINARY) {
-		pLCI->stClr.clrBk = RGB(240, 255, 255);
-		return;
-	}
-
-	if (!pField->fAllowEdit) {
-		pLCI->stClr.clrBk = RGB(245, 245, 245);
-		return;
 	}
 }
 
@@ -1420,7 +1398,7 @@ void CHexDlgDataInterp::WMNotifyListSetData(NMHDR* pNMHDR) {
 	const auto pListDataInfo = reinterpret_cast<LISTEX::PLISTEXDATAINFO>(pNMHDR);
 	const auto iItem = pListDataInfo->iItem;
 	if (!m_pHexCtrl->IsCreated() || !m_pHexCtrl->IsDataSet() || !m_pHexCtrl->IsMutable()
-		|| pListDataInfo->pwszData == nullptr || iItem < 0 || iItem >= static_cast<int>(m_vecData.size())) {
+		|| pListDataInfo->wstrData.empty() || iItem < 0 || iItem >= static_cast<int>(m_vecData.size())) {
 		return;
 	}
 
@@ -1431,7 +1409,7 @@ void CHexDlgDataInterp::WMNotifyListSetData(NMHDR* pNMHDR) {
 		return;
 	}
 
-	const std::wstring_view wsv = pListDataInfo->pwszData;
+	const std::wstring_view wsv = pListDataInfo->wstrData;
 
 	using enum EName;
 	bool fSuccess { false };

@@ -19,7 +19,7 @@ export module HEXCTRL:CHexDlgCodepage;
 import :HexUtility;
 
 namespace HEXCTRL::INTERNAL {
-	class CHexDlgCodepage final {
+	class CHexDlgCodepage final : LISTEX::IListExVirtual {
 	public:
 		void AddCP(std::wstring_view wsv);
 		void CreateDlg()const;
@@ -35,16 +35,15 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetHexCtrl()const -> IHexCtrl*;
 		[[nodiscard]] bool IsNoEsc()const;
 		void OnCancel();
+		auto OnListExGetColors(HWND hWnd, int iItem, int iSubItem) -> std::optional<LISTEX::LISTEXCOLOR> override;
 		void UpdateListSelection(bool fEnsureVisible = true);
 		auto WMActivate(const MSG& msg) -> INT_PTR;
 		auto WMClose() -> INT_PTR;
 		auto WMCommand(const MSG& msg) -> INT_PTR;
 		auto WMDestroy() -> INT_PTR;
 		auto WMDPIChanged(const MSG& msg) -> INT_PTR;
-		auto WMDrawItem(const MSG& msg) -> INT_PTR;
 		auto WMGetDPIScaledSize(const MSG& msg) -> INT_PTR;
 		auto WMInitDialog(const MSG& msg) -> INT_PTR;
-		auto WMMeasureItem(const MSG& msg) -> INT_PTR;
 		auto WMMouseActivate(const MSG& msg) -> INT_PTR;
 		auto WMNotify(const MSG& msg) -> INT_PTR;
 		void WMNotifyListColumnClick();
@@ -113,10 +112,8 @@ auto CHexDlgCodepage::ProcessMsg(const MSG& msg)->INT_PTR {
 	case WM_COMMAND: return WMCommand(msg);
 	case WM_DESTROY: return WMDestroy();
 	case WM_DPICHANGED: return WMDPIChanged(msg);
-	case WM_DRAWITEM: return WMDrawItem(msg);
 	case WM_GETDPISCALEDSIZE: return WMGetDPIScaledSize(msg);
 	case WM_INITDIALOG: return WMInitDialog(msg);
-	case WM_MEASUREITEM: return WMMeasureItem(msg);
 	case WM_MOUSEACTIVATE: return WMMouseActivate(msg);
 	case WM_NOTIFY: return WMNotify(msg);
 	default:
@@ -166,6 +163,14 @@ void CHexDlgCodepage::OnCancel() {
 		return;
 
 	WMClose();
+}
+
+auto CHexDlgCodepage::OnListExGetColors(HWND hWnd, int iItem, [[maybe_unused]] int iSubItem)-> std::optional<LISTEX::LISTEXCOLOR> {
+	if (iItem > 1 || hWnd != m_ListEx || static_cast<std::size_t>(iItem) >= m_vecCodePage.size()) {
+		return std::nullopt;
+	}
+
+	return LISTEX::LISTEXCOLOR { .clrBk { RGB(245, 245, 245) }, .clrText { RGB(0, 0, 0) } };
 }
 
 void CHexDlgCodepage::UpdateListSelection(bool fEnsureVisible) {
@@ -219,15 +224,6 @@ auto CHexDlgCodepage::WMDPIChanged([[maybe_unused]] const MSG& msg)->INT_PTR {
 	return 0;
 }
 
-auto CHexDlgCodepage::WMDrawItem(const MSG& msg)->INT_PTR {
-	const auto pDIS = reinterpret_cast<LPDRAWITEMSTRUCT>(msg.lParam);
-	if (pDIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_CODEPAGE_LIST)) {
-		m_ListEx.DrawItem(pDIS);
-	}
-
-	return TRUE;
-}
-
 auto CHexDlgCodepage::WMGetDPIScaledSize([[maybe_unused]] const MSG& msg)->INT_PTR {
 	//This message is sent to top-level windows with a DPI_AWARENESS_CONTEXT
 	//of Per Monitor v2 before a WM_DPICHANGED message is sent.
@@ -240,7 +236,7 @@ auto CHexDlgCodepage::WMGetDPIScaledSize([[maybe_unused]] const MSG& msg)->INT_P
 
 auto CHexDlgCodepage::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_Wnd.Attach(msg.hwnd);
-	m_ListEx.Create({ .hWndParent { m_Wnd }, .uID { IDC_HEXCTRL_CODEPAGE_LIST }, .flSizeFontList { 10.F },
+	m_ListEx.Create({ .hWndParent { m_Wnd }, .pVirtual { this }, .uID { IDC_HEXCTRL_CODEPAGE_LIST }, .flSizeFontList { 10.F },
 		.flSizeFontHdr { 9.F }, .fDialogCtrl { true }, .fSortable { true }, .fLinks { true } });
 	m_ListEx.SetExtendedStyle(LVS_EX_HEADERDRAGDROP | LVS_EX_FULLROWSELECT);
 	const auto flDPIScale = GDIUT::GetDPIScaleForHWND(m_ListEx);
@@ -262,15 +258,6 @@ auto CHexDlgCodepage::WMInitDialog(const MSG& msg)->INT_PTR {
 	return TRUE;
 }
 
-auto CHexDlgCodepage::WMMeasureItem(const MSG& msg)->INT_PTR {
-	const auto pMIS = reinterpret_cast<LPMEASUREITEMSTRUCT>(msg.lParam);
-	if (pMIS->CtlID == static_cast<UINT>(IDC_HEXCTRL_CODEPAGE_LIST)) {
-		m_ListEx.MeasureItem(pMIS);
-	}
-
-	return TRUE;
-}
-
 auto CHexDlgCodepage::WMMouseActivate([[maybe_unused]] const MSG& msg)->INT_PTR {
 	return MA_ACTIVATE;
 }
@@ -280,7 +267,6 @@ auto CHexDlgCodepage::WMNotify(const MSG& msg)->INT_PTR {
 	if (pNMHDR->idFrom == IDC_HEXCTRL_CODEPAGE_LIST) {
 		switch (pNMHDR->code) {
 		case LVN_COLUMNCLICK: WMNotifyListColumnClick(); return TRUE;
-		case LISTEX::LISTEX_MSG_GETCOLOR: WMNotifyListGetColor(pNMHDR); return TRUE;
 		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); return TRUE;
 		case LVN_ITEMCHANGED: WMNotifyListItemChanged(pNMHDR); return TRUE;
 		case LISTEX::LISTEX_MSG_LINKCLICK: WMNotifyListLinkClick(pNMHDR); return TRUE;
@@ -289,14 +275,6 @@ auto CHexDlgCodepage::WMNotify(const MSG& msg)->INT_PTR {
 	}
 
 	return FALSE;
-}
-
-void CHexDlgCodepage::WMNotifyListGetColor(NMHDR* pNMHDR) {
-	const auto pLCI = reinterpret_cast<LISTEX::PLISTEXCOLORINFO>(pNMHDR);
-	if (pLCI->iItem > 1 || static_cast<std::size_t>(pLCI->iItem) >= m_vecCodePage.size())
-		return;
-
-	pLCI->stClr = { RGB(245, 245, 245), RGB(0, 0, 0) };
 }
 
 void CHexDlgCodepage::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
@@ -340,7 +318,7 @@ void CHexDlgCodepage::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 
 void CHexDlgCodepage::WMNotifyListLinkClick(NMHDR* pNMHDR) {
 	const auto pLLI = reinterpret_cast<LISTEX::PLISTEXLINKINFO>(pNMHDR);
-	::ShellExecuteW(nullptr, L"open", pLLI->pwszText, nullptr, nullptr, SW_SHOWNORMAL);
+	::ShellExecuteW(nullptr, L"open", pLLI->wstrLinkText.data(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 void CHexDlgCodepage::WMNotifyListColumnClick() {
