@@ -192,7 +192,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetCodepage(int iCodepage)override;
 		void SetColors(const HEXCOLORS& hc)override;
 		bool SetConfig(std::wstring_view wsvPath)override;
-		void SetData(const HEXDATA& hd, bool fAdjust)override;
+		void SetData(const HEXDATA& hd)override;
 		void SetDateInfo(DWORD dwFormat, wchar_t wchSepar)override;
 		void SetDlgProperties(EHexWnd eWnd, std::uint64_t u64Flags)override;
 		void SetFont(const LOGFONTW& lf, bool fMain = true)override;
@@ -881,7 +881,7 @@ void CHexCtrl::ExecuteCmd(EHexCmd eCmd) {
 	}
 }
 
-int CHexCtrl::GetActualWidth()const {
+auto CHexCtrl::GetActualWidth()const->int {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
 	return m_iFourthVertLinePx + 1; //+1px is the Pen width the line was drawn with.
@@ -919,7 +919,7 @@ auto CHexCtrl::GetCharsExtraSpace()const->DWORD {
 	return m_dwCharsExtraSpace;
 }
 
-int CHexCtrl::GetCodepage()const {
+auto CHexCtrl::GetCodepage()const->int {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
 	return m_iCodePage;
@@ -1457,11 +1457,11 @@ bool CHexCtrl::SetConfig(std::wstring_view wsvPath) {
 	return SetConfigImpl(wsvPath);
 }
 
-void CHexCtrl::SetData(const HEXDATA& hd, bool fAdjust) {
+void CHexCtrl::SetData(const HEXDATA& hd) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (hd.spnData.empty()) { ut::DBG_REPORT(L"Data size can't be zero."); return; }
 
-	if (fAdjust) {
+	if (hd.fAdjust) {
 		if (!IsDataSetImpl()) {
 			ut::DBG_REPORT(L"Nothing to adjust, data must be set first.");
 			return;
@@ -1482,23 +1482,23 @@ void CHexCtrl::SetData(const HEXDATA& hd, bool fAdjust) {
 	}
 
 	m_stData = hd;
-	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, 1024UL * 64UL); //Minimum cache size for VirtualData mode.
+	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, 1024U * 64U); //Minimum cache size for VirtualData mode.
 
-	const auto ullDataSize = hd.pHexVirtData ?
-		(std::max)(hd.ullMaxVirtOffset, static_cast<std::uint64_t>(hd.spnData.size())) : hd.spnData.size();
-	if (ullDataSize <= 0xFFFFFFFFUL) {
+	const auto u64DataSize = hd.pHexVirtData ?
+		(std::max)(hd.u64MaxVirtOffset, static_cast<std::uint64_t>(hd.spnData.size())) : hd.spnData.size();
+	if (u64DataSize <= 0xFFFFFFFFUL) {
 		m_dwDigitsOffsetDec = 10UL;
 		m_dwDigitsOffsetHex = 8UL;
 	}
-	else if (ullDataSize <= 0xFFFFFFFFFFUL) {
+	else if (u64DataSize <= 0xFFFFFFFFFFUL) {
 		m_dwDigitsOffsetDec = 13UL;
 		m_dwDigitsOffsetHex = 10UL;
 	}
-	else if (ullDataSize <= 0xFFFFFFFFFFFFUL) {
+	else if (u64DataSize <= 0xFFFFFFFFFFFFUL) {
 		m_dwDigitsOffsetDec = 15UL;
 		m_dwDigitsOffsetHex = 12UL;
 	}
-	else if (ullDataSize <= 0xFFFFFFFFFFFFFFUL) {
+	else if (u64DataSize <= 0xFFFFFFFFFFFFFFUL) {
 		m_dwDigitsOffsetDec = 17UL;
 		m_dwDigitsOffsetHex = 14UL;
 	}
@@ -2849,7 +2849,7 @@ void CHexCtrl::DrawHexText(HDC hDC, std::uint64_t u64StartLine, int iLines, std:
 	const auto u64StartOffset = u64StartLine * dwCapacity;
 	const auto rcTextClip = GetRectTextClipArea();
 	std::size_t uzIndexToPrint { 0 };
-	HEXCOLOR clrMain;
+	HEXCOLOR clrMain { .clrBk { m_stColors.clrBkHex }, .clrText { m_stColors.clrFontHex } };
 	GDIUT::CDC dc(hDC);
 	dc.SelectObject(m_hFntMain);
 	COLORREF clrBkLast { CLR_INVALID };

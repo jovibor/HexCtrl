@@ -771,10 +771,10 @@ For default values see the [`IDR_HEXCTRL_JSON_KEYBIND.json`](https://github.com/
 
 ### [](#)SetData
 ```cpp
-void SetData(const HEXDATA& hd, bool fAdjust = false);
+void SetData(const HEXDATA& hd);
 ```
 Main method to set data for **HexCtrl**. It takes [`HEXDATA`](#hexdata) struct as an argument.  
-The `fAdjust` flag when set to `true` allows adjusting already set data. For example to switch between [virtual](#virtual-data-mode) and normal data modes.
+When `HEXDATA::fAdjust` is set to `true`, it adjusts already set data without resetting view state (such as caret position, scroll position, selection, and bookmarks)—for example, to switch between [virtual](#virtual-data-mode) and normal data modes.
 
 ### [](#)SetDateInfo
 ```cpp
@@ -991,16 +991,21 @@ struct HEXDATA {
     SpanByte        spnData;                    //Data span to display.
     IHexVirtData*   pHexVirtData { };           //Pointer for VirtualData mode.
     IHexVirtColors* pHexVirtColors { };         //Pointer for Custom Colors class.
-    std::uint64_t   ullMaxVirtOffset { };       //Maximum virtual offset.
+    std::uint64_t   u64MaxVirtOffset { };       //Maximum virtual offset.
     DWORD           dwCacheSize { 0x800000UL }; //Data cache size for VirtualData mode.
     bool            fMutable { false };         //Is data mutable or read-only.
     bool            fHighLatency { false };     //Do not redraw until scroll thumb is released.
+    bool            fAdjust { false };          //Adjust existing data without resetting view state.
 };
 ```
 #### Members:
-**std::uint64_t ullMaxVirtOffset**  
+**std::uint64_t u64MaxVirtOffset**  
 
 Used to set maximum virtual data offset in virtual data mode. This is needed for the offset digits amount calculation.
+
+**bool fAdjust**  
+
+When set to `true`, updates the active `HEXDATA` configuration while preserving the current caret position, scroll state, selection, and bookmarks (requires data of the same size to already be set).
 
 ### [](#)HEXDATAINFO
 Struct for a data information used in [`IHexVirtData`](#virtual-data-mode).

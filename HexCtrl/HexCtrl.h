@@ -313,10 +313,11 @@ namespace HEXCTRL {
 		SpanByte        spnData;                    //Data span to display.
 		IHexVirtData*   pHexVirtData { };           //Pointer for VirtualData mode.
 		IHexVirtColors* pHexVirtColors { };         //Pointer for Custom Colors class.
-		std::uint64_t   ullMaxVirtOffset { };       //Maximum virtual offset.
-		DWORD           dwCacheSize { 0x800000UL }; //Data cache size for VirtualData mode.
+		std::uint64_t   u64MaxVirtOffset { };       //Maximum virtual offset.
+		std::uint32_t   dwCacheSize { 0x800000U };  //Data cache size for VirtualData mode.
 		bool            fMutable { false };         //Is data mutable or read-only.
 		bool            fHighLatency { false };     //Do not redraw until scroll thumb is released.
+		bool            fAdjust { false };          //Adjust existing data without resetting view state.
 	};
 
 	/********************************************************************************************
@@ -458,7 +459,7 @@ namespace HEXCTRL {
 		virtual void SetCodepage(int iCodepage) = 0;           //Codepage for text area.
 		virtual void SetColors(const HEXCOLORS& hc) = 0;       //Set HexCtrl's colors.
 		virtual bool SetConfig(std::wstring_view wsvPath) = 0; //Set configuration file, or "" for defaults.
-		virtual void SetData(const HEXDATA& hd, bool fAdjust = false) = 0; //Main method to set data for HexCtrl.
+		virtual void SetData(const HEXDATA& hd) = 0;           //Main method to set data for HexCtrl.
 		virtual void SetDateInfo(DWORD dwFormat, wchar_t wchSepar) = 0; //Set date format and date separator.
 		virtual void SetDlgProperties(EHexWnd eWnd, std::uint64_t u64Flags) = 0; //Properties for the internal dialogs.
 		virtual void SetFont(const LOGFONTW& lf, bool fMain = true) = 0; //Set main/infobar font.
