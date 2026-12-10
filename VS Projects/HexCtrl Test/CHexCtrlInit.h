@@ -177,27 +177,35 @@ namespace TestHexCtrl {
 	//Mock IHexVirtData implementation backed by GetDataHexCtrl() to test Virtual Data Mode.
 	class CVirtDataTest final : public IHexVirtData {
 	public:
-		void OnHexGetData(HEXDATAINFO& hdi)override {
-			const auto ullOffset = hdi.stHexSpan.ullOffset;
-			const auto ullSize = hdi.stHexSpan.ullSize;
-			if (ullOffset < GetTestDataSize() && ullSize <= (GetTestDataSize() - ullOffset)) {
-				m_vecCache.resize(static_cast<std::size_t>(ullSize));
-				std::memcpy(m_vecCache.data(), GetDataHexCtrl() + ullOffset, m_vecCache.size());
-				hdi.spnData = m_vecCache;
+		auto OnHexGetData(HWND hWnd, HEXSPAN hs) -> SpanByte override {
+			if (hWnd != GetHexCtrl()->GetHWND()) {
+				assert(false);
+				return { };
+			}
+
+			const auto u64Offset = hs.ullOffset;
+			const auto u64Size = hs.ullSize;
+			if (u64Offset < GetTestDataSize() && u64Size <= (GetTestDataSize() - u64Offset)) {
+				m_vecCache.resize(static_cast<std::size_t>(u64Size));
+				std::memcpy(m_vecCache.data(), GetDataHexCtrl() + u64Offset, m_vecCache.size());
+				return m_vecCache;
+			}
+
+			return { };
+		}
+		void OnHexSetData(HWND hWnd, HEXSPAN hs, SpanCByte spnData)override {
+			if (hWnd != GetHexCtrl()->GetHWND()) {
+				assert(false);
+				return;
+			}
+
+			const auto u64Offset = hs.ullOffset;
+			const auto u64Size = hs.ullSize;
+			if (u64Offset < GetTestDataSize() && u64Size <= (GetTestDataSize() - u64Offset)
+				&& spnData.size() >= u64Size) {
+				std::memcpy(GetDataHexCtrl() + u64Offset, spnData.data(), static_cast<std::size_t>(u64Size));
 			}
 		}
-
-		void OnHexGetOffset(HEXDATAINFO&, bool)override { }
-
-		void OnHexSetData(const HEXDATAINFO& hdi)override {
-			const auto ullOffset = hdi.stHexSpan.ullOffset;
-			const auto ullSize = hdi.stHexSpan.ullSize;
-			if (ullOffset < GetTestDataSize() && ullSize <= (GetTestDataSize() - ullOffset)
-				&& hdi.spnData.size() >= ullSize) {
-				std::memcpy(GetDataHexCtrl() + ullOffset, hdi.spnData.data(), static_cast<std::size_t>(ullSize));
-			}
-		}
-
 	private:
 		std::vector<std::byte> m_vecCache; //Simulates separate virtual memory cache buffer.
 	};

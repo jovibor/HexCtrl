@@ -162,7 +162,6 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetGroupSize()const -> DWORD override;
 		[[nodiscard]] auto GetHWND()const -> HWND override;
 		[[nodiscard]] auto GetMenuHandle()const -> HMENU override;
-		[[nodiscard]] auto GetOffset(std::uint64_t u64Offset, bool fGetVirt)const -> std::uint64_t override;
 		[[nodiscard]] auto GetPagesCount()const -> std::uint64_t override;
 		[[nodiscard]] auto GetPagePos()const -> std::uint64_t override;
 		[[nodiscard]] auto GetPageSize()const -> DWORD override;
@@ -183,7 +182,9 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool IsOffsetAsHex()const override;
 		[[nodiscard]] auto IsOffsetVisible(std::uint64_t u64Offset)const -> HEXVISION override;
 		[[nodiscard]] bool IsVirtual()const override;
-		void ModifyData(const HEXMODIFY& hms)override;
+		[[nodiscard]] auto MapFlatToVirtual(std::uint64_t u64OffsetFlat)const -> std::optional<std::uint64_t> override;
+		[[nodiscard]] auto MapVirtualToFlat(std::uint64_t u64OffsetVirt)const -> std::optional<std::uint64_t> override;
+		void ModifyData(const HEXMODIFY& hm)override;
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg)override;
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> LRESULT;
 		void Redraw()override;
@@ -271,7 +272,6 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetDPIScale()const -> float;
 		[[nodiscard]] long GetFontSizeInPixels(bool fMain)const;
 		[[nodiscard]] auto GetHexChars()const -> const wchar_t*;
-		[[nodiscard]] auto GetOffsetImpl(std::uint64_t u64Offset, bool fGetVirt)const -> std::uint64_t;
 		[[nodiscard]] auto GetPagePosImpl()const -> std::uint64_t;
 		[[nodiscard]] auto GetPageSizeImpl()const -> std::uint32_t;
 		[[nodiscard]] auto GetPagesCountImpl()const -> std::uint64_t;
@@ -280,7 +280,6 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetSelectedLines()const -> std::uint64_t;  //Get amount of selected lines.
 		[[nodiscard]] auto GetScrollPageSize()const -> std::uint64_t; //Get the "Page" size of the scroll.
 		[[nodiscard]] auto GetTopLine()const -> std::uint64_t;        //Returns current top line number in view.
-		[[nodiscard]] auto GetVirtualOffset(std::uint64_t u64Offset)const -> std::uint64_t;
 		[[nodiscard]] auto HitTest(POINT pt)const -> std::optional<HEXHITTEST>; //Is any hex chunk withing given point?
 		[[nodiscard]] bool IsCurTextArea()const;               //Whether last focus was set at Text or Hex chunks area.
 		[[nodiscard]] bool IsDataSetImpl()const;               //Internal implementation of the interface IsDataSet method.
@@ -291,11 +290,12 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool IsScrollCursor()const;
 		[[nodiscard]] bool IsVirtualImpl()const;
 		void MakeUndo(SpanCHexSpan spnHexSpan);
-		void ModifyDataOnce(const HEXMODIFY& hms);
-		void ModifyDataOperation(const HEXMODIFY& hms);
-		void ModifyDataRand(const HEXMODIFY& hms);
-		void ModifyDataRepeat(const HEXMODIFY& hms);
-		bool ModifyWorker(const HEXMODIFY& hms, const auto& FuncWorker, SpanCByte spnOper)const; //Main "Modify" method with different workers.
+		void ModifyDataOnce(const HEXMODIFY& hm);
+		void ModifyDataOperation(const HEXMODIFY& hm);
+		void ModifyDataRand(const HEXMODIFY& hm);
+		void ModifyDataRepeat(const HEXMODIFY& hm);
+		bool ModifyWorker(const HEXMODIFY& hm, const auto& FuncWorker, SpanCByte spnOper)const; //Main "Modify" method with different workers.
+		void NotifyVirtualSetData(SpanCByte spnData, const HEXSPAN& hs)const; //Call OnHexSetData if in virtual mode.
 		[[nodiscard]] auto OffsetToWstr(std::uint64_t u64Offset)const -> std::wstring; //Format offset as std::wstring.
 		void OnCaretPosChange(std::uint64_t u64Offset); //On changing caret position.
 		void OnModifyData();                        //When data has been modified.
@@ -320,7 +320,6 @@ namespace HEXCTRL::INTERNAL {
 		void SetCodepageImpl(int iCodepage, bool fRedraw = true, bool fNotify = true);
 		bool SetConfigImpl(std::wstring_view wsvPath);
 		void SetDateInfoImpl(std::uint32_t dwFormat, wchar_t wchSepar);
-		void SetDataVirtual(SpanByte spnData, const HEXSPAN& hss)const; //Sets data (notifies back) in VirtualData mode.
 		void SetFontImpl(const LOGFONTW& lf, bool fMain, bool fRedraw = true, bool fNotify = true);
 		void SetFontSizeInPoints(float flSizePoints, bool fMain); //Set font size in points.
 		void SetGroupSizeImpl(DWORD dwSize, bool fRedraw = true, bool fNotify = true);
@@ -476,7 +475,7 @@ struct CHexCtrl::KEYBIND { //Key bindings.
 };
 
 struct CHexCtrl::UNDO {
-	std::uint64_t              ullOffset { }; //Start byte to apply Undo to.
+	std::uint64_t          u64Offset { }; //Start byte to apply Undo to.
 	std::vector<std::byte> vecData;       //Data for Undo.
 };
 
@@ -937,21 +936,18 @@ auto CHexCtrl::GetData(HEXSPAN hss)const->SpanByte {
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return { }; }
 	assert(hss.ullSize > 0);
 
-	SpanByte spnData;
 	if (!IsVirtualImpl()) {
-		const auto ullDataSize = GetDataSizeImpl();
-		if ((hss.ullOffset < ullDataSize) && (hss.ullSize <= ullDataSize - hss.ullOffset)) {
-			spnData = { m_stData.spnData.data() + hss.ullOffset, static_cast<std::size_t>(hss.ullSize) };
+		const auto u64DataSize = GetDataSizeImpl();
+		if ((hss.ullOffset < u64DataSize) && (hss.ullSize <= u64DataSize - hss.ullOffset)) {
+			return { m_stData.spnData.data() + hss.ullOffset, static_cast<std::size_t>(hss.ullSize) };
 		}
 	}
 	else {
 		assert(hss.ullSize <= GetCacheSize());
-		HEXDATAINFO hdi { .hdr { m_Wnd, static_cast<UINT>(m_Wnd.GetDlgCtrlID()) }, .stHexSpan { hss } };
-		m_stData.pHexVirtData->OnHexGetData(hdi);
-		spnData = hdi.spnData;
+		return m_stData.pHexVirtData->OnHexGetData(m_Wnd, hss);
 	}
 
-	return spnData;
+	return { };
 }
 
 auto CHexCtrl::GetDataSize()const->std::uint64_t {
@@ -1016,13 +1012,6 @@ auto CHexCtrl::GetMenuHandle()const->HMENU {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
 	return m_MenuMain.GetSubMenu(0);
-}
-
-auto CHexCtrl::GetOffset(std::uint64_t u64Offset, bool fGetVirt)const->std::uint64_t {
-	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
-	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return { }; }
-
-	return GetOffsetImpl(u64Offset, fGetVirt);
 }
 
 auto CHexCtrl::GetPagesCount()const->std::uint64_t {
@@ -1122,31 +1111,31 @@ void CHexCtrl::GoToOffset(std::uint64_t u64Offset, int iPosAt) {
 	if (u64Offset >= GetDataSizeImpl()) { return; }
 
 	const auto dwCapacity = GetCapacityImpl() > 0 ? GetCapacityImpl() : 0xFFFFFFFFUL; //To suppress warning C4724.
-	const auto ullNewStartV = u64Offset / dwCapacity * m_sizeFontMain.cy;
-	auto ullNewScrollV { 0ULL };
+	const auto u64NewStartV = u64Offset / dwCapacity * m_sizeFontMain.cy;
+	auto u64NewScrollV { 0ULL };
 
 	switch (iPosAt) {
 	case -1: //Position offset at the top line.
-		ullNewScrollV = ullNewStartV;
+		u64NewScrollV = u64NewStartV;
 		break;
 	case 0: //Position offset in the vcenter.
-		if (ullNewStartV > m_iHeightWorkAreaPx / 2) { //To prevent negative numbers.
-			ullNewScrollV = ullNewStartV - m_iHeightWorkAreaPx / 2;
-			ullNewScrollV -= ullNewScrollV % m_sizeFontMain.cy;
+		if (u64NewStartV > m_iHeightWorkAreaPx / 2) { //To prevent negative numbers.
+			u64NewScrollV = u64NewStartV - m_iHeightWorkAreaPx / 2;
+			u64NewScrollV -= u64NewScrollV % m_sizeFontMain.cy;
 		}
 		break;
 	case 1: //Position offset at the bottom line.
-		ullNewScrollV = ullNewStartV - (GetBottomLine() - GetTopLine()) * m_sizeFontMain.cy;
+		u64NewScrollV = u64NewStartV - (GetBottomLine() - GetTopLine()) * m_sizeFontMain.cy;
 		break;
 	default:
 		break;
 	}
-	m_ScrollV.SetScrollPos(ullNewScrollV);
+	m_ScrollV.SetScrollPos(u64NewScrollV);
 
 	if (m_ScrollH.IsVisible() && !IsCurTextArea()) {
-		auto ullNewScrollH = (u64Offset % dwCapacity) * m_iSizeHexBytePx;
-		ullNewScrollH += (ullNewScrollH / m_iDistanceGroupedHexChunkPx) * GetCharWidthExtras();
-		m_ScrollH.SetScrollPos(ullNewScrollH);
+		auto u64NewScrollH = (u64Offset % dwCapacity) * m_iSizeHexBytePx;
+		u64NewScrollH += (u64NewScrollH / m_iDistanceGroupedHexChunkPx) * GetCharWidthExtras();
+		m_ScrollH.SetScrollPos(u64NewScrollH);
 	}
 }
 
@@ -1304,14 +1293,14 @@ auto CHexCtrl::IsOffsetVisible(std::uint64_t u64Offset)const->HEXVISION {
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return { .i8Vert { -1 }, .i8Horz { -1 } }; }
 
 	const auto dwCapacity = GetCapacityImpl();
-	const auto ullFirst = GetTopLine() * dwCapacity;
-	const auto ullLast = (GetBottomLine() * dwCapacity) + dwCapacity;
+	const auto u64First = GetTopLine() * dwCapacity;
+	const auto u64Last = (GetBottomLine() * dwCapacity) + dwCapacity;
 
 	const auto rcClient = m_Wnd.GetClientRect();
 	const auto iCx = CalcHexAreaPosX(u64Offset);
 	const auto iMaxClientX = rcClient.Width() - m_iSizeHexBytePx;
 
-	return { .i8Vert { static_cast<std::int8_t>(u64Offset < ullFirst ? -1 : (u64Offset >= ullLast ? 1 : 0)) },
+	return { .i8Vert { static_cast<std::int8_t>(u64Offset < u64First ? -1 : (u64Offset >= u64Last ? 1 : 0)) },
 		.i8Horz { static_cast<std::int8_t>(iCx < 0 ? -1 : (iCx >= iMaxClientX ? 1 : 0)) } };
 }
 
@@ -1322,14 +1311,39 @@ bool CHexCtrl::IsVirtual()const {
 	return IsVirtualImpl();
 }
 
-void CHexCtrl::ModifyData(const HEXMODIFY& hms) {
+auto CHexCtrl::MapFlatToVirtual(std::uint64_t u64OffsetFlat)const->std::optional<std::uint64_t> {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return std::nullopt; }
+	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return std::nullopt; }
+	if (u64OffsetFlat >= m_stData.spnData.size()) { return std::nullopt; }
+
+	return IsVirtualImpl() ? m_stData.pHexVirtData->OnHexMapFlatToVirtual(m_Wnd, u64OffsetFlat)
+		: std::optional<std::uint64_t> { u64OffsetFlat };
+}
+
+auto CHexCtrl::MapVirtualToFlat(std::uint64_t u64OffsetVirt)const->std::optional<std::uint64_t> {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return std::nullopt; }
+	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return std::nullopt; }
+
+	if (!IsVirtualImpl()) {
+		return u64OffsetVirt < m_stData.spnData.size() ? std::optional<std::uint64_t>{u64OffsetVirt} : std::nullopt;
+	}
+
+	const auto optFlat = m_stData.pHexVirtData->OnHexMapVirtualToFlat(m_Wnd, u64OffsetVirt);
+	if (optFlat && *optFlat >= m_stData.spnData.size()) {
+		return std::nullopt;
+	}
+
+	return optFlat;
+}
+
+void CHexCtrl::ModifyData(const HEXMODIFY& hm) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl() || !IsMutableImpl()) return;
-	if (hms.vecSpan.empty()) { ut::DBG_REPORT(L"Data to modify is empty."); return; }
+	if (hm.vecSpan.empty()) { ut::DBG_REPORT(L"Data to modify is empty."); return; }
 
-	const auto ullDataSize = GetDataSizeImpl();
-	for (const auto& hs : hms.vecSpan) {
-		if (hs.ullSize == 0 || hs.ullOffset >= ullDataSize || hs.ullSize > (ullDataSize - hs.ullOffset)) {
+	const auto u64DataSize = GetDataSizeImpl();
+	for (const auto& hs : hm.vecSpan) {
+		if (hs.ullSize == 0 || hs.ullOffset >= u64DataSize || hs.ullSize > (u64DataSize - hs.ullOffset)) {
 			ut::DBG_REPORT(L"Invalid or out-of-bounds span.");
 			return;
 		}
@@ -1338,19 +1352,19 @@ void CHexCtrl::ModifyData(const HEXMODIFY& hms) {
 	using enum EHexModifyMode;
 	const ut::CSafeRedraw srguard(this);
 
-	switch (hms.eModifyMode) {
+	switch (hm.eModifyMode) {
 	case MODIFY_ONCE:
-		ModifyDataOnce(hms);
+		ModifyDataOnce(hm);
 		break;
 	case MODIFY_OPERATION:
-		ModifyDataOperation(hms);
+		ModifyDataOperation(hm);
 		break;
 	case MODIFY_RAND_MT19937:
 	case MODIFY_RAND_FAST:
-		ModifyDataRand(hms);
+		ModifyDataRand(hm);
 		break;
 	case MODIFY_REPEAT:
-		ModifyDataRepeat(hms);
+		ModifyDataRepeat(hm);
 		break;
 	default:
 		return;
@@ -1491,21 +1505,25 @@ void CHexCtrl::SetData(const HEXDATA& hd) {
 	m_stData = hd;
 	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, 1024U * 64U); //Minimum cache size for VirtualData mode.
 
-	const auto u64DataSize = hd.pHexVirtData ?
-		(std::max)(hd.u64MaxVirtOffset, static_cast<std::uint64_t>(hd.spnData.size())) : hd.spnData.size();
-	if (u64DataSize <= 0xFFFFFFFFUL) {
+	std::uint64_t u64MaxDataSize = hd.spnData.size();
+	if (hd.pHexVirtData != nullptr) {
+		u64MaxDataSize = (std::max)(u64MaxDataSize,
+			hd.pHexVirtData->OnHexMapFlatToVirtual(m_Wnd, u64MaxDataSize - 1).value_or(u64MaxDataSize));
+	}
+
+	if (u64MaxDataSize <= 0xFFFFFFFFUL) {
 		m_dwDigitsOffsetDec = 10UL;
 		m_dwDigitsOffsetHex = 8UL;
 	}
-	else if (u64DataSize <= 0xFFFFFFFFFFUL) {
+	else if (u64MaxDataSize <= 0xFFFFFFFFFFUL) {
 		m_dwDigitsOffsetDec = 13UL;
 		m_dwDigitsOffsetHex = 10UL;
 	}
-	else if (u64DataSize <= 0xFFFFFFFFFFFFUL) {
+	else if (u64MaxDataSize <= 0xFFFFFFFFFFFFUL) {
 		m_dwDigitsOffsetDec = 15UL;
 		m_dwDigitsOffsetHex = 12UL;
 	}
-	else if (u64DataSize <= 0xFFFFFFFFFFFFFFUL) {
+	else if (u64MaxDataSize <= 0xFFFFFFFFFFFFFFUL) {
 		m_dwDigitsOffsetDec = 17UL;
 		m_dwDigitsOffsetHex = 14UL;
 	}
@@ -2205,7 +2223,7 @@ auto CHexCtrl::ClipboardCopyHexFmt()const->std::wstring {
 		return { };
 	}
 
-	const auto ullSelStart = m_Selection.GetFirstOffset();
+	const auto u64SelStart = m_Selection.GetFirstOffset();
 	const auto uzSelSize = vecData.size();
 	const auto dwGroupSize = GetGroupSize();
 	const auto dwCapacity = GetCapacityImpl();
@@ -2233,7 +2251,7 @@ auto CHexCtrl::ClipboardCopyHexFmt()const->std::wstring {
 	}
 	else {
 		//How many spaces are needed to be inserted at the beginning.
-		const DWORD dwModStart = ullSelStart % dwCapacity;
+		const DWORD dwModStart = u64SelStart % dwCapacity;
 
 		//When to insert first "\r\n".
 		auto dwTail = dwCapacity - dwModStart;
@@ -2418,8 +2436,8 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 		return;
 	}
 
-	const auto ullDataSize = GetDataSizeImpl();
-	const auto ullCaretPos = GetCaretPosImpl();
+	const auto u64DataSize = GetDataSizeImpl();
+	const auto u64CaretPos = GetCaretPosImpl();
 	HEXMODIFY hmd { .eModifyMode { EHexModifyMode::MODIFY_ONCE } };
 	std::uint64_t u64SizeToPaste { };
 	std::vector<std::byte> vecDataToPaste; //Actual data to paste, must outlive the hmd.
@@ -2427,8 +2445,8 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 	const auto wsvWstringClpbrd = std::wstring_view(pDataClpbrd, ::wcsnlen(pDataClpbrd, uzMaxChars));
 	const auto lmbPasteUTF16 = [&]() {
 		u64SizeToPaste = wsvWstringClpbrd.size() * sizeof(wchar_t);
-		if (ullCaretPos + u64SizeToPaste > ullDataSize) {
-			u64SizeToPaste = ullDataSize - ullCaretPos;
+		if (u64CaretPos + u64SizeToPaste > u64DataSize) {
+			u64SizeToPaste = u64DataSize - u64CaretPos;
 		}
 		hmd.spnData = { reinterpret_cast<const std::byte*>(pDataClpbrd), static_cast<std::size_t>(u64SizeToPaste) };
 		};
@@ -2450,8 +2468,8 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 
 		vecDataToPaste = ut::RangeToVecBytes(ut::WstrToStr(wsvWstringClpbrd, iCodepage));
 		u64SizeToPaste = vecDataToPaste.size();
-		if (ullCaretPos + u64SizeToPaste > ullDataSize) {
-			u64SizeToPaste = ullDataSize - ullCaretPos;
+		if (u64CaretPos + u64SizeToPaste > u64DataSize) {
+			u64SizeToPaste = u64DataSize - u64CaretPos;
 		}
 
 		hmd.spnData = { vecDataToPaste.data(), static_cast<std::size_t>(u64SizeToPaste) };
@@ -2467,8 +2485,8 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 
 		vecDataToPaste = std::move(*optData);
 		u64SizeToPaste = vecDataToPaste.size();
-		if (ullCaretPos + u64SizeToPaste > ullDataSize) {
-			u64SizeToPaste = ullDataSize - ullCaretPos;
+		if (u64CaretPos + u64SizeToPaste > u64DataSize) {
+			u64SizeToPaste = u64DataSize - u64CaretPos;
 		}
 
 		hmd.spnData = { vecDataToPaste.data(), static_cast<std::size_t>(u64SizeToPaste) };
@@ -2479,7 +2497,7 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 	}
 
 	if (u64SizeToPaste > 0) {
-		hmd.vecSpan.emplace_back(ullCaretPos, u64SizeToPaste);
+		hmd.vecSpan.emplace_back(u64CaretPos, u64SizeToPaste);
 		ModifyData(hmd);
 		RedrawImpl();
 	}
@@ -2751,29 +2769,29 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 		};
 
 	if (m_hib.fCaret) {
-		const auto ullCaretPos = GetVirtualOffset(GetCaretPosImpl());
+		const auto u64CaretPos = MapFlatToVirtual(GetCaretPosImpl()).value_or(GetCaretPosImpl());
 		lmbDraw(L"Caret: ", std::vformat(ut::GetLocale(), fHex ? L"0x{:X}" : L"{:L}",
-			std::make_wformat_args(ullCaretPos)));
+			std::make_wformat_args(u64CaretPos)));
 	}
 
 	if (m_hib.fPage && IsPageVisible()) { //Page/Sector.
-		const auto ullPagePos = GetPagePosImpl();
-		const auto ullPagesCount = GetPagesCountImpl();
+		const auto u64PagePos = GetPagePosImpl();
+		const auto u64PagesCount = GetPagesCountImpl();
 		lmbDraw(std::format(L"{}: ", m_wstrPageName), std::vformat(ut::GetLocale(), fHex ? L"0x{:X}/0x{:X}" : L"{:L}/{:L}",
-			std::make_wformat_args(ullPagePos, ullPagesCount)));
+			std::make_wformat_args(u64PagePos, u64PagesCount)));
 	}
 
 	if (m_hib.fSelection && HasSelection()) {
-		const auto ullSelStart = GetVirtualOffset(m_Selection.GetFirstOffset());
+		const auto u64SelStart = MapFlatToVirtual(m_Selection.GetFirstOffset()).value_or(m_Selection.GetFirstOffset());
 		const auto u64SelSize = m_Selection.GetTotalSize();
 		if (u64SelSize == 1) { //In case of just one byte selected.
 			lmbDraw(L"Selected: ", std::vformat(ut::GetLocale(), fHex ? L"0x{:X} [0x{:X}]" : L"{} [{:L}]",
-				std::make_wformat_args(u64SelSize, ullSelStart)));
+				std::make_wformat_args(u64SelSize, u64SelStart)));
 		}
 		else {
-			const auto u64SelEnd = GetVirtualOffset(m_Selection.GetLastOffset());
+			const auto u64SelEnd = MapFlatToVirtual(m_Selection.GetLastOffset()).value_or(m_Selection.GetLastOffset());
 			lmbDraw(L"Selected: ", std::vformat(ut::GetLocale(), fHex ? L"0x{:X} [0x{:X}-0x{:X}]" : L"{:L} [{:L}-{:L}]",
-				std::make_wformat_args(u64SelSize, ullSelStart, u64SelEnd)));
+				std::make_wformat_args(u64SelSize, u64SelStart, u64SelEnd)));
 		}
 	}
 
@@ -3552,16 +3570,6 @@ auto CHexCtrl::GetHexChars()const->const wchar_t* {
 	return IsHexCharsUpper() ? L"0123456789ABCDEF" : L"0123456789abcdef";
 }
 
-auto CHexCtrl::GetOffsetImpl(std::uint64_t u64Offset, bool fGetVirt) const -> std::uint64_t {
-	if (IsVirtualImpl()) {
-		HEXDATAINFO hdi { .hdr { m_Wnd, static_cast<UINT>(m_Wnd.GetDlgCtrlID()) }, .stHexSpan { .ullOffset { u64Offset } } };
-		m_stData.pHexVirtData->OnHexGetOffset(hdi, fGetVirt);
-		return hdi.stHexSpan.ullOffset;
-	}
-
-	return u64Offset;
-}
-
 auto CHexCtrl::GetPagePosImpl()const->std::uint64_t {
 	const auto u64PageSize = GetPageSizeImpl();
 	return u64PageSize > 0 ? (GetCaretPosImpl() / u64PageSize) : 0ULL;
@@ -3614,10 +3622,6 @@ auto CHexCtrl::GetScrollPageSize()const->std::uint64_t {
 
 auto CHexCtrl::GetTopLine()const->std::uint64_t {
 	return m_ScrollV.GetScrollPos() / m_sizeFontMain.cy;
-}
-
-auto CHexCtrl::GetVirtualOffset(std::uint64_t u64Offset)const->std::uint64_t {
-	return GetOffsetImpl(u64Offset, true);
 }
 
 auto CHexCtrl::HitTest(POINT pt)const->std::optional<HEXHITTEST> {
@@ -3715,28 +3719,28 @@ void CHexCtrl::MakeUndo(SpanCHexSpan spnHexSpan) {
 	SnapshotDataForUndo(spnHexSpan);
 }
 
-void CHexCtrl::ModifyDataOnce(const HEXMODIFY& hms) {
-	if (hms.spnData.empty()) {
+void CHexCtrl::ModifyDataOnce(const HEXMODIFY& hm) {
+	if (hm.spnData.empty()) {
 		ut::DBG_REPORT(L"Operation data is empty.");
 		return;
 	}
 
-	MakeUndo(hms.vecSpan);
+	MakeUndo(hm.vecSpan);
 
-	for (const auto& hs : hms.vecSpan) {
-		const auto u64SizeToModify = (std::min)(hs.ullSize, static_cast<std::uint64_t>(hms.spnData.size()));
+	for (const auto& hs : hm.vecSpan) {
+		const auto u64SizeToModify = (std::min)(hs.ullSize, static_cast<std::uint64_t>(hm.spnData.size()));
 		if (u64SizeToModify == 0) {
 			continue;
 		}
 
-		if (!WriteDataChunked({ hs.ullOffset, u64SizeToModify }, hms.spnData)) {
+		if (!WriteDataChunked({ hs.ullOffset, u64SizeToModify }, hm.spnData)) {
 			break;
 		}
 	}
 }
 
-void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
-	if (hms.spnData.empty()) {
+void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hm) {
+	if (hm.spnData.empty()) {
 		ut::DBG_REPORT(L"Operation data is empty.");
 		return;
 	}
@@ -3745,7 +3749,7 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 	using enum EHexOperMode;
 
 	std::size_t uzTypeSize { 0 };
-	switch (hms.eDataType) {
+	switch (hm.eDataType) {
 	case DATA_INT8:
 	case DATA_UINT8:
 		uzTypeSize = sizeof(std::uint8_t);
@@ -3768,7 +3772,7 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 		return;
 	}
 
-	if (hms.spnData.size() < uzTypeSize) {
+	if (hm.spnData.size() < uzTypeSize) {
 		ut::DBG_REPORT(L"Operation data size is smaller than data type size.");
 		return;
 	}
@@ -3776,19 +3780,19 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 	//Special case for the OPER_ASSIGN operation. This operation can easily be replaced 
 	//with ModifyDataRepeat, which is significantly faster.
 	//ModifyDataRepeat handles MakeUndo for this path.
-	if (hms.eOperMode == OPER_ASSIGN) {
-		HEXMODIFY hmsRepeat { .eModifyMode { EHexModifyMode::MODIFY_REPEAT }, .vecSpan { hms.vecSpan } };
+	if (hm.eOperMode == OPER_ASSIGN) {
+		HEXMODIFY hmsRepeat { .eModifyMode { EHexModifyMode::MODIFY_REPEAT }, .vecSpan { hm.vecSpan } };
 		std::uint64_t u64Data { };
 
-		switch (hms.eDataType) {
+		switch (hm.eDataType) {
 		case DATA_INT8:
 		case DATA_UINT8:
-			hmsRepeat.spnData = { hms.spnData.data(), sizeof(std::uint8_t) };
+			hmsRepeat.spnData = { hm.spnData.data(), sizeof(std::uint8_t) };
 			break;
 		case DATA_INT16:
 		case DATA_UINT16: {
-			auto u16 = ut::LoadUnaligned<std::uint16_t>(hms.spnData.data());
-			if (hms.fBigEndian) { u16 = ut::ByteSwap(u16); }
+			auto u16 = ut::LoadUnaligned<std::uint16_t>(hm.spnData.data());
+			if (hm.fBigEndian) { u16 = ut::ByteSwap(u16); }
 			u64Data = u16;
 			hmsRepeat.spnData = { reinterpret_cast<const std::byte*>(&u64Data), sizeof(u16) };
 			break;
@@ -3796,8 +3800,8 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 		case DATA_INT32:
 		case DATA_UINT32:
 		case DATA_FLOAT: {
-			auto u32 = ut::LoadUnaligned<std::uint32_t>(hms.spnData.data());
-			if (hms.fBigEndian) { u32 = ut::ByteSwap(u32); }
+			auto u32 = ut::LoadUnaligned<std::uint32_t>(hm.spnData.data());
+			if (hm.fBigEndian) { u32 = ut::ByteSwap(u32); }
 			u64Data = u32;
 			hmsRepeat.spnData = { reinterpret_cast<const std::byte*>(&u64Data), sizeof(u32) };
 			break;
@@ -3805,8 +3809,8 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 		case DATA_INT64:
 		case DATA_UINT64:
 		case DATA_DOUBLE: {
-			auto u64 = ut::LoadUnaligned<std::uint64_t>(hms.spnData.data());
-			if (hms.fBigEndian) { u64 = ut::ByteSwap(u64); }
+			auto u64 = ut::LoadUnaligned<std::uint64_t>(hm.spnData.data());
+			if (hm.fBigEndian) { u64 = ut::ByteSwap(u64); }
 			u64Data = u64;
 			hmsRepeat.spnData = { reinterpret_cast<const std::byte*>(&u64Data), sizeof(u64) };
 			break;
@@ -3823,7 +3827,7 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 	//across all qualifying spans via SIMD, then handle trailing remainders (and smaller spans)
 	//with ModifyOperScalar.
 	const auto ulSizeOfVec { simd::VecTypeToSize(simd::GetVectorType()) };
-	const bool fAnyVecSpan = std::ranges::any_of(hms.vecSpan, [&](const HEXSPAN& hs) {
+	const bool fAnyVecSpan = std::ranges::any_of(hm.vecSpan, [&](const HEXSPAN& hs) {
 		return hs.ullSize >= ulSizeOfVec; });
 
 	if (fAnyVecSpan) {
@@ -3840,14 +3844,14 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 			return;
 		}
 
-		MakeUndo(hms.vecSpan);
+		MakeUndo(hm.vecSpan);
 
-		if (!ModifyWorker(hms, pFuncWorker, { static_cast<std::byte*>(nullptr), ulSizeOfVec })) { //Vector worker.
+		if (!ModifyWorker(hm, pFuncWorker, { static_cast<std::byte*>(nullptr), ulSizeOfVec })) { //Vector worker.
 			return;
 		}
 
 		//Process remainders for spans >= ulSizeOfVec, and full data for spans < ulSizeOfVec.
-		for (const auto& hs : hms.vecSpan) {
+		for (const auto& hs : hm.vecSpan) {
 			const auto u64Rem = hs.ullSize % ulSizeOfVec;
 			if (u64Rem < uzTypeSize) continue;
 
@@ -3856,19 +3860,19 @@ void CHexCtrl::ModifyDataOperation(const HEXMODIFY& hms) {
 			const auto spnData = GetData({ .ullOffset { u64Offset }, .ullSize { u64BytesToProcess } });
 			assert(!spnData.empty());
 			for (std::size_t itRem = 0; itRem < (u64BytesToProcess / uzTypeSize); ++itRem) {
-				ModifyOperScalar(spnData.data() + (itRem * uzTypeSize), hms, { });
+				ModifyOperScalar(spnData.data() + (itRem * uzTypeSize), hm, { });
 			}
-			SetDataVirtual(spnData, { .ullOffset { u64Offset }, .ullSize { u64BytesToProcess } });
+			NotifyVirtualSetData(spnData, { .ullOffset { u64Offset }, .ullSize { u64BytesToProcess } });
 		}
 	}
 	else {
-		MakeUndo(hms.vecSpan);
-		ModifyWorker(hms, ModifyOperScalar, { hms.spnData.data(), uzTypeSize });
+		MakeUndo(hm.vecSpan);
+		ModifyWorker(hm, ModifyOperScalar, { hm.spnData.data(), uzTypeSize });
 	}
 }
 
-void CHexCtrl::ModifyDataRand(const HEXMODIFY& hms) {
-	MakeUndo(hms.vecSpan);
+void CHexCtrl::ModifyDataRand(const HEXMODIFY& hm) {
+	MakeUndo(hm.vecSpan);
 	std::mt19937_64 gen(std::random_device { }());
 	const auto lmbRandUInt64 = [&](std::byte* pData, const HEXMODIFY&, SpanCByte) {
 		assert(pData != nullptr);
@@ -3886,8 +3890,8 @@ void CHexCtrl::ModifyDataRand(const HEXMODIFY& hms) {
 
 	const auto uzSizeRandBuff = IsVirtualImpl() ? (std::min)(GetCacheSize(), 1024UL * 1024UL) : (1024UL * 1024UL);
 
-	if (hms.eModifyMode == EHexModifyMode::MODIFY_RAND_FAST) {
-		const bool fAnyLargeSpan = std::ranges::any_of(hms.vecSpan, [&](const HEXSPAN& hs) {
+	if (hm.eModifyMode == EHexModifyMode::MODIFY_RAND_FAST) {
+		const bool fAnyLargeSpan = std::ranges::any_of(hm.vecSpan, [&](const HEXSPAN& hs) {
 			return hs.ullSize >= uzSizeRandBuff; });
 
 		if (fAnyLargeSpan) {
@@ -3904,12 +3908,12 @@ void CHexCtrl::ModifyDataRand(const HEXMODIFY& hms) {
 				}
 
 				//Process full uzSizeRandBuff blocks across all spans that are >= uzSizeRandBuff.
-				if (!ModifyWorker(hms, lmbRandFast, { uptrRandData.get(), uzSizeRandBuff })) {
+				if (!ModifyWorker(hm, lmbRandFast, { uptrRandData.get(), uzSizeRandBuff })) {
 					return;
 				}
 
 				//Fill remainders for spans >= uzSizeRandBuff, and full data for smaller spans.
-				for (const auto& hs : hms.vecSpan) {
+				for (const auto& hs : hm.vecSpan) {
 					const auto u64Rem = hs.ullSize % uzSizeRandBuff;
 					if (u64Rem == 0) continue;
 
@@ -3917,7 +3921,7 @@ void CHexCtrl::ModifyDataRand(const HEXMODIFY& hms) {
 					const auto spnData = GetData({ .ullOffset { u64OffsetCurr }, .ullSize { u64Rem } });
 					assert(!spnData.empty());
 					std::copy_n(uptrRandData.get(), static_cast<std::size_t>(u64Rem), spnData.data());
-					SetDataVirtual(spnData, { .ullOffset { u64OffsetCurr }, .ullSize { u64Rem } });
+					NotifyVirtualSetData(spnData, { .ullOffset { u64OffsetCurr }, .ullSize { u64Rem } });
 				}
 				return;
 			}
@@ -3925,15 +3929,15 @@ void CHexCtrl::ModifyDataRand(const HEXMODIFY& hms) {
 	}
 
 	//Fallback / MODIFY_RAND_MT19937: 64-bit chunks across all spans >= 8 bytes, plus trailing byte remainders.
-	const bool fAnyUInt64Span = std::ranges::any_of(hms.vecSpan, [](const HEXSPAN& hs) {
+	const bool fAnyUInt64Span = std::ranges::any_of(hm.vecSpan, [](const HEXSPAN& hs) {
 		return hs.ullSize >= sizeof(std::uint64_t); });
 
 	if (fAnyUInt64Span) {
-		if (!ModifyWorker(hms, lmbRandUInt64, { static_cast<std::byte*>(nullptr), sizeof(std::uint64_t) })) {
+		if (!ModifyWorker(hm, lmbRandUInt64, { static_cast<std::byte*>(nullptr), sizeof(std::uint64_t) })) {
 			return;
 		}
 
-		for (const auto& hs : hms.vecSpan) {
+		for (const auto& hs : hm.vecSpan) {
 			const auto u64Rem = hs.ullSize % sizeof(std::uint64_t);
 			if (u64Rem == 0) continue;
 
@@ -3943,28 +3947,28 @@ void CHexCtrl::ModifyDataRand(const HEXMODIFY& hms) {
 			for (std::size_t itRem = 0; itRem < u64Rem; ++itRem) {
 				spnData.data()[itRem] = static_cast<std::byte>(gen());
 			}
-			SetDataVirtual(spnData, { .ullOffset { u64Offset }, .ullSize { u64Rem } });
+			NotifyVirtualSetData(spnData, { .ullOffset { u64Offset }, .ullSize { u64Rem } });
 		}
 	}
 	else {
-		ModifyWorker(hms, lmbRandByte, { static_cast<std::byte*>(nullptr), sizeof(std::byte) });
+		ModifyWorker(hm, lmbRandByte, { static_cast<std::byte*>(nullptr), sizeof(std::byte) });
 	}
 }
 
-void CHexCtrl::ModifyDataRepeat(const HEXMODIFY& hms) {
-	if (hms.spnData.empty()) {
+void CHexCtrl::ModifyDataRepeat(const HEXMODIFY& hm) {
+	if (hm.spnData.empty()) {
 		ut::DBG_REPORT(L"Operation data is empty.");
 		return;
 	}
 
-	const auto u64SizeToFillWith = hms.spnData.size();
-	const bool fAnyFit = std::ranges::any_of(hms.vecSpan, [&](const HEXSPAN& hs) {
+	const auto u64SizeToFillWith = hm.spnData.size();
+	const bool fAnyFit = std::ranges::any_of(hm.vecSpan, [&](const HEXSPAN& hs) {
 		return hs.ullSize >= u64SizeToFillWith; });
 	if (!fAnyFit) {
 		return;
 	}
 
-	MakeUndo(hms.vecSpan);
+	MakeUndo(hm.vecSpan);
 	constexpr auto lmbRepeat = [](std::byte* pData, const HEXMODIFY&, SpanCByte spnDataFrom) {
 		assert(pData != nullptr);
 		std::copy_n(spnDataFrom.data(), spnDataFrom.size(), pData);
@@ -3975,7 +3979,7 @@ void CHexCtrl::ModifyDataRepeat(const HEXMODIFY& hms) {
 	//256-byte buffer to amortize call overhead across all qualifying spans, then fill
 	//any trailing remainders (and spans < 256 bytes) directly.
 	constexpr auto ulSizeBuffFastFill { 256U };
-	const bool fAnyLargeSpan = std::ranges::any_of(hms.vecSpan, [&](const HEXSPAN& hs) {
+	const bool fAnyLargeSpan = std::ranges::any_of(hm.vecSpan, [&](const HEXSPAN& hs) {
 		return hs.ullSize >= ulSizeBuffFastFill; });
 
 	//Keeping u64SizeToFillWith < ulSizeBuffFastFill ensures the stack tiling buffer is only created
@@ -3983,16 +3987,16 @@ void CHexCtrl::ModifyDataRepeat(const HEXMODIFY& hms) {
 	if (fAnyLargeSpan && u64SizeToFillWith < ulSizeBuffFastFill && (ulSizeBuffFastFill % u64SizeToFillWith) == 0) {
 		alignas(32) std::byte buffFillData[ulSizeBuffFastFill]; //Buffer for fast data fill.
 		for (std::size_t it = 0; it < ulSizeBuffFastFill; it += u64SizeToFillWith) { //Fill the buffer.
-			std::copy_n(hms.spnData.data(), u64SizeToFillWith, buffFillData + it);
+			std::copy_n(hm.spnData.data(), u64SizeToFillWith, buffFillData + it);
 		}
 
 		//Process all full 256-byte chunks across every span >= 256 bytes.
-		if (!ModifyWorker(hms, lmbRepeat, { buffFillData, ulSizeBuffFastFill })) {
+		if (!ModifyWorker(hm, lmbRepeat, { buffFillData, ulSizeBuffFastFill })) {
 			return;
 		}
 
 		//Fill remainders for spans >= 256 bytes, and full data for spans < 256 bytes.
-		for (const auto& hs : hms.vecSpan) {
+		for (const auto& hs : hm.vecSpan) {
 			const auto u64Rem = hs.ullSize % ulSizeBuffFastFill;
 			if (u64Rem < u64SizeToFillWith) continue;
 
@@ -4001,23 +4005,23 @@ void CHexCtrl::ModifyDataRepeat(const HEXMODIFY& hms) {
 			const auto spnData = GetData({ .ullOffset { u64Offset }, .ullSize { u64BytesToWrite } });
 			assert(!spnData.empty());
 			for (std::size_t itRem = 0; itRem < (u64BytesToWrite / u64SizeToFillWith); ++itRem) {
-				std::copy_n(hms.spnData.data(), u64SizeToFillWith, spnData.data() + (itRem * u64SizeToFillWith));
+				std::copy_n(hm.spnData.data(), u64SizeToFillWith, spnData.data() + (itRem * u64SizeToFillWith));
 			}
-			SetDataVirtual(spnData, { .ullOffset { u64Offset }, .ullSize { u64BytesToWrite } });
+			NotifyVirtualSetData(spnData, { .ullOffset { u64Offset }, .ullSize { u64BytesToWrite } });
 		}
 	}
 	else {
-		ModifyWorker(hms, lmbRepeat, hms.spnData);
+		ModifyWorker(hm, lmbRepeat, hm.spnData);
 	}
 }
 
-bool CHexCtrl::ModifyWorker(const HEXMODIFY& hms, const auto& FuncWorker, const SpanCByte spnOper)const {
+bool CHexCtrl::ModifyWorker(const HEXMODIFY& hm, const auto& FuncWorker, const SpanCByte spnOper)const {
 	if (spnOper.empty()) {
 		ut::DBG_REPORT(L"Operation span is empty.");
 		return false;
 	}
 
-	const auto& vecSpan = hms.vecSpan;
+	const auto& vecSpan = hm.vecSpan;
 	if (vecSpan.empty()) { return false; }
 
 	const auto u64TotalSize = std::accumulate(vecSpan.begin(), vecSpan.end(), std::uint64_t { 0 },
@@ -4088,18 +4092,18 @@ bool CHexCtrl::ModifyWorker(const HEXMODIFY& hms, const auto& FuncWorker, const 
 					for (std::uint64_t u64BlockStart { 0 }; u64BlockStart <= u64ValidLimit; u64BlockStart += u64SubBlockStep) {
 						const auto u64BlockEnd = (std::min)(u64BlockStart + u64SubBlockStep - u64SizeDataOper, u64ValidLimit);
 						for (std::uint64_t u64Index { u64BlockStart }; u64Index <= u64BlockEnd; u64Index += u64SizeDataOper) {
-							FuncWorker(pDataBase + u64Index, hms, spnOper);
+							FuncWorker(pDataBase + u64Index, hm, spnOper);
 						}
 
 						if (dlgProg.IsCanceled()) {
-							SetDataVirtual(spnData, { u64OffsetCurr, u64SizeCacheCurr });
+							NotifyVirtualSetData(spnData, { u64OffsetCurr, u64SizeCacheCurr });
 							fCompleted = false;
 							goto exit;
 						}
 						dlgProg.SetCurrent(u64ProcessedTotal + u64BlockEnd + u64SizeDataOper);
 					}
 
-					SetDataVirtual(spnData, { u64OffsetCurr, u64SizeCacheCurr });
+					NotifyVirtualSetData(spnData, { u64OffsetCurr, u64SizeCacheCurr });
 					u64ProcessedTotal += u64SizeCacheCurr;
 				}
 			}
@@ -4119,10 +4123,10 @@ bool CHexCtrl::ModifyWorker(const HEXMODIFY& hms, const auto& FuncWorker, const 
 
 						const auto spnData = GetData({ u64OffsetCurr, u64SizeCacheCurr });
 						assert(!spnData.empty());
-						FuncWorker(spnData.data(), hms, spnOper.subspan(static_cast<std::size_t>(u64OffsetSubSpan),
+						FuncWorker(spnData.data(), hm, spnOper.subspan(static_cast<std::size_t>(u64OffsetSubSpan),
 							static_cast<std::size_t>(u64SizeCacheCurr)));
 
-						SetDataVirtual(spnData, { u64OffsetCurr, u64SizeCacheCurr });
+						NotifyVirtualSetData(spnData, { u64OffsetCurr, u64SizeCacheCurr });
 						u64OffsetSubSpan += u64SizeCacheCurr;
 						u64ProcessedTotal += u64SizeCacheCurr;
 						dlgProg.SetCurrent(u64ProcessedTotal);
@@ -4156,9 +4160,16 @@ bool CHexCtrl::ModifyWorker(const HEXMODIFY& hms, const auto& FuncWorker, const 
 	return fCompleted;
 }
 
+void CHexCtrl::NotifyVirtualSetData(SpanCByte spnData, const HEXSPAN& hs)const {
+	if (!IsVirtualImpl())
+		return;
+
+	m_stData.pHexVirtData->OnHexSetData(m_Wnd, hs, spnData);
+}
+
 auto CHexCtrl::OffsetToWstr(std::uint64_t u64Offset)const->std::wstring {
 	const auto dwDigitsOffset = GetDigitsOffset();
-	u64Offset = GetVirtualOffset(u64Offset);
+	u64Offset = MapFlatToVirtual(u64Offset).value_or(u64Offset);
 	return std::vformat(IsOffsetAsHexImpl() ? L"{:0{}X}" : L"{:0{}}", std::make_wformat_args(u64Offset, dwDigitsOffset));
 }
 
@@ -4459,11 +4470,11 @@ void CHexCtrl::Redo() {
 	VecHexSpan vecSpan;
 	vecSpan.reserve(vecRedo.size());
 	std::transform(vecRedo.begin(), vecRedo.end(), std::back_inserter(vecSpan), [](const UNDO& undo) {
-		return HEXSPAN { undo.ullOffset, undo.vecData.size() }; });
+		return HEXSPAN { undo.u64Offset, undo.vecData.size() }; });
 	SnapshotDataForUndo(vecSpan);
 
 	for (const auto& redo : vecRedo) {
-		if (!WriteDataChunked({ redo.ullOffset, redo.vecData.size() }, redo.vecData)) {
+		if (!WriteDataChunked({ redo.u64Offset, redo.vecData.size() }, redo.vecData)) {
 			break;
 		}
 	}
@@ -5111,18 +5122,6 @@ void CHexCtrl::SetDateInfoImpl(std::uint32_t dwFormat, wchar_t wchSepar) {
 	m_wchDateSepar = wchSepar == L'\0' ? L'/' : wchSepar;
 }
 
-void CHexCtrl::SetDataVirtual(SpanByte spnData, const HEXSPAN& hss)const {
-	//Note: Since this method can be executed asynchronously (in search/replace, etc...),
-	//the SendMesage(parent, ...) is impossible here because receiver window
-	//must be run in the same thread as a sender.
-
-	if (!IsVirtualImpl())
-		return;
-
-	m_stData.pHexVirtData->OnHexSetData({ .hdr { m_Wnd, static_cast<UINT>(m_Wnd.GetDlgCtrlID()) },
-		.stHexSpan { hss }, .spnData { spnData } });
-}
-
 void CHexCtrl::SetFontImpl(const LOGFONTW& lf, bool fMain, bool fRedraw, bool fNotify) {
 	if (fMain) {
 		::DeleteObject(m_hFntMain);
@@ -5299,10 +5298,10 @@ void CHexCtrl::Undo() {
 		vecRedo.reserve(m_vecUndo.back().size());
 
 		for (const auto& undo : m_vecUndo.back()) {
-			auto& redo = vecRedo.emplace_back(UNDO { undo.ullOffset, { } });
+			auto& redo = vecRedo.emplace_back(UNDO { undo.u64Offset, { } });
 			redo.vecData.resize(undo.vecData.size());
 
-			const HEXSPAN hs { .ullOffset { undo.ullOffset }, .ullSize { undo.vecData.size() } };
+			const HEXSPAN hs { .ullOffset { undo.u64Offset }, .ullSize { undo.vecData.size() } };
 			if (!ReadDataChunked(hs, redo.vecData) || !WriteDataChunked(hs, undo.vecData)) {
 				m_vecRedo.clear();
 				return;
@@ -6037,7 +6036,7 @@ bool CHexCtrl::WriteDataChunked(HEXSPAN hs, SpanCByte spnSrc)const {
 
 		std::copy_n(spnSrc.data() + static_cast<std::size_t>(u64OffsetLocal),
 			static_cast<std::size_t>(u64Size), spnData.data());
-		SetDataVirtual(spnData, hsChunk);
+		NotifyVirtualSetData(spnData, hsChunk);
 		u64OffsetLocal += u64Size;
 	}
 

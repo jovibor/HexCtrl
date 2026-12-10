@@ -37,7 +37,6 @@
   * [GetGroupSize](#getgroupsize)
   * [GetHWND](#gethwnd) 
   * [GetMenuHandle](#getmenuhandle)
-  * [GetOffset](#getoffset)
   * [GetPagesCount](#getpagescount)
   * [GetPagePos](#getpagepos)
   * [GetPageSize](#getpagesize)
@@ -58,6 +57,8 @@
   * [IsOffsetAsHex](#isoffsetashex)
   * [IsOffsetVisible](#isoffsetvisible)
   * [IsVirtual](#isvirtual)
+  * [MapFlatToVirtual](#mapflattovirtual)
+  * [MapVirtualToFlat](#mapvirtualtoflat)
   * [ModifyData](#modifydata)
   * [PreTranslateMsg](#pretranslatemsg)
   * [Redraw](#redraw)
@@ -92,7 +93,6 @@
   * [HEXCOLORS](#hexcolors)
   * [HEXCREATE](#hexcreate)
   * [HEXDATA](#hexdata)
-  * [HEXDATAINFO](#hexdatainfo)
   * [HEXHITTEST](#hexhittest)
   * [HEXINFOBAR](#hexinfobar)
   * [HEXMENUINFO](#hexmenuinfo)
@@ -574,12 +574,6 @@ Returns a `HMENU` handle of the **HexCtrl** context menu. You can use this handl
 **HexCtrl**'s internal menu uses `ID`s starting from `0x8001`. So if you wish to add your own new menu, assign menu `ID` starting from `0x9000` to not interfere.  
 When the user clicks custom menu, control sends `WM_NOTIFY` message to its parent window with `LPARAM` pointing to [`HEXMENUINFO`](#hexmenuinfo) with its `hdr.code` member set to `HEXCTRL_MSG_MENUCLICK` and `wMenuID` field containing `ID` of the menu clicked.
 
-### [](#)GetOffset
-```cpp
-[[nodiscard]] auto GetOffset(std::uint64_t u64Offset, bool fGetVirt)const->std::uint64_t;
-```
-Converts offset from virtual to flat, and vice versa.
-
 ### [](#)GetPagesCount
 ```cpp
 [[nodiscard]] auto GetPagesCount()const->std::uint64_t;
@@ -703,9 +697,21 @@ Checks for offset visibility and returns [`HEXVISION`](#hexvision) as a result.
 ```
 Returns `true` if **HexCtrl** currently works in [Virtual Data Mode](#virtual-data-mode).
 
+### [](#)MapFlatToVirtual
+```cpp
+[[nodiscard]] auto MapFlatToVirtual(std::uint64_t u64OffsetFlat)const->std::optional<std::uint64_t>;
+```
+Translates a zero-based flat byte offset (`u64OffsetFlat`) into its corresponding virtual address. Returns `std::nullopt` if `u64OffsetFlat` is out of bounds or cannot be mapped (see [`IHexVirtData`](#onhexmapflattovirtual--onhexmapvirtualtoflat)).
+
+### [](#)MapVirtualToFlat
+```cpp
+[[nodiscard]] auto MapVirtualToFlat(std::uint64_t u64OffsetVirt)const->std::optional<std::uint64_t>;
+```
+Maps a virtual address (`u64OffsetVirt`) back to its zero-based flat byte offset. Returns `std::nullopt` if the address is unmapped or out of bounds (see [`IHexVirtData`](#onhexmapflattovirtual--onhexmapvirtualtoflat)).
+
 ### [](#)ModifyData
 ```cpp
-void ModifyData(const HEXMODIFY& hms);
+void ModifyData(const HEXMODIFY& hm);
 ```
 Modify data currently set in **HexCtrl**, see the [`HEXMODIFY`](#hexmodify) struct for details.
 
@@ -781,7 +787,7 @@ For default values see the [`IDR_HEXCTRL_JSON_KEYBIND.json`](https://github.com/
 void SetData(const HEXDATA& hd);
 ```
 Main method to set data for **HexCtrl**. It takes [`HEXDATA`](#hexdata) struct as an argument.  
-When `HEXDATA::fAdjust` is set to `true`, it adjusts already set data without resetting view state (such as caret position, scroll position, selection, and bookmarks)—for example, to switch between [virtual](#virtual-data-mode) and normal data modes.
+When `HEXDATA::fAdjust` is set to `true`, it adjusts already set data without resetting view state (such as caret position, scroll position, selection, and bookmarks)-for example, to switch between [virtual](#virtual-data-mode) and normal data modes.
 
 ### [](#)SetDateInfo
 ```cpp
@@ -998,7 +1004,6 @@ struct HEXDATA {
     SpanByte        spnData;                    //Data span to display.
     IHexVirtData*   pHexVirtData { };           //Pointer for VirtualData mode.
     IHexVirtColors* pHexVirtColors { };         //Pointer for Custom Colors class.
-    std::uint64_t   u64MaxVirtOffset { };       //Maximum virtual offset.
     std::uint32_t   dwCacheSize { 0x800000U };  //Data cache size for VirtualData mode.
     bool            fMutable { false };         //Is data mutable or read-only.
     bool            fHighLatency { false };     //Do not redraw until scroll thumb is released.
@@ -1006,23 +1011,9 @@ struct HEXDATA {
 };
 ```
 #### Members:
-**std::uint64_t u64MaxVirtOffset**  
-
-Used to set maximum virtual data offset in virtual data mode. This is needed for the offset digits amount calculation.
-
 **bool fAdjust**  
 
 When set to `true`, updates the active `HEXDATA` configuration while preserving the current caret position, scroll state, selection, and bookmarks (requires data of the same size to already be set).
-
-### [](#)HEXDATAINFO
-Struct for a data information used in [`IHexVirtData`](#virtual-data-mode).
-```cpp
-struct HEXDATAINFO {
-    NMHDR    hdr { };   //Standard Windows header.
-    HEXSPAN  stHexSpan; //Offset and size of the data.
-    SpanByte spnData;   //Data span.
-};
-```
 
 ### [](#)HEXHITTEST
 Structure is used in [`HitTest`](#hittest) method.
@@ -1331,14 +1322,19 @@ public:
 ```cpp
 class IHexVirtData {
 public:
-    virtual void OnHexGetData(HEXDATAINFO&) = 0; //Data to get.
-    virtual void OnHexGetOffset(HEXDATAINFO& hdi, bool fGetVirt) = 0; //Offset<->VirtOffset conversion.
-    virtual void OnHexSetData(const HEXDATAINFO&) = 0; //Data to set, if mutable.
+    virtual ~IHexVirtData() = default;
+    [[nodiscard]] virtual auto OnHexGetData(HWND hWnd, HEXSPAN hs) -> SpanByte = 0;
+    [[nodiscard]] virtual auto OnHexMapFlatToVirtual(HWND, std::uint64_t u64Offset) -> std::optional<std::uint64_t> { return u64Offset; }
+    [[nodiscard]] virtual auto OnHexMapVirtualToFlat(HWND, std::uint64_t u64Offset) -> std::optional<std::uint64_t> { return u64Offset; }
+    virtual void OnHexSetData(HWND, HEXSPAN, SpanCByte) { };
 };
 ```
 
-#### [](#)OnHexGetOffset
-Internally **HexCtrl** operates with flat data offsets. If you set data of 1MB size, **HexCtrl** will have working offsets in the `[0-1'048'575]` range. However, from the user perspective the real data offsets may differ. For instance, in processes memory model very high virtual memory addresses can be used (e.g. `0x7FF96BA622C0`). The process data can be mapped by operating system to literally any virtual address. The `OnHexGetOffset` method serves exactly for the **Flat<->Virtual** offset converting purpose.
+#### [](#)OnHexMapFlatToVirtual / OnHexMapVirtualToFlat
+
+Internally, **HexCtrl** works with zero-based, flat byte offsets. For example, a 1 MB buffer always uses offsets in the `[0-1'048'575]` range inside the control.  
+However, the real addresses shown to the user may differ-such as process memory regions mapped by the OS to arbitrary 64-bit virtual addresses (e.g., **0x7FF96BA622C0**).  
+`OnHexMapFlatToVirtual` translates a flat offset into its corresponding virtual address for display, while `OnHexMapVirtualToFlat` maps a virtual address back to a flat offset (or returns `std::nullopt` if the offset is unmapped). Both methods default to returning `u64Offset` unchanged.
 
 ## [](#)Enums
 

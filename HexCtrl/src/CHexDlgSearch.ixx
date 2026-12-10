@@ -1364,7 +1364,7 @@ auto CHexDlgSearch::PrepareParseOffsets()->std::optional<SEARCHOFFSETS> {
 				::MessageBoxW(m_Wnd, pwszErr, L"Incorrect offset", MB_ICONERROR);
 				return std::nullopt;
 			}
-			return pHexCtrl->GetOffset(*optVal, false);
+			return pHexCtrl->MapVirtualToFlat(*optVal);
 			};
 
 		const auto optStart = lmbParseEdit(m_WndEditRngBegin, 0ULL, L"Search range start offset is incorrect.");
@@ -1748,7 +1748,7 @@ void CHexDlgSearch::Search() {
 				m_fSecondMatch = false;
 			}
 
-			SetEditStartFrom(pHexCtrl->GetOffset(ullEditOffset, true));
+			SetEditStartFrom(pHexCtrl->MapFlatToVirtual(ullEditOffset).value_or(ullEditOffset));
 		}
 	}
 	else {
@@ -2057,7 +2057,7 @@ void CHexDlgSearch::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 		break;
 	case 1: //Offset.
 		*std::format_to_n(pItem->pszText, pItem->cchTextMax - 1, L"0x{:X}",
-			GetHexCtrl()->GetOffset(m_vecSearchRes[iItem], true)).out = L'\0';
+			GetHexCtrl()->MapFlatToVirtual(m_vecSearchRes[iItem]).value_or(m_vecSearchRes[iItem])).out = L'\0';
 		break;
 	default:
 		break;
@@ -2128,7 +2128,7 @@ void CHexDlgSearch::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 	}
 
 	HexCtrlHighlight(vecSpan);
-	SetEditStartFrom(GetHexCtrl()->GetOffset(u64ActiveOffset, true)); //Show virtual offset.
+	SetEditStartFrom(GetHexCtrl()->MapFlatToVirtual(u64ActiveOffset).value_or(u64ActiveOffset)); //Show virtual offset.
 	m_u64StartFrom = u64ActiveOffset;
 	m_fSecondMatch = true;
 

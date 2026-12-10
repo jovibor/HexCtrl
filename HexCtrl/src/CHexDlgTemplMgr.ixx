@@ -1636,7 +1636,7 @@ void CHexDlgTemplMgr::OnBnApply() {
 		return;
 	}
 
-	ApplyTemplate(GetComboCurrTemplateFilePath(), GetHexCtrl()->GetOffset(*optOffset, false));
+	ApplyTemplate(GetComboCurrTemplateFilePath(), GetHexCtrl()->MapVirtualToFlat(*optOffset).value_or(*optOffset));
 }
 
 void CHexDlgTemplMgr::OnCancel() {
@@ -2163,7 +2163,7 @@ void CHexDlgTemplMgr::UpdateStaticText() {
 	const auto pTemplate = GetTreeSelectedTemplate();
 
 	if (pTemplate != nullptr && GetHexCtrl()->IsDataSet()) { //If pTemplate == nullptr set empty text.
-		const auto u64Offset = GetHexCtrl()->GetOffset(pTemplate->u64Offset, true); //Show virtual offset.
+		const auto u64Offset = GetHexCtrl()->MapFlatToVirtual(pTemplate->u64Offset).value_or(pTemplate->u64Offset); //Show virtual offset.
 		if (IsShowAsHex()) {
 			wstrOffset = std::format(L"0x{:X}", u64Offset);
 			wstrSize = std::format(L"0x{:X}", pTemplate->u32SizeTotal);

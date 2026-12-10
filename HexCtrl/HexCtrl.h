@@ -113,24 +113,20 @@ namespace HEXCTRL {
 	using PHEXCOLOR = HEXCOLOR*;
 
 	/********************************************************************************************
-	* HEXDATAINFO: Data information used in the IHexVirtData interface.                         *
-	********************************************************************************************/
-	struct HEXDATAINFO {
-		NMHDR    hdr { };   //Standard Windows header.
-		HEXSPAN  stHexSpan; //Offset and size of the data.
-		SpanByte spnData;   //Data span.
-	};
-
-	/********************************************************************************************
 	* IHexVirtData: Pure abstract data handler class, that can be implemented by a client,      *
-	* to set its own data handler routines.	Pointer to this class is set in the SetData method. *
+	* to set its own data handler routines. Pointer to this class is set in the SetData method. *
 	********************************************************************************************/
 	class IHexVirtData {
 	public:
 		virtual ~IHexVirtData() = default;
-		virtual void OnHexGetData(HEXDATAINFO&) = 0; //Data to get.
-		virtual void OnHexGetOffset(HEXDATAINFO&, bool fGetVirt) = 0; //Offset<->VirtOffset conversion.
-		virtual void OnHexSetData(const HEXDATAINFO&) = 0; //Data to set, if mutable.
+		[[nodiscard]] virtual auto OnHexGetData(HWND hWnd, HEXSPAN hs) -> SpanByte = 0;
+		[[nodiscard]] virtual auto OnHexMapFlatToVirtual(HWND, std::uint64_t u64OffsetFlat) -> std::optional<std::uint64_t> {
+			return u64OffsetFlat;
+		}
+		[[nodiscard]] virtual auto OnHexMapVirtualToFlat(HWND, std::uint64_t u64OffsetVirt) -> std::optional<std::uint64_t> {
+			return u64OffsetVirt;
+		}
+		virtual void OnHexSetData(HWND, HEXSPAN, SpanCByte) { };
 	};
 
 	/********************************************************************************************
@@ -313,7 +309,6 @@ namespace HEXCTRL {
 		SpanByte        spnData;                    //Data span to display.
 		IHexVirtData*   pHexVirtData { };           //Pointer for VirtualData mode.
 		IHexVirtColors* pHexVirtColors { };         //Pointer for Custom Colors class.
-		std::uint64_t   u64MaxVirtOffset { };       //Maximum virtual offset.
 		std::uint32_t   dwCacheSize { 0x800000U };  //Data cache size for VirtualData mode.
 		bool            fMutable { false };         //Is data mutable or read-only.
 		bool            fHighLatency { false };     //Do not redraw until scroll thumb is released.
@@ -430,7 +425,6 @@ namespace HEXCTRL {
 		[[nodiscard]] virtual auto GetGroupSize()const -> DWORD = 0;           //Retrieves current data grouping size.
 		[[nodiscard]] virtual auto GetHWND()const -> HWND = 0;                 //Returns HWND of the HexCtrl main window.
 		[[nodiscard]] virtual auto GetMenuHandle()const -> HMENU = 0;          //Context menu handle.
-		[[nodiscard]] virtual auto GetOffset(std::uint64_t u64Offset, bool fGetVirt)const -> std::uint64_t = 0; //Offset<->VirtOffset conversion.
 		[[nodiscard]] virtual auto GetPagesCount()const -> std::uint64_t = 0;  //Get count of pages.
 		[[nodiscard]] virtual auto GetPagePos()const -> std::uint64_t = 0;     //Get a page number that the cursor stays at.
 		[[nodiscard]] virtual auto GetPageSize()const -> DWORD = 0;            //Current page size.
@@ -450,8 +444,10 @@ namespace HEXCTRL {
 		[[nodiscard]] virtual bool IsMutable()const = 0;       //Is data mutable or not.
 		[[nodiscard]] virtual bool IsOffsetAsHex()const = 0;   //Are offsets shown as Hex or as Decimal.
 		[[nodiscard]] virtual auto IsOffsetVisible(std::uint64_t u64Offset)const -> HEXVISION = 0; //Ensures that the given offset is visible.
-		[[nodiscard]] virtual bool IsVirtual()const = 0;       //Is working in VirtualData or default mode.		
-		virtual void ModifyData(const HEXMODIFY& hms) = 0;     //Main routine to modify data in IsMutable()==true mode.
+		[[nodiscard]] virtual bool IsVirtual()const = 0;       //Is working in virual or default mode.		
+		[[nodiscard]] virtual auto MapFlatToVirtual(std::uint64_t u64OffsetFlat)const -> std::optional<std::uint64_t> = 0;
+		[[nodiscard]] virtual auto MapVirtualToFlat(std::uint64_t u64OffsetVirt)const -> std::optional<std::uint64_t> = 0;
+		virtual void ModifyData(const HEXMODIFY& hm) = 0;      //Main routine to modify data in IsMutable()==true mode.
 		[[nodiscard]] virtual bool PreTranslateMsg(MSG* pMsg) = 0;
 		virtual void Redraw() = 0;                             //Redraw HexCtrl's window.
 		virtual void SetCapacity(DWORD dwCapacity) = 0;        //Set current capacity.

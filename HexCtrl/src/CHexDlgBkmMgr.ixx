@@ -683,8 +683,8 @@ void CHexDlgBkmMgr::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 	case 1: { //Offset.
 		std::uint64_t u64Offset { 0 };
 		if (!pBkm->vecSpan.empty()) {
-			const auto u64Raw = pBkm->vecSpan.front().ullOffset;
-			u64Offset = (GetHexCtrl() != nullptr) ? GetHexCtrl()->GetOffset(u64Raw, true) : u64Raw;
+			const auto u64Flat = pBkm->vecSpan.front().ullOffset;
+			u64Offset = GetHexCtrl()->MapFlatToVirtual(u64Flat).value_or(u64Flat);
 		}
 		const auto res = IsShowAsHex() ? std::format_to_n(pItem->pszText, cchMax, L"0x{:X}", u64Offset)
 			: std::format_to_n(pItem->pszText, cchMax, L"{}", u64Offset);
@@ -748,7 +748,7 @@ void CHexDlgBkmMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 			return;
 		}
 
-		const auto u64Offset = GetHexCtrl()->GetOffset(*optOffset, false); //Always use flat offset.
+		const auto u64Offset = GetHexCtrl()->MapVirtualToFlat(*optOffset).value_or(*optOffset); //Always use flat offset.
 		const auto u64OffsetCurr = bkmUpdated.vecSpan.front().ullOffset;
 		if (u64OffsetCurr == u64Offset) {
 			return;

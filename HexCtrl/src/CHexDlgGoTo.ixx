@@ -196,12 +196,14 @@ void CHexDlgGoTo::GoTo(bool fForward) {
 
 	using enum EGoMode;
 	switch (GetGoMode()) {
-	case MODE_OFFSET:
-		u64OffsetResult = pHexCtrl->GetOffset(u64GoTo, false); //Always use flat offset.
-		if (u64OffsetResult >= u64DataSize) {
+	case MODE_OFFSET: {
+		const auto optFlat = pHexCtrl->MapVirtualToFlat(u64GoTo); //Always use flat offset.
+		if (!optFlat || *optFlat >= u64DataSize) {
 			return;
 		}
+		u64OffsetResult = *optFlat;
 		break;
+	}
 	case MODE_OFFSETFWD:
 		if (!(fForward ? lmbAddOffset(u64GoTo) : lmbSubOffset(u64GoTo))) {
 			return;
