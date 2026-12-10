@@ -27,26 +27,26 @@ namespace HEXCTRL::INTERNAL {
 		void CreateDlg()const;
 		void DestroyDlg();
 		[[nodiscard]] auto GetAllBkms()const -> SpanCHexBkm override;
-		[[nodiscard]] auto GetByID(std::uint64_t ullID)const -> PCHEXBKM override;
-		[[nodiscard]] auto GetByIndex(std::uint64_t ullIndex)const -> PCHEXBKM override;
+		[[nodiscard]] auto GetByID(std::uint64_t u64ID)const -> PCHEXBKM override;
+		[[nodiscard]] auto GetByIndex(std::uint64_t u64Index)const -> PCHEXBKM override;
 		[[nodiscard]] auto GetCount()const -> std::uint64_t override;
 		[[nodiscard]] auto GetCurrent()const -> std::uint64_t;
 		[[nodiscard]] auto GetDlgItemHandle(EHexDlgItem eItem)const -> HWND;
 		[[nodiscard]] auto GetHWND()const -> HWND;
-		void GoBookmark(std::uint64_t ullIndex);
+		void GoBookmark(std::uint64_t u64Index);
 		void GoNext();
 		void GoPrev();
-		[[nodiscard]] bool HasBkmAtOffset(std::uint64_t ullOffset)const;
+		[[nodiscard]] bool HasBkmAtOffset(std::uint64_t u64Offset)const;
 		[[nodiscard]] bool HasBookmarks()const;
-		[[nodiscard]] auto HitTest(std::uint64_t ullOffset)const -> PCHEXBKM override;
+		[[nodiscard]] auto HitTest(std::uint64_t u64Offset)const -> PCHEXBKM override;
 		void Initialize(IHexCtrl &HexCtrl, HINSTANCE hInstRes);
 		[[nodiscard]] bool IsShowTooltips()const;
 		[[nodiscard]] bool IsVirtual()const;
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg);
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
 		void RemoveAll()override;
-		void RemoveByID(std::uint64_t ullID)override;
-		void RemoveByOffset(std::uint64_t ullOffset);
+		void RemoveByID(std::uint64_t u64ID)override;
+		void RemoveByOffset(std::uint64_t u64Offset);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void SetVirtualBkm(IHexVirtBookmarks* pVirtBkm)override;
 		void ShowWindow(int iCmdShow);
@@ -60,7 +60,7 @@ namespace HEXCTRL::INTERNAL {
 		void OnCheckHex();
 		auto OnListExGetColors(HWND hWnd, int iItem, int iSubItem) -> std::optional<LISTEX::LISTEXCOLOR> override;
 		void RedrawHexCtrl();
-		void RemoveBkmByID(std::uint64_t ullID);
+		void RemoveBkmByID(std::uint64_t u64ID);
 		void UpdateListCount(bool fPreserveSelected = false);
 		auto WMClose() -> INT_PTR;
 		auto WMCommand(const MSG& msg) -> INT_PTR;
@@ -102,18 +102,18 @@ enum class CHexDlgBkmMgr::EMenuID : std::uint16_t {
 };
 
 auto CHexDlgBkmMgr::AddBkm(const HEXBKM& bkm)->std::uint64_t {
-	std::uint64_t ullID;
+	std::uint64_t u64ID;
 	if (IsVirtual()) {
-		ullID = m_pVirtBkm->OnHexBkmAdd(bkm);
+		u64ID = m_pVirtBkm->OnHexBkmAdd(m_pHexCtrl->GetHWND(), bkm);
 	}
 	else {
-		ullID = m_u64NextBkmID++;
-		m_vecBookmarks.emplace_back(bkm.vecSpan, bkm.wstrDesc, ullID, bkm.ullData, bkm.stClr);
+		u64ID = m_u64NextBkmID++;
+		m_vecBookmarks.emplace_back(bkm.vecSpan, bkm.wstrDesc, u64ID, bkm.ullData, bkm.stClr);
 	}
 
 	UpdateListCount(true);
 
-	return ullID;
+	return u64ID;
 }
 
 void CHexDlgBkmMgr::CreateDlg()const {
@@ -139,32 +139,32 @@ auto CHexDlgBkmMgr::GetAllBkms()const->SpanCHexBkm {
 	return m_vecBookmarks;
 }
 
-auto CHexDlgBkmMgr::GetByID(std::uint64_t ullID)const->PCHEXBKM {
+auto CHexDlgBkmMgr::GetByID(std::uint64_t u64ID)const->PCHEXBKM {
 	if (IsVirtual()) {
-		return m_pVirtBkm->OnHexBkmGetByID(ullID);
+		return m_pVirtBkm->OnHexBkmGetByID(m_pHexCtrl->GetHWND(), u64ID);
 	}
 
-	if (const auto it = std::ranges::find(m_vecBookmarks, ullID, &HEXBKM::ullID); it != m_vecBookmarks.end()) {
+	if (const auto it = std::ranges::find(m_vecBookmarks, u64ID, &HEXBKM::ullID); it != m_vecBookmarks.end()) {
 		return  &*it;
 	}
 
 	return { };
 }
 
-auto CHexDlgBkmMgr::GetByIndex(std::uint64_t ullIndex)const->PCHEXBKM {
+auto CHexDlgBkmMgr::GetByIndex(std::uint64_t u64Index)const->PCHEXBKM {
 	if (IsVirtual()) {
-		return m_pVirtBkm->OnHexBkmGetByIndex(ullIndex);
+		return m_pVirtBkm->OnHexBkmGetByIndex(m_pHexCtrl->GetHWND(), u64Index);
 	}
 
-	if (ullIndex < m_vecBookmarks.size()) {
-		return &m_vecBookmarks[static_cast<std::size_t>(ullIndex)];
+	if (u64Index < m_vecBookmarks.size()) {
+		return &m_vecBookmarks[static_cast<std::size_t>(u64Index)];
 	}
 
 	return { };
 }
 
 auto CHexDlgBkmMgr::GetCount()const->std::uint64_t {
-	return IsVirtual() ? m_pVirtBkm->OnHexBkmGetCount() : m_vecBookmarks.size();
+	return IsVirtual() ? m_pVirtBkm->OnHexBkmGetCount(m_pHexCtrl->GetHWND()) : m_vecBookmarks.size();
 }
 
 auto CHexDlgBkmMgr::GetCurrent()const->std::uint64_t {
@@ -191,41 +191,41 @@ auto CHexDlgBkmMgr::GetHWND()const->HWND {
 	return m_Wnd;
 }
 
-void CHexDlgBkmMgr::GoBookmark(std::uint64_t ullIndex) {
+void CHexDlgBkmMgr::GoBookmark(std::uint64_t u64Index) {
 	if (m_pHexCtrl == nullptr || !m_pHexCtrl->IsDataSet()) {
 		return;
 	}
 
-	if (const auto pBkm = GetByIndex(ullIndex); pBkm != nullptr && !pBkm->vecSpan.empty()) {
-		m_u64IndexCurr = ullIndex;
-		const auto ullOffset = pBkm->vecSpan.front().ullOffset;
-		m_pHexCtrl->SetCaretPos(ullOffset);
-		if (!m_pHexCtrl->IsOffsetVisible(ullOffset)) {
-			m_pHexCtrl->GoToOffset(ullOffset);
+	if (const auto pBkm = GetByIndex(u64Index); pBkm != nullptr && !pBkm->vecSpan.empty()) {
+		m_u64IndexCurr = u64Index;
+		const auto u64Offset = pBkm->vecSpan.front().ullOffset;
+		m_pHexCtrl->SetCaretPos(u64Offset);
+		if (!m_pHexCtrl->IsOffsetVisible(u64Offset)) {
+			m_pHexCtrl->GoToOffset(u64Offset);
 		}
 	}
 }
 
 void CHexDlgBkmMgr::GoNext() {
-	const auto ullCount = GetCount();
-	if (ullCount == 0) { return; }
+	const auto u64Count = GetCount();
+	if (u64Count == 0) { return; }
 
-	const auto ullNext = (m_u64IndexCurr + 1 >= ullCount) ? 0 : m_u64IndexCurr + 1;
-	GoBookmark(ullNext);
+	const auto u64Next = (m_u64IndexCurr + 1 >= u64Count) ? 0 : m_u64IndexCurr + 1;
+	GoBookmark(u64Next);
 }
 
 void CHexDlgBkmMgr::GoPrev() {
-	const auto ullCount = GetCount();
-	if (ullCount == 0) {
+	const auto u64Count = GetCount();
+	if (u64Count == 0) {
 		return;
 	}
 
-	const auto ullPrev = (m_u64IndexCurr == 0 || m_u64IndexCurr >= ullCount) ? ullCount - 1 : m_u64IndexCurr - 1;
-	GoBookmark(ullPrev);
+	const auto u64Prev = (m_u64IndexCurr == 0 || m_u64IndexCurr >= u64Count) ? u64Count - 1 : m_u64IndexCurr - 1;
+	GoBookmark(u64Prev);
 }
 
-bool CHexDlgBkmMgr::HasBkmAtOffset(std::uint64_t ullOffset)const {
-	return HitTest(ullOffset) != nullptr;
+bool CHexDlgBkmMgr::HasBkmAtOffset(std::uint64_t u64Offset)const {
+	return HitTest(u64Offset) != nullptr;
 }
 
 bool CHexDlgBkmMgr::HasBookmarks()const {
@@ -234,7 +234,7 @@ bool CHexDlgBkmMgr::HasBookmarks()const {
 
 auto CHexDlgBkmMgr::HitTest(std::uint64_t u64Offset)const->PCHEXBKM {
 	if (IsVirtual()) {
-		return m_pVirtBkm->OnHexBkmHitTest(u64Offset);
+		return m_pVirtBkm->OnHexBkmHitTest(m_pHexCtrl->GetHWND(), u64Offset);
 	}
 
 	const auto revView = std::views::reverse(m_vecBookmarks);
@@ -279,7 +279,7 @@ auto CHexDlgBkmMgr::ProcessMsg(const MSG& msg)->INT_PTR {
 
 void CHexDlgBkmMgr::RemoveAll() {
 	if (IsVirtual()) {
-		m_pVirtBkm->OnHexBkmRemoveAll();
+		m_pVirtBkm->OnHexBkmRemoveAll(m_pHexCtrl->GetHWND());
 	}
 	else {
 		m_vecBookmarks.clear();
@@ -290,12 +290,12 @@ void CHexDlgBkmMgr::RemoveAll() {
 	UpdateListCount();
 }
 
-void CHexDlgBkmMgr::RemoveByID(std::uint64_t ullID) {
+void CHexDlgBkmMgr::RemoveByID(std::uint64_t u64ID) {
 	if (IsVirtual()) {
-		m_pVirtBkm->OnHexBkmRemoveByID(ullID);
+		m_pVirtBkm->OnHexBkmRemoveByID(m_pHexCtrl->GetHWND(), u64ID);
 	}
 	else {
-		RemoveBkmByID(ullID);
+		RemoveBkmByID(u64ID);
 	}
 
 	UpdateListCount();
@@ -303,8 +303,8 @@ void CHexDlgBkmMgr::RemoveByID(std::uint64_t ullID) {
 
 void CHexDlgBkmMgr::RemoveByOffset(std::uint64_t u64Offset) {
 	if (IsVirtual()) {
-		if (const auto pBkm = m_pVirtBkm->OnHexBkmHitTest(u64Offset); pBkm != nullptr) {
-			m_pVirtBkm->OnHexBkmRemoveByID(pBkm->ullID);
+		if (const auto pBkm = m_pVirtBkm->OnHexBkmHitTest(m_pHexCtrl->GetHWND(), u64Offset); pBkm != nullptr) {
+			m_pVirtBkm->OnHexBkmRemoveByID(m_pHexCtrl->GetHWND(), pBkm->ullID);
 		}
 	}
 	else {
@@ -341,7 +341,7 @@ void CHexDlgBkmMgr::ShowWindow(int iCmdShow) {
 
 void CHexDlgBkmMgr::UpdateBkm(const HEXBKM& bkm) {
 	if (IsVirtual()) {
-		m_pVirtBkm->OnHexBkmUpdate(bkm);
+		m_pVirtBkm->OnHexBkmUpdate(m_pHexCtrl->GetHWND(), bkm);
 	}
 	else {
 		if (const auto it = std::ranges::find(m_vecBookmarks, bkm.ullID, &HEXBKM::ullID); it != m_vecBookmarks.end()) {
@@ -412,8 +412,8 @@ void CHexDlgBkmMgr::RedrawHexCtrl() {
 	}
 }
 
-void CHexDlgBkmMgr::RemoveBkmByID(std::uint64_t ullID) {
-	if (const auto it = std::ranges::find(m_vecBookmarks, ullID, &HEXBKM::ullID); it != m_vecBookmarks.end()) {
+void CHexDlgBkmMgr::RemoveBkmByID(std::uint64_t u64ID) {
+	if (const auto it = std::ranges::find(m_vecBookmarks, u64ID, &HEXBKM::ullID); it != m_vecBookmarks.end()) {
 		m_vecBookmarks.erase(it);
 	}
 }
@@ -594,17 +594,17 @@ void CHexDlgBkmMgr::WMNotifyListColumnClick() {
 		}
 		case 1: { //Offset.
 			if (!st1.vecSpan.empty() && !st2.vecSpan.empty()) {
-				const auto ullOffset1 = st1.vecSpan.front().ullOffset;
-				const auto ullOffset2 = st2.vecSpan.front().ullOffset;
-				iCompare = ullOffset1 != ullOffset2 ? (ullOffset1 < ullOffset2 ? -1 : 1) : 0;
+				const auto u64Offset1 = st1.vecSpan.front().ullOffset;
+				const auto u64Offset2 = st2.vecSpan.front().ullOffset;
+				iCompare = u64Offset1 != u64Offset2 ? (u64Offset1 < u64Offset2 ? -1 : 1) : 0;
 			}
 			break;
 		}
 		case 2: { //Size.
 			if (!st1.vecSpan.empty() && !st2.vecSpan.empty()) {
-				const auto ullSize1 = GetBkmSize(st1);
-				const auto ullSize2 = GetBkmSize(st2);
-				iCompare = ullSize1 != ullSize2 ? (ullSize1 < ullSize2 ? -1 : 1) : 0;
+				const auto u64Size1 = GetBkmSize(st1);
+				const auto u64Size2 = GetBkmSize(st2);
+				iCompare = u64Size1 != u64Size2 ? (u64Size1 < u64Size2 ? -1 : 1) : 0;
 			}
 			break;
 		}

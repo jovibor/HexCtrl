@@ -160,6 +160,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetDlgItemHandle(EHexDlgItem eItem)const -> HWND override;
 		[[nodiscard]] auto GetFont(bool fMain = true)const -> LOGFONTW override;
 		[[nodiscard]] auto GetGroupSize()const -> DWORD override;
+		[[nodiscard]] auto GetHWND()const -> HWND override;
 		[[nodiscard]] auto GetMenuHandle()const -> HMENU override;
 		[[nodiscard]] auto GetOffset(std::uint64_t u64Offset, bool fGetVirt)const -> std::uint64_t override;
 		[[nodiscard]] auto GetPagesCount()const -> std::uint64_t override;
@@ -1005,6 +1006,12 @@ auto CHexCtrl::GetGroupSize()const->DWORD {
 	return m_dwGroupSize;
 }
 
+auto CHexCtrl::GetHWND()const->HWND {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
+
+	return m_Wnd;
+}
+
 auto CHexCtrl::GetMenuHandle()const->HMENU {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
@@ -1068,7 +1075,7 @@ auto CHexCtrl::GetWndHandle(EHexWnd eWnd, bool fCreate)const->HWND {
 
 	switch (eWnd) {
 	case EHexWnd::WND_MAIN:
-		return m_Wnd;
+		return GetHWND();
 	case EHexWnd::DLG_BKMMGR:
 		if (!::IsWindow(m_DlgBkmMgr.GetHWND()) && fCreate) {
 			m_DlgBkmMgr.CreateDlg();

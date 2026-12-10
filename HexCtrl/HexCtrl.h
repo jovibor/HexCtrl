@@ -152,14 +152,14 @@ namespace HEXCTRL {
 	class IHexVirtBookmarks {
 	public:
 		virtual ~IHexVirtBookmarks() = default;
-		virtual auto OnHexBkmAdd(const HEXBKM& bkm) -> std::uint64_t = 0;
-		[[nodiscard]] virtual auto OnHexBkmGetByID(std::uint64_t u64ID) -> PCHEXBKM = 0;
-		[[nodiscard]] virtual auto OnHexBkmGetByIndex(std::uint64_t u64Index) -> PCHEXBKM = 0;
-		[[nodiscard]] virtual auto OnHexBkmGetCount() -> std::uint64_t = 0;
-		[[nodiscard]] virtual auto OnHexBkmHitTest(std::uint64_t u64Offset) -> PCHEXBKM = 0;
-		virtual void OnHexBkmRemoveAll() = 0;
-		virtual void OnHexBkmRemoveByID(std::uint64_t u64ID) = 0;
-		virtual void OnHexBkmUpdate(const HEXBKM& bkm) = 0;
+		virtual auto OnHexBkmAdd(HWND hWnd, const HEXBKM& bkm) -> std::uint64_t = 0;
+		[[nodiscard]] virtual auto OnHexBkmGetByID(HWND hWnd, std::uint64_t u64ID) -> PCHEXBKM = 0;
+		[[nodiscard]] virtual auto OnHexBkmGetByIndex(HWND hWnd, std::uint64_t u64Index) -> PCHEXBKM = 0;
+		[[nodiscard]] virtual auto OnHexBkmGetCount(HWND hWnd) -> std::uint64_t = 0;
+		[[nodiscard]] virtual auto OnHexBkmHitTest(HWND hWnd, std::uint64_t u64Offset) -> PCHEXBKM = 0;
+		virtual void OnHexBkmRemoveAll(HWND hWnd) = 0;
+		virtual void OnHexBkmRemoveByID(HWND hWnd, std::uint64_t u64ID) = 0;
+		virtual void OnHexBkmUpdate(HWND hWnd, const HEXBKM& bkm) = 0;
 	};
 
 	/********************************************************************************************
@@ -428,6 +428,7 @@ namespace HEXCTRL {
 		[[nodiscard]] virtual auto GetDlgItemHandle(EHexDlgItem eItem)const -> HWND = 0; //Dialogs' items.
 		[[nodiscard]] virtual auto GetFont(bool fMain = true)const -> LOGFONTW = 0; //Get current main/infobar font.
 		[[nodiscard]] virtual auto GetGroupSize()const -> DWORD = 0;           //Retrieves current data grouping size.
+		[[nodiscard]] virtual auto GetHWND()const -> HWND = 0;                 //Returns HWND of the HexCtrl main window.
 		[[nodiscard]] virtual auto GetMenuHandle()const -> HMENU = 0;          //Context menu handle.
 		[[nodiscard]] virtual auto GetOffset(std::uint64_t u64Offset, bool fGetVirt)const -> std::uint64_t = 0; //Offset<->VirtOffset conversion.
 		[[nodiscard]] virtual auto GetPagesCount()const -> std::uint64_t = 0;  //Get count of pages.

@@ -35,6 +35,7 @@
   * [GetDlgItemHandle](#getdlgitemhandle)
   * [GetFont](#getfont)
   * [GetGroupSize](#getgroupsize)
+  * [GetHWND](#gethwnd) 
   * [GetMenuHandle](#getmenuhandle)
   * [GetOffset](#getoffset)
   * [GetPagesCount](#getpagescount)
@@ -559,6 +560,12 @@ Returns current main font if `fMain` is `true`, and infobar font if `fMain` is `
 ```
 Returns current data grouping size.
 
+### [](#)GetHWND
+```cpp
+[[nodiscard]] auto GetHWND()const->HWND;
+``` 
+Returns HWND of the HexCtrl main window.
+
 ### [](#)GetMenuHandle
 ```cpp
 [[nodiscard]] auto GetMenuHandle()const->HMENU;
@@ -992,7 +999,7 @@ struct HEXDATA {
     IHexVirtData*   pHexVirtData { };           //Pointer for VirtualData mode.
     IHexVirtColors* pHexVirtColors { };         //Pointer for Custom Colors class.
     std::uint64_t   u64MaxVirtOffset { };       //Maximum virtual offset.
-    DWORD           dwCacheSize { 0x800000UL }; //Data cache size for VirtualData mode.
+    std::uint32_t   dwCacheSize { 0x800000U };  //Data cache size for VirtualData mode.
     bool            fMutable { false };         //Is data mutable or read-only.
     bool            fHighLatency { false };     //Do not redraw until scroll thumb is released.
     bool            fAdjust { false };          //Adjust existing data without resetting view state.
@@ -1265,49 +1272,49 @@ This interface is used in the [`IHexBookmarks::SetVirtualBkm`](#ihexbookmarksset
 
 #### [](#)IHexVirtBookmarks::OnHexBkmAdd
 ```cpp
-virtual auto OnHexBkmAdd(const HEXBKM& bkm)->std::uint64_t = 0;
+virtual auto OnHexBkmAdd(HWND hWnd, const HEXBKM& bkm)->std::uint64_t = 0;
 ```
 Called when a new bookmark is added. Should store the bookmark and return its unique ID.
 
 #### [](#)IHexVirtBookmarks::OnHexBkmGetByID
 ```cpp
-[[nodiscard]] virtual auto OnHexBkmGetByID(std::uint64_t u64ID)->PCHEXBKM = 0;
+[[nodiscard]] virtual auto OnHexBkmGetByID(HWND hWnd, std::uint64_t u64ID)->PCHEXBKM = 0;
 ```
 Called to retrieve a pointer to a [`HEXBKM`](#hexbkm) structure by its ID, or `nullptr` if not found.
 
 #### [](#)IHexVirtBookmarks::OnHexBkmGetByIndex
 ```cpp
-[[nodiscard]] virtual auto OnHexBkmGetByIndex(std::uint64_t u64Index)->PCHEXBKM = 0;
+[[nodiscard]] virtual auto OnHexBkmGetByIndex(HWND hWnd, std::uint64_t u64Index)->PCHEXBKM = 0;
 ```
 Called to retrieve a pointer to a [`HEXBKM`](#hexbkm) structure by its zero-based index, or `nullptr` if out of range.
 
 #### [](#)IHexVirtBookmarks::OnHexBkmGetCount
 ```cpp
-[[nodiscard]] virtual auto OnHexBkmGetCount()->std::uint64_t = 0;
+[[nodiscard]] virtual auto OnHexBkmGetCount(HWND hWnd)->std::uint64_t = 0;
 ```
 Called to retrieve the total count of bookmarks.
 
 #### [](#)IHexVirtBookmarks::OnHexBkmHitTest
 ```cpp
-[[nodiscard]] virtual auto OnHexBkmHitTest(std::uint64_t u64Offset)->PCHEXBKM = 0;
+[[nodiscard]] virtual auto OnHexBkmHitTest(HWND hWnd, std::uint64_t u64Offset)->PCHEXBKM = 0;
 ```
 Called to check whether `u64Offset` falls within any bookmark. Should return a pointer to the matching [`HEXBKM`](#hexbkm), or `nullptr` otherwise.
 
 #### [](#)IHexVirtBookmarks::OnHexBkmRemoveAll
 ```cpp
-virtual void OnHexBkmRemoveAll() = 0;
+virtual void OnHexBkmRemoveAll(HWND hWnd) = 0;
 ```
 Called when all bookmarks are requested to be removed.
 
 #### [](#)IHexVirtBookmarks::OnHexBkmRemoveByID
 ```cpp
-virtual void OnHexBkmRemoveByID(std::uint64_t u64ID) = 0;
+virtual void OnHexBkmRemoveByID(HWND hWnd, std::uint64_t u64ID) = 0;
 ```
 Called to remove the bookmark matching `u64ID`.
 
 #### [](#)IHexVirtBookmarks::OnHexBkmUpdate
 ```cpp
-virtual void OnHexBkmUpdate(const HEXBKM& bkm) = 0;
+virtual void OnHexBkmUpdate(HWND hWnd, const HEXBKM& bkm) = 0;
 ```
 Called when an existing bookmark's properties (such as description, spans, or colors) are updated.
 
