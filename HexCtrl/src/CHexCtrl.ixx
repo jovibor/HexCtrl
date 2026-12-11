@@ -275,15 +275,15 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetPagePosImpl()const -> std::uint64_t;
 		[[nodiscard]] auto GetPageSizeImpl()const -> std::uint32_t;
 		[[nodiscard]] auto GetPagesCountImpl()const -> std::uint64_t;
-		[[nodiscard]] auto GetRectTextClipArea()const -> GDIUT::CRect;    //Returns clip rect of the text area.
-		[[nodiscard]] auto GetRectTextCaption()const -> GDIUT::CRect; //Returns rect of the text caption area.
-		[[nodiscard]] auto GetSelectedLines()const -> std::uint64_t;  //Get amount of selected lines.
-		[[nodiscard]] auto GetScrollPageSize()const -> std::uint64_t; //Get the "Page" size of the scroll.
-		[[nodiscard]] auto GetTopLine()const -> std::uint64_t;        //Returns current top line number in view.
+		[[nodiscard]] auto GetRectTextClipArea()const -> GDIUT::CRect; //Returns clip rect of the text area.
+		[[nodiscard]] auto GetRectTextCaption()const -> GDIUT::CRect;  //Returns rect of the text caption area.
+		[[nodiscard]] auto GetSelectedLines()const -> std::uint64_t;   //Get amount of selected lines.
+		[[nodiscard]] auto GetScrollPageSize()const -> std::uint64_t;  //Get the "Page" size of the scroll.
+		[[nodiscard]] auto GetTopLine()const -> std::uint64_t;         //Returns current top line number in view.
 		[[nodiscard]] auto HitTest(POINT pt)const -> std::optional<HEXHITTEST>; //Is any hex chunk withing given point?
-		[[nodiscard]] bool IsCurTextArea()const;               //Whether last focus was set at Text or Hex chunks area.
-		[[nodiscard]] bool IsDataSetImpl()const;               //Internal implementation of the interface IsDataSet method.
-		[[nodiscard]] bool IsDrawable()const;                  //Should WM_PAINT be handled atm or not.
+		[[nodiscard]] bool IsCurTextArea()const; //Whether last focus was set at Text or Hex chunks area.
+		[[nodiscard]] bool IsDataSetImpl()const; //Internal implementation of the interface IsDataSet method.
+		[[nodiscard]] bool IsDrawable()const;    //Should WM_PAINT be handled atm or not.
 		[[nodiscard]] bool IsMutableImpl()const;
 		[[nodiscard]] bool IsOffsetAsHexImpl()const;
 		[[nodiscard]] bool IsPageVisible()const;
@@ -298,11 +298,11 @@ namespace HEXCTRL::INTERNAL {
 		void NotifyVirtualSetData(SpanCByte spnData, const HEXSPAN& hs)const; //Call OnHexSetData if in virtual mode.
 		[[nodiscard]] auto OffsetToWstr(std::uint64_t u64Offset)const -> std::wstring; //Format offset as std::wstring.
 		void OnCaretPosChange(std::uint64_t u64Offset); //On changing caret position.
-		void OnModifyData();                        //When data has been modified.
+		void OnModifyData();                    //When data has been modified.
 		template<typename T> requires std::is_class_v<T>
 		void ParentNotify(const T& tData)const; //Notify parent with a struct/class object.
 		void ParentNotify(UINT uCode)const;     //Same as above, but only for notification codes.
-		void Print();        //Printing routine.
+		void Print(); //Printing routine.
 		bool ReadDataChunked(HEXSPAN hs, SpanByte spnDst)const;
 		[[nodiscard]] auto ReadSelectedBytes()const -> std::vector<std::uint8_t>;
 		void RecalcAll(bool fPrinter = false, HDC hDCPrinter = nullptr, LPCRECT pRCPrinter = nullptr); //Recalculates all sizes for window/printer DC.
@@ -2734,35 +2734,62 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 
 	const auto iScrollH = static_cast<int>(m_ScrollH.GetScrollPos());
 	const auto fHex = IsOffsetAsHexImpl();
+	const auto iFourthVertX = m_iFourthVertLinePx - iScrollH;
+	const auto iClientRight = s_iFirstVertLinePx + m_iWidthClientAreaPx;
+
+	//Default info bar ends at the fourth vertical line.
 	GDIUT::CRect rcInfoBar(s_iFirstVertLinePx + 1 - iScrollH, m_iThirdHorzLinePx + 1,
-			m_iFourthVertLinePx - iScrollH, m_iFourthHorzLinePx); //Info bar rc until m_iFourthHorzLinePx.
+		iFourthVertX, m_iFourthHorzLinePx);
 	auto rcInfoBarText = rcInfoBar;
 	rcInfoBarText.left = s_iFirstVertLinePx + 5; //Draw the text beginning with a little indent.
-	//Draw text to the end of the client area, even if it passes over the m_iFourthVertLinePx.
-	rcInfoBarText.right = s_iFirstVertLinePx + m_iWidthClientAreaPx;
+	rcInfoBarText.right = iClientRight;          //Allow text to prolong into the client area past the fourth vertical line.
 
 	GDIUT::CDC dc(hDC);
-	dc.FillSolidRect(rcInfoBar, m_stColors.clrBkInfoBar); //Info bar rect.
-	dc.DrawEdge(rcInfoBar, BDR_RAISEDINNER, BF_TOP);
-	dc.SelectObject(m_hFntInfoBar);
+	if (rcInfoBar.right > rcInfoBar.left) {
+		dc.FillSolidRect(rcInfoBar, m_stColors.clrBkInfoBar); //Info bar rect.
+		dc.DrawEdge(rcInfoBar, BDR_RAISEDINNER, BF_TOP);
+	}
+	const auto fntOld = dc.SelectObject(m_hFntInfoBar);
 	const auto penOld = dc.SelectObject(m_hPenLinesMain);
 	dc.SetBkColor(m_stColors.clrBkInfoBar);
 
+	//Fill full height [m_iThirdHorzLinePx .. m_iFourthHorzLinePx + 1] past the fourth vertical line
+	//so there are no 1px gaps at the top or bottom where DrawWindow's border lines stop.
+	const auto lmbExtendBk = [&](int iNewRight) {
+		const auto iClampedRight = (std::min)(iNewRight, iClientRight);
+		if (iClampedRight > rcInfoBar.right) {
+			GDIUT::CRect rcExt((std::max)(rcInfoBar.left, rcInfoBar.right), m_iThirdHorzLinePx,
+				iClampedRight, m_iFourthHorzLinePx + 1);
+			dc.FillSolidRect(rcExt, m_stColors.clrBkInfoBar);
+			rcInfoBar.right = iClampedRight;
+		}
+		};
+
 	const auto lmbDraw = [&](std::wstring_view wsvParam, std::wstring_view wsvData = { }) {
+		if (rcInfoBarText.left >= rcInfoBarText.right) {
+			return;
+		}
+
+		//Calculate total segment width so background is filled before drawing text.
+		const auto iParamWidth = static_cast<int>(wsvParam.size()) * m_sizeFontInfo.cx;
+		const auto iDataWidth = static_cast<int>(wsvData.size()) * m_sizeFontInfo.cx;
+		lmbExtendBk(rcInfoBarText.left + iParamWidth + iDataWidth + m_sizeFontInfo.cx);
+
+		const auto iPrevLeft = rcInfoBarText.left;
 		if (!wsvParam.empty()) {
 			dc.SetTextColor(m_stColors.clrFontInfoParam);
 			dc.DrawTextW(wsvParam, &rcInfoBarText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-			rcInfoBarText.left += static_cast<LONG>(wsvParam.size()) * m_sizeFontInfo.cx;
+			rcInfoBarText.left += iParamWidth;
 		}
-		if (!wsvData.empty()) {
+		if (!wsvData.empty() && rcInfoBarText.left < rcInfoBarText.right) {
 			dc.SetTextColor(m_stColors.clrFontInfoData);
 			dc.DrawTextW(wsvData, &rcInfoBarText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-			rcInfoBarText.left += static_cast<LONG>(wsvData.size()) * m_sizeFontInfo.cx;
+			rcInfoBarText.left += iDataWidth;
 		}
 		rcInfoBarText.left += m_sizeFontInfo.cx; //Additional space to the next segment's left side.
 
 		const auto iVertLineX = rcInfoBarText.left - (m_sizeFontInfo.cx / 2); //Vertical line after current segment.
-		if (iVertLineX > 0) {
+		if (iVertLineX > iPrevLeft && iVertLineX < rcInfoBarText.right) {
 			dc.MoveTo(iVertLineX, rcInfoBarText.top);
 			dc.LineTo(iVertLineX, rcInfoBarText.bottom);
 		}
@@ -2785,7 +2812,7 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 		const auto u64SelStart = MapFlatToVirtual(m_Selection.GetFirstOffset()).value_or(m_Selection.GetFirstOffset());
 		const auto u64SelSize = m_Selection.GetTotalSize();
 		if (u64SelSize == 1) { //In case of just one byte selected.
-			lmbDraw(L"Selected: ", std::vformat(ut::GetLocale(), fHex ? L"0x{:X} [0x{:X}]" : L"{} [{:L}]",
+			lmbDraw(L"Selected: ", std::vformat(ut::GetLocale(), fHex ? L"0x{:X} [0x{:X}]" : L"{:L} [{:L}]",
 				std::make_wformat_args(u64SelSize, u64SelStart)));
 		}
 		else {
@@ -2799,7 +2826,7 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 		lmbDraw(IsMutableImpl() ? L"RW" : L"RO"); //RW/RO mode.
 	}
 
-	if (m_hib.fDataSize) { //Data size is drawn right side aligned.
+	if (m_hib.fDataSize && rcInfoBarText.left < iClientRight) { //Data size is drawn right side aligned.
 		constexpr auto u64BInKB { 1024ULL };            //Bytes in KB.
 		constexpr auto u64BInMB { u64BInKB * 1024ULL }; //Bytes in MB.
 		constexpr auto u64BInGB { u64BInMB * 1024ULL }; //Bytes in GB.
@@ -2815,20 +2842,30 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 		else if (u64DataSize < u64BInGB) {
 			wstrInfoBarDS = std::format(L"{:.1f}MB", u64DataSize / static_cast<float>(u64BInMB));
 		}
-		else { //More than or equal to 1 GB/s.
+		else { //More than or equal to 1 GB.
 			wstrInfoBarDS = std::format(L"{:.1f}GB", u64DataSize / static_cast<double>(u64BInGB));
 		}
 
 		const auto iWidthTextDS = static_cast<int>(wstrInfoBarDS.size() * m_sizeFontInfo.cx);
-		const auto iStartX = rcInfoBar.right - iWidthTextDS - (m_sizeFontInfo.cx / 2);
-		dc.MoveTo(iStartX, rcInfoBar.top);
-		dc.LineTo(iStartX, rcInfoBar.bottom);
-		dc.SetTextColor(m_stColors.clrFontInfoParam);
-		RECT rc = rcInfoBar;
-		dc.DrawTextW(wstrInfoBarDS, &rc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE); //Right side aligned.
+		const auto iPad = m_sizeFontInfo.cx / 2;
+		const auto iDefaultStartX = iFourthVertX - iWidthTextDS - iPad;
+
+		//If left segments overlap the default DataSize position, push DataSize to the right.
+		const auto iStartX = (std::max)(iDefaultStartX, rcInfoBarText.left - iPad);
+		const auto iEndX = iStartX + iWidthTextDS + iPad;
+
+		if (iEndX <= iClientRight) {
+			lmbExtendBk(iEndX);
+			dc.MoveTo(iStartX, rcInfoBar.top);
+			dc.LineTo(iStartX, rcInfoBar.bottom);
+			dc.SetTextColor(m_stColors.clrFontInfoParam);
+			RECT rcDS { iStartX, rcInfoBar.top, iEndX, rcInfoBar.bottom };
+			dc.DrawTextW(wstrInfoBarDS, &rcDS, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+		}
 	}
 
 	dc.SelectObject(penOld);
+	dc.SelectObject(fntOld);
 }
 
 void CHexCtrl::DrawOffsets(HDC hDC, std::uint64_t u64StartLine, int iLines)const {

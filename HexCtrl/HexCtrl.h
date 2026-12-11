@@ -212,13 +212,13 @@ namespace HEXCTRL {
 	* HEXTEMPLATELIMIT: Struct is used in conjunction with the HEXCTRL_MSG_TEMPL_LIMIT message. *
 	********************************************************************************************/
 	struct HEXTEMPLATELIMIT {
-		NMHDR          hdr { };               //Standard Windows header.
-		const wchar_t* pwszTemplateName { };  //Template name.
-		const wchar_t* pwszSizeFieldName { }; //The `sizefield` value from template.
-		std::uint64_t  u64LimitMin { };       //The 'limit' field 'min' value.
-		std::uint64_t  u64LimitMax { };       //The 'limit' field 'max' value.
-		std::uint64_t  u64ActualData { };     //Actual data from the HexCtrl.
-		bool           fCancel { };           //If set, cancel any further template processing.
+		NMHDR         hdr { };           //Standard Windows header.
+		std::wstring  wstrTemplateName;  //Template name.
+		std::wstring  wstrSizeFieldName; //The `sizefield` value from template.
+		std::uint64_t u64LimitMin { };   //The 'limit' field 'min' value.
+		std::uint64_t u64LimitMax { };   //The 'limit' field 'max' value.
+		std::uint64_t u64ActualData { }; //Actual data from the HexCtrl.
+		bool          fCancel { };       //If set, cancel any further template processing.
 	};
 	using PHEXTEMPLATELIMIT = HEXTEMPLATELIMIT*;
 

@@ -425,8 +425,8 @@ void CMFCDialogDlg::OnNotifyHexTemplLimit(NMHDR* pNMHDR, LRESULT* /*pResult*/) {
 			L"than the `limit: min' value: {}.\r\n"
 			L"Use the actual data anyway (Yes), or use limit data (No)?\r\n"
 			L"Pressing 'Cancel' will stop further template processing.",
-			pHTL->pwszSizeFieldName, pHTL->u64ActualData, pHTL->u64LimitMin);
-		switch (::MessageBoxW(m_hWnd, wstr.data(), pHTL->pwszTemplateName, MB_YESNOCANCEL | MB_ICONEXCLAMATION)) {
+			pHTL->wstrSizeFieldName, pHTL->u64ActualData, pHTL->u64LimitMin);
+		switch (::MessageBoxW(m_hWnd, wstr.data(), pHTL->wstrTemplateName.data(), MB_YESNOCANCEL | MB_ICONEXCLAMATION)) {
 		case IDYES:
 			//Do nothing. Using the pHTL->u64ActualData as is.
 			break;
@@ -445,8 +445,8 @@ void CMFCDialogDlg::OnNotifyHexTemplLimit(NMHDR* pNMHDR, LRESULT* /*pResult*/) {
 			L"than the `limit: max' value: {}.\r\n"
 			L"Use the actual data anyway (Yes), or use limit data (No)?\r\n"
 			L"Pressing 'Cancel' will stop further template processing.",
-			pHTL->pwszSizeFieldName, pHTL->u64ActualData, pHTL->u64LimitMax);
-		switch (::MessageBoxW(m_hWnd, wstr.data(), pHTL->pwszTemplateName, MB_YESNOCANCEL | MB_ICONEXCLAMATION)) {
+			pHTL->wstrSizeFieldName, pHTL->u64ActualData, pHTL->u64LimitMax);
+		switch (::MessageBoxW(m_hWnd, wstr.data(), pHTL->wstrTemplateName.data(), MB_YESNOCANCEL | MB_ICONEXCLAMATION)) {
 		case IDYES:
 			//Do nothing. Using the pHTL->u64ActualData as is.
 			break;
