@@ -10,6 +10,7 @@ module;
 #include <commctrl.h>
 #include <algorithm>
 #include <cassert>
+#include <cwchar>
 #include <chrono>
 #include <format>
 #include <memory>
@@ -441,63 +442,64 @@ namespace HEXCTRL::LISTEX {
 		CListExHdr& operator=(CListExHdr&&) = delete;
 		~CListExHdr();
 		[[nodiscard]] auto GetClientRect()const -> RECT;
-		[[nodiscard]] auto GetColumnDataAlign(int iIndex)const -> int;
-		[[nodiscard]] auto GetColumnSortMode(int iIndex)const -> std::optional<EListExSortMode>;
+		[[nodiscard]] auto GetDataAlign(int iColumn)const -> int;
 		[[nodiscard]] auto GetHeight()const -> DWORD;
 		[[nodiscard]] auto GetHiddenCount()const -> UINT;
 		[[nodiscard]] auto GetImageList(int iList = HDSIL_NORMAL)const -> HIMAGELIST;
-		bool GetItem(int iIndex, HDITEMW* pHDI)const;
+		bool GetItem(int iColumn, HDITEMW* pHDI)const;
 		[[nodiscard]] int GetItemCount()const;
-		[[nodiscard]] auto GetItemRect(int iIndex)const -> RECT;
-		[[nodiscard]] auto GetItemWidth(int iIndex)const -> int;
+		[[nodiscard]] auto GetItemRect(int iColumn)const -> RECT;
+		[[nodiscard]] auto GetItemWidth(int iColumn)const -> int;
 		[[nodiscard]] auto GetLastVisibleColumn()const -> int;
 		[[nodiscard]] bool GetSortAscending()const;
 		[[nodiscard]] auto GetSortColumn()const -> int;
-		void HideColumn(int iIndex, bool fHide);
-		[[nodiscard]] bool IsColumnHidden(int iIndex)const; //Column index.
-		[[nodiscard]] bool IsColumnSortable(int iIndex)const;
-		[[nodiscard]] bool IsColumnEditable(int iIndex)const;
+		[[nodiscard]] auto GetSortMode(int iColumn)const -> std::optional<EListExSortMode>;
+		void HideColumn(int iColumn, bool fHide);
+		[[nodiscard]] bool IsEditable(int iColumn)const;
+		[[nodiscard]] bool IsHidden(int iColumn)const; //Column index.
+		[[nodiscard]] bool IsSortable()const;            //Is list sortable or not.
+		[[nodiscard]] bool IsSortable(int iColumn)const; //Is column sortable or not.
 		void OnEndDrag(int iItem, int iNewOrder);
 		void OnInsertColumn(int iNewIndex);
-		auto ProcessMsg(const MSG& msg) -> LRESULT;
 		void RedrawWindow()const;
-		void SetColor(const LISTEXCOLORS& lcs);
-		void SetColumnColor(int iColumn, COLORREF clrBk, COLORREF clrText);
-		void SetColumnDataAlign(int iColumn, int iAlign);
-		void SetColumnIcon(int iColumn, const LISTEXHDRICON& stIcon);
-		void SetColumnEditable(int iColumn, bool fEditable);
-		void SetColumnSortable(int iColumn, bool fSortable);
-		void SetColumnSortMode(int iColumn, EListExSortMode eSortMode);
+		void ResetSort();
+		void SetColors(const LISTEXCOLORS& lcs);
+		void SetColor(int iColumn, LISTEXCOLOR clr);
+		void SetDataAlign(int iColumn, int iAlign);
+		void SetEditable(int iColumn, bool fEditable);
 		void SetFont(const LOGFONTW& lf);
 		void SetHeight(DWORD dwHeight);
+		void SetIcon(int iColumn, const LISTEXHDRICON& hi);
 		void SetImageList(HIMAGELIST pList, int iList = HDSIL_NORMAL);
-		void SetItem(int iIndex, const HDITEMW& hdi)const;
-		void SetItemWidth(int iIndex, int iWidth)const;
+		void SetItem(int iColumn, const HDITEMW& hdi);
+		void SetItemWidth(int iColumn, int iWidth);
 		void SetSortable(bool fSortable);
-		void SetSortArrow(int iColumn, bool fAscending);
+		void SetSortMode(int iColumn, bool fSortable, EListExSortMode eSortMode);
+		void SortColumn(int iColumn, bool fAscending);
 		void SortColumn(int iColumn);
 		void SubclassHeader(HWND hWndHeader);
 	private:
 		struct COLUMNDATA;
 		void AddColumnData(const COLUMNDATA& data);
-		[[nodiscard]] auto ColumnIndexToID(int iIndex)const -> UINT; //Returns unique internal column ID (> 0).
-		[[nodiscard]] auto ColumnIDToIndex(UINT uID)const -> int;
+		[[nodiscard]] auto ColumnIndexToID(int iColumn)const -> std::uint32_t; //Returns unique internal column ID (> 0).
+		[[nodiscard]] auto ColumnIDToIndex(std::uint32_t uID)const -> int;
 		[[nodiscard]] auto EnsureColumnData(int iColumn) -> COLUMNDATA*;
 		[[nodiscard]] auto FontPointsFromScaledPixels(long iSizePixels)const -> float;  //Get font size in points from size in scaled pixels.
 		[[nodiscard]] auto FontScaledPixelsFromPoints(float flSizePoints)const -> long; //Get font size in scaled pixels from size in points.
+		[[nodiscard]] auto GetColor(std::uint32_t ID)const -> PLISTEXCOLOR;
+		[[nodiscard]] auto GetData(std::uint32_t uID) -> COLUMNDATA*;
+		[[nodiscard]] auto GetData(std::uint32_t uID)const -> const COLUMNDATA*;
 		[[nodiscard]] auto GetDPIScale()const -> float;
 		[[nodiscard]] long GetFontSizeInPixels()const;
+		[[nodiscard]] auto GetListParent()const -> HWND;
 		[[nodiscard]] auto GetParent()const -> HWND;
-		[[nodiscard]] auto GetColumnData(UINT uID) -> COLUMNDATA*;
-		[[nodiscard]] auto GetColumnData(UINT uID)const -> const COLUMNDATA*;
-		[[nodiscard]] auto GetHdrColor(UINT ID)const -> PLISTEXCOLOR;
-		[[nodiscard]] auto GetListParent() -> HWND;
 		[[nodiscard]] auto HitTest(HDHITTESTINFO& hti)const -> int;
-		[[nodiscard]] bool IsEditable(UINT ID)const;
-		[[nodiscard]] bool IsHidden(UINT ID)const; //Internal ColumnID.
-		[[nodiscard]] bool IsSortable(UINT ID)const;
+		[[nodiscard]] bool IsEditableID(std::uint32_t ID)const;
+		[[nodiscard]] bool IsHiddenID(std::uint32_t ID)const; //Internal ColumnID.
+		[[nodiscard]] bool IsSortableID(std::uint32_t ID)const;
 		[[nodiscard]] bool IsWindow()const;
 		void OnDrawItem(HDC hDC, int iItem, RECT rc, bool fPressed, bool fHighl, bool fLastVisible = false);
+		auto ProcessMsg(const MSG& msg) -> LRESULT;
 		void SetFontSizeInPoints(float flSizePoints);
 		void SyncColumnOrder()const;
 		void UpdateDPIScale();
@@ -518,13 +520,13 @@ namespace HEXCTRL::LISTEX {
 					UINT_PTR uIDSubclass, DWORD_PTR dwRefData)->LRESULT;
 	private:
 		struct COLUMNDATA {
-			UINT uID { };                               //Internal unique ID (never stored in HDITEMW::lParam).
-			LISTEXHDRICON stIcon;                       //Column icon data (stIcon.iIndex == -1 if none).
-			LISTEXCOLOR clr;                            //Column colors, text/bk.
+			std::uint32_t u32ColumnID { };   //Internal unique ID.
+			LISTEXHDRICON hi;                //Column icon data (hi.iIndex == -1 if none).
+			LISTEXCOLOR clr;                 //Column colors, text/bk.
 			std::optional<EListExSortMode> optSortMode; //Per-column sort mode, if overridden.
-			std::optional<int> optHideWidth;            //Saved column width when hidden.
+			std::optional<int> optHideWidth; //Saved column width when hidden.
 			int  iDataAlign { LVCFMT_LEFT };
-			bool fIconLMPressed { false };              //Left mouse button pressed on icon atm.
+			bool fIconLMPressed { false };   //Left mouse button pressed on icon atm.
 			bool fEditable { false };
 			bool fSortable { true };
 		};
@@ -546,7 +548,7 @@ namespace HEXCTRL::LISTEX {
 		int  m_iHoverItem { -1 };
 		int m_iLastVisibleCol { -1 };
 		float m_flDPIScale { 1.0F };
-		bool m_fSortable { false }; //List-is-sortable global flog. Need to draw sortable triangle or not?
+		bool m_fSortable { false }; //List-is-sortable global flog. Needed to draw sortable triangle.
 		bool m_fSortAscending { };  //Sorting type.
 		bool m_fLMousePressed { };
 		bool m_fMouseTracked { false };
@@ -570,6 +572,18 @@ auto CListExHdr::GetClientRect()const->RECT {
 	return rc;
 }
 
+auto CListExHdr::GetDataAlign(int iColumn)const->int {
+	if (const auto pData = GetData(ColumnIndexToID(iColumn)); pData != nullptr) {
+		return pData->iDataAlign;
+	}
+
+	return -1;
+}
+
+auto CListExHdr::GetHeight()const->DWORD {
+	return m_dwHdrHeight;
+}
+
 UINT CListExHdr::GetHiddenCount()const {
 	return static_cast<UINT>(std::ranges::count_if(m_vecColumnData,
 		[](const COLUMNDATA& ref) { return ref.optHideWidth.has_value(); }));
@@ -580,9 +594,9 @@ auto CListExHdr::GetImageList(int iList)const->HIMAGELIST {
 	return reinterpret_cast<HIMAGELIST>(::SendMessageW(m_hWnd, HDM_GETIMAGELIST, iList, 0L));
 }
 
-bool CListExHdr::GetItem(int iIndex, HDITEMW* pHDI)const {
+bool CListExHdr::GetItem(int iColumn, HDITEMW* pHDI)const {
 	assert(IsWindow());
-	return ::SendMessageW(m_hWnd, HDM_GETITEMW, iIndex, reinterpret_cast<LPARAM>(pHDI));
+	return ::SendMessageW(m_hWnd, HDM_GETITEMW, iColumn, reinterpret_cast<LPARAM>(pHDI)) != FALSE;
 }
 
 auto CListExHdr::GetItemCount()const->int {
@@ -590,15 +604,15 @@ auto CListExHdr::GetItemCount()const->int {
 	return static_cast<int>(m_vecColumnData.size());
 }
 
-auto CListExHdr::GetItemRect(int iIndex)const->RECT {
+auto CListExHdr::GetItemRect(int iColumn)const->RECT {
 	RECT rc;
-	::SendMessageW(m_hWnd, HDM_GETITEMRECT, iIndex, reinterpret_cast<LPARAM>(&rc));
+	::SendMessageW(m_hWnd, HDM_GETITEMRECT, iColumn, reinterpret_cast<LPARAM>(&rc));
 	return rc;
 }
 
-auto CListExHdr::GetItemWidth(int iIndex)const->int {
+auto CListExHdr::GetItemWidth(int iColumn)const->int {
 	HDITEMW hdi { .mask { HDI_WIDTH } };
-	GetItem(iIndex, &hdi);
+	GetItem(iColumn, &hdi);
 	return hdi.cxy;
 }
 
@@ -614,40 +628,28 @@ auto CListExHdr::GetSortColumn()const->int {
 	return ColumnIDToIndex(m_uSortColumn);
 }
 
-auto CListExHdr::GetColumnDataAlign(int iIndex)const->int {
-	if (const auto pData = GetColumnData(ColumnIndexToID(iIndex)); pData != nullptr) {
-		return pData->iDataAlign;
-	}
-
-	return -1;
-}
-
-auto CListExHdr::GetColumnSortMode(int iIndex)const -> std::optional<EListExSortMode> {
-	if (const auto pData = GetColumnData(ColumnIndexToID(iIndex)); pData != nullptr) {
+auto CListExHdr::GetSortMode(int iColumn)const->std::optional<EListExSortMode> {
+	if (const auto pData = GetData(ColumnIndexToID(iColumn)); pData != nullptr) {
 		return pData->optSortMode;
 	}
 	return std::nullopt;
 }
 
-auto CListExHdr::GetHeight()const->DWORD {
-	return m_dwHdrHeight;
-}
-
-void CListExHdr::HideColumn(int iIndex, bool fHide) {
+void CListExHdr::HideColumn(int iColumn, bool fHide) {
 	const auto iColumnsCount = GetItemCount();
-	if (iIndex < 0 || iIndex >= iColumnsCount) {
+	if (iColumn < 0 || iColumn >= iColumnsCount) {
 		return;
 	}
 
-	const auto ID = ColumnIndexToID(iIndex);
-	auto pData = GetColumnData(ID);
+	const auto ID = ColumnIndexToID(iColumn);
+	auto pData = GetData(ID);
 	if (pData == nullptr) {
 		assert(false);
 		return;
 	}
 
 	HDITEMW hdi { .mask { HDI_WIDTH } };
-	GetItem(iIndex, &hdi);
+	GetItem(iColumn, &hdi);
 
 	if (fHide) { //Hide column.
 		if (pData->optHideWidth.has_value()) { //Already hidden.
@@ -656,7 +658,7 @@ void CListExHdr::HideColumn(int iIndex, bool fHide) {
 		//Store width normalized to 96-DPI logical pixels so it stays valid across any DPI changes.
 		pData->optHideWidth = std::lround(hdi.cxy / GetDPIScale());
 		hdi.cxy = 0;
-		SetItem(iIndex, hdi);
+		SetItem(iColumn, hdi);
 	}
 	else { //Show column.
 		if (!pData->optHideWidth.has_value()) { //Not hidden.
@@ -664,7 +666,7 @@ void CListExHdr::HideColumn(int iIndex, bool fHide) {
 		}
 		hdi.cxy = std::lround(*pData->optHideWidth * GetDPIScale());
 		pData->optHideWidth.reset();
-		SetItem(iIndex, hdi);
+		SetItem(iColumn, hdi);
 	}
 
 	SyncColumnOrder();
@@ -672,20 +674,24 @@ void CListExHdr::HideColumn(int iIndex, bool fHide) {
 	RedrawWindow();
 }
 
-bool CListExHdr::IsColumnHidden(int iIndex)const {
-	return IsHidden(ColumnIndexToID(iIndex));
+bool CListExHdr::IsEditable(int iColumn)const {
+	return IsEditableID(ColumnIndexToID(iColumn));
 }
 
-bool CListExHdr::IsColumnSortable(int iIndex)const {
-	return IsSortable(ColumnIndexToID(iIndex));
+bool CListExHdr::IsHidden(int iColumn)const {
+	return IsHiddenID(ColumnIndexToID(iColumn));
 }
 
-bool CListExHdr::IsColumnEditable(int iIndex)const {
-	return IsEditable(ColumnIndexToID(iIndex));
+bool CListExHdr::IsSortable()const {
+	return m_fSortable;
 }
 
-void CListExHdr::OnEndDrag(int iItem, int iNewOrder) {
-	const auto uDraggedID = ColumnIndexToID(iItem);
+bool CListExHdr::IsSortable(int iColumn)const {
+	return IsSortableID(ColumnIndexToID(iColumn));
+}
+
+void CListExHdr::OnEndDrag(int iColumn, int iNewOrder) {
+	const auto uDraggedID = ColumnIndexToID(iColumn);
 	if (uDraggedID == 0 || iNewOrder < 0) {
 		return;
 	}
@@ -697,7 +703,7 @@ void CListExHdr::OnEndDrag(int iItem, int iNewOrder) {
 	int iVisibleCount { 0 };
 	auto itInsert = m_vecColOrder.end();
 	for (auto it = m_vecColOrder.begin(); it != m_vecColOrder.end(); ++it) {
-		if (!IsHidden(*it)) {
+		if (!IsHiddenID(*it)) {
 			if (iVisibleCount == iNewOrder) {
 				itInsert = it;
 				break;
@@ -718,31 +724,16 @@ void CListExHdr::OnInsertColumn(int iNewIndex) {
 	SyncColumnOrder();
 }
 
-auto CListExHdr::ProcessMsg(const MSG& msg)->LRESULT {
-	switch (msg.message) {
-	case HDM_DELETEITEM: return WMHDMDeleteItem(msg);
-	case HDM_INSERTITEMA:
-	case HDM_INSERTITEMW: return WMHDMInsertItem(msg);
-	case HDM_LAYOUT: return WMHDMLayout(msg);
-	case WM_DESTROY: return WMDestroy();
-	case WM_DPICHANGED_AFTERPARENT: return WMDPIChangedAfterParent();
-	case WM_LBUTTONDOWN: return WMLButtonDown(msg);
-	case WM_LBUTTONUP: return WMLButtonUp(msg);
-	case WM_MOUSELEAVE: return WMMouseLeave();
-	case WM_MOUSEMOVE: return WMMouseMove(msg);
-	case WM_PAINT: return WMPaint();
-	case WM_RBUTTONDOWN: return WMRButtonDown(msg);
-	case WM_RBUTTONUP: return WMRButtonUp(msg);
-	default: return GDIUT::DefSubclassProc(msg);
-	}
-}
-
 void CListExHdr::RedrawWindow()const {
 	assert(IsWindow());
 	::RedrawWindow(m_hWnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ERASE);
 }
 
-void CListExHdr::SetColor(const LISTEXCOLORS& lcs) {
+void CListExHdr::ResetSort() {
+	SortColumn(-1, false);
+}
+
+void CListExHdr::SetColors(const LISTEXCOLORS& lcs) {
 	m_clrText = lcs.clrHdrText;
 	m_clrBk = lcs.clrHdrBk;
 	m_clrBkNWA = lcs.clrNWABk;
@@ -752,40 +743,35 @@ void CListExHdr::SetColor(const LISTEXCOLORS& lcs) {
 	RedrawWindow();
 }
 
-void CListExHdr::SetColumnColor(int iColumn, COLORREF clrBk, COLORREF clrText) {
+void CListExHdr::SetColor(int iColumn, LISTEXCOLOR clr) {
 	if (const auto pData = EnsureColumnData(iColumn); pData != nullptr) {
-		pData->clr = { .clrBk { clrBk }, .clrText { clrText == CLR_INVALID ? m_clrText : clrText } };
+		pData->clr = { .clrBk { clr.clrBk }, .clrText { clr.clrText == CLR_INVALID ? m_clrText : clr.clrText } };
 		RedrawWindow();
 	}
 }
 
-void CListExHdr::SetColumnDataAlign(int iColumn, int iAlign) {
+void CListExHdr::SetDataAlign(int iColumn, int iAlign) {
 	if (const auto pData = EnsureColumnData(iColumn); pData != nullptr) {
 		pData->iDataAlign = iAlign;
 	}
 }
 
-void CListExHdr::SetColumnEditable(int iColumn, bool fEditable) {
+void CListExHdr::SetEditable(int iColumn, bool fEditable) {
 	if (const auto pData = EnsureColumnData(iColumn); pData != nullptr) {
 		pData->fEditable = fEditable;
 	}
 }
 
-void CListExHdr::SetColumnIcon(int iColumn, const LISTEXHDRICON& stIcon) {
+void CListExHdr::SetIcon(int iColumn, const LISTEXHDRICON& hi) {
 	if (const auto pData = EnsureColumnData(iColumn); pData != nullptr) {
-		pData->stIcon = stIcon;
+		pData->hi = hi;
 		RedrawWindow();
 	}
 }
 
-void CListExHdr::SetColumnSortable(int iColumn, bool fSortable) {
+void CListExHdr::SetSortMode(int iColumn, bool fSortable, EListExSortMode eSortMode) {
 	if (const auto pData = EnsureColumnData(iColumn); pData != nullptr) {
 		pData->fSortable = fSortable;
-	}
-}
-
-void CListExHdr::SetColumnSortMode(int iColumn, EListExSortMode eSortMode) {
-	if (const auto pData = EnsureColumnData(iColumn); pData != nullptr) {
 		pData->optSortMode = eSortMode;
 	}
 }
@@ -805,6 +791,9 @@ void CListExHdr::SetFont(const LOGFONTW& lf) {
 	if (dwHeightFont > m_dwHdrHeight) {
 		SetHeight(dwHeightFont);
 	}
+	else {
+		RedrawWindow();
+	}
 }
 
 void CListExHdr::SetHeight(DWORD dwHeight) {
@@ -817,14 +806,14 @@ void CListExHdr::SetImageList(HIMAGELIST pList, int iList) {
 	::SendMessageW(m_hWnd, HDM_SETIMAGELIST, iList, reinterpret_cast<LPARAM>(pList));
 }
 
-void CListExHdr::SetItem(int iIndex, const HDITEMW& hdi)const {
+void CListExHdr::SetItem(int iColumn, const HDITEMW& hdi) {
 	assert(IsWindow());
-	::SendMessageW(m_hWnd, HDM_SETITEMW, iIndex, reinterpret_cast<LPARAM>(&hdi));
+	::SendMessageW(m_hWnd, HDM_SETITEMW, iColumn, reinterpret_cast<LPARAM>(&hdi));
 }
 
-void CListExHdr::SetItemWidth(int iIndex, int iWidth)const {
+void CListExHdr::SetItemWidth(int iColumn, int iWidth) {
 	const HDITEMW hdi { .mask { HDI_WIDTH }, .cxy { iWidth } };
-	SetItem(iIndex, hdi);
+	SetItem(iColumn, hdi);
 }
 
 void CListExHdr::SetSortable(bool fSortable) {
@@ -832,29 +821,28 @@ void CListExHdr::SetSortable(bool fSortable) {
 	RedrawWindow();
 }
 
-void CListExHdr::SetSortArrow(int iColumn, bool fAscending) {
-	UINT ID { 0 };
-	if (iColumn >= 0) {
-		ID = ColumnIndexToID(iColumn);
-		assert(ID > 0);
-		if (ID == 0) {
-			return;
-		}
+void CListExHdr::SortColumn(int iColumn, bool fAscending) {
+	if (iColumn < 0 || !IsSortable(iColumn)) {
+		m_uSortColumn = 0;
+		m_fSortAscending = false;
+		RedrawWindow();
+		return;
 	}
 
-	m_uSortColumn = ID;
+	const auto uID = ColumnIndexToID(iColumn);
+	assert(uID > 0);
+	if (uID == 0) {
+		return;
+	}
+
+	m_uSortColumn = uID;
 	m_fSortAscending = fAscending;
 	RedrawWindow();
 }
 
 void CListExHdr::SortColumn(int iColumn) {
-	if (!IsColumnSortable(iColumn)) {
-		SetSortArrow(-1, false);
-		return;
-	}
-
 	const auto fAscending = (iColumn == GetSortColumn()) ? !m_fSortAscending : true;
-	SetSortArrow(iColumn, fAscending);
+	SortColumn(iColumn, fAscending);
 }
 
 void CListExHdr::SubclassHeader(HWND hWndHeader) {
@@ -873,18 +861,18 @@ void CListExHdr::AddColumnData(const COLUMNDATA& data) {
 	m_vecColumnData.emplace_back(data);
 }
 
-auto CListExHdr::ColumnIndexToID(int iIndex)const->UINT {
-	if (iIndex < 0 || static_cast<std::size_t>(iIndex) >= m_vecColumnData.size()) {
+auto CListExHdr::ColumnIndexToID(int iColumn)const->std::uint32_t {
+	if (iColumn < 0 || static_cast<std::size_t>(iColumn) >= m_vecColumnData.size()) {
 		return 0;
 	}
-	return m_vecColumnData[iIndex].uID;
+	return m_vecColumnData[iColumn].u32ColumnID;
 }
 
-auto CListExHdr::ColumnIDToIndex(UINT uID)const->int {
-	if (uID == 0) {
+auto CListExHdr::ColumnIDToIndex(std::uint32_t u32ID)const->int {
+	if (u32ID == 0) {
 		return -1;
 	}
-	if (const auto it = std::ranges::find(m_vecColumnData, uID, &COLUMNDATA::uID); it != m_vecColumnData.end()) {
+	if (const auto it = std::ranges::find(m_vecColumnData, u32ID, &COLUMNDATA::u32ColumnID); it != m_vecColumnData.end()) {
 		return static_cast<int>(it - m_vecColumnData.begin());
 	}
 	return -1;
@@ -897,11 +885,11 @@ auto CListExHdr::EnsureColumnData(int iColumn)->COLUMNDATA* {
 		return nullptr;
 	}
 
-	if (const auto pData = GetColumnData(uID); pData != nullptr) {
+	if (const auto pData = GetData(uID); pData != nullptr) {
 		return pData;
 	}
 
-	AddColumnData({ .uID { uID }, .clr { .clrBk { m_clrBk }, .clrText { m_clrText } } });
+	AddColumnData({ .u32ColumnID { uID }, .clr { .clrBk { m_clrBk }, .clrText { m_clrText } } });
 	return &m_vecColumnData.back();
 }
 
@@ -911,6 +899,21 @@ auto CListExHdr::FontPointsFromScaledPixels(long iSizePixels)const->float {
 
 auto CListExHdr::FontScaledPixelsFromPoints(float flSizePoints)const->long {
 	return std::lround(GDIUT::FontPixelsFromPoints(flSizePoints) * GetDPIScale());
+}
+
+auto CListExHdr::GetColor(std::uint32_t u32ColumnID)const->PLISTEXCOLOR {
+	const auto pData = GetData(u32ColumnID);
+	return pData != nullptr ? &pData->clr : nullptr;
+}
+
+auto CListExHdr::GetData(std::uint32_t u32ColumnID)->COLUMNDATA* {
+	const auto it = std::ranges::find(m_vecColumnData, u32ColumnID, &COLUMNDATA::u32ColumnID);
+	return it == m_vecColumnData.end() ? nullptr : &*it;
+}
+
+auto CListExHdr::GetData(std::uint32_t u32ColumnID)const->const COLUMNDATA* {
+	const auto it = std::ranges::find(m_vecColumnData, u32ColumnID, &COLUMNDATA::u32ColumnID);
+	return it == m_vecColumnData.end() ? nullptr : &*it;
 }
 
 auto CListExHdr::GetDPIScale()const->float {
@@ -923,30 +926,15 @@ long CListExHdr::GetFontSizeInPixels() const {
 	return lf.lfHeight;
 }
 
-auto CListExHdr::GetParent()const->HWND {
-	assert(IsWindow());
-	return ::GetParent(m_hWnd);
-}
-
-auto CListExHdr::GetHdrColor(UINT ID)const->PLISTEXCOLOR {
-	const auto pData = GetColumnData(ID);
-	return pData != nullptr ? &pData->clr : nullptr;
-}
-
-auto CListExHdr::GetColumnData(UINT uID) -> COLUMNDATA* {
-	const auto it = std::ranges::find(m_vecColumnData, uID, &COLUMNDATA::uID);
-	return it == m_vecColumnData.end() ? nullptr : &*it;
-}
-
-auto CListExHdr::GetColumnData(UINT uID)const -> const COLUMNDATA* {
-	const auto it = std::ranges::find(m_vecColumnData, uID, &COLUMNDATA::uID);
-	return it == m_vecColumnData.end() ? nullptr : &*it;
-}
-
-auto CListExHdr::GetListParent()->HWND {
+auto CListExHdr::GetListParent()const->HWND {
 	const auto hWnd = GetParent();
 	assert(hWnd != nullptr);
 	return ::GetParent(hWnd);
+}
+
+auto CListExHdr::GetParent()const->HWND {
+	assert(IsWindow());
+	return ::GetParent(m_hWnd);
 }
 
 auto CListExHdr::HitTest(HDHITTESTINFO& hti)const->int {
@@ -954,23 +942,23 @@ auto CListExHdr::HitTest(HDHITTESTINFO& hti)const->int {
 	return static_cast<int>(::SendMessageW(m_hWnd, HDM_HITTEST, 0, reinterpret_cast<LPARAM>(&hti)));
 }
 
-bool CListExHdr::IsHidden(UINT ID)const {
-	const auto pData = GetColumnData(ID);
+bool CListExHdr::IsEditableID(std::uint32_t u32ColumnID)const {
+	const auto pData = GetData(u32ColumnID);
+	return pData != nullptr && pData->fEditable; //It's editable only if found explicitly as true.
+}
+
+bool CListExHdr::IsHiddenID(std::uint32_t u32ColumnID)const {
+	const auto pData = GetData(u32ColumnID);
 	return pData != nullptr && pData->optHideWidth.has_value();
 }
 
-bool CListExHdr::IsSortable(UINT ID)const {
-	const auto pData = GetColumnData(ID);
+bool CListExHdr::IsSortableID(std::uint32_t u32ColumnID)const {
+	const auto pData = GetData(u32ColumnID);
 	return pData == nullptr || pData->fSortable; //It's sortable unless found explicitly as false.
 }
 
 bool CListExHdr::IsWindow()const {
 	return ::IsWindow(m_hWnd);
-}
-
-bool CListExHdr::IsEditable(UINT ID)const {
-	const auto pData = GetColumnData(ID);
-	return pData != nullptr && pData->fEditable; //It's editable only if found explicitly as true.
 }
 
 void CListExHdr::OnDrawItem(HDC hDC, int iItem, RECT rc, bool fPressed, bool fHighl, bool fLastVisible) {
@@ -983,7 +971,7 @@ void CListExHdr::OnDrawItem(HDC hDC, int iItem, RECT rc, bool fPressed, bool fHi
 	}
 
 	const auto ID = ColumnIndexToID(iItem);
-	const auto pClr = GetHdrColor(ID);
+	const auto pClr = GetColor(ID);
 	const auto clrText { pClr != nullptr ? pClr->clrText : m_clrText };
 	const auto clrBk { fHighl ? (fPressed ? m_clrHglActive : m_clrHglInactive)
 		: (pClr != nullptr ? pClr->clrBk : m_clrBk) };
@@ -993,20 +981,22 @@ void CListExHdr::OnDrawItem(HDC hDC, int iItem, RECT rc, bool fPressed, bool fHi
 	dc.SelectObject(m_hFntHdr);
 
 	//Set item's text buffer first char to zero, then getting item's text and Draw it.
-	wchar_t buffText[256] { L'\0' };
-	HDITEMW hdItem { .mask { HDI_FORMAT | HDI_TEXT }, .pszText { buffText }, .cchTextMax { std::size(buffText) } };
+	std::wstring wstrText(256, L'\0');
+	HDITEMW hdItem { .mask { HDI_FORMAT | HDI_TEXT }, .pszText { wstrText.data() },
+		.cchTextMax { static_cast<int>(wstrText.size()) } };
 	GetItem(iItem, &hdItem);
+	wstrText.resize(std::wcslen(wstrText.data()));
 
 	//Draw icon for column, if any.
 	auto iTextIndentLeft { 5 }; //Left text indent.
-	if (const auto pData = GetColumnData(ID); pData != nullptr && pData->stIcon.iIndex != -1 && GetImageList() != nullptr) {
+	if (const auto pData = GetData(ID); pData != nullptr && pData->hi.iIndex != -1 && GetImageList() != nullptr) {
 		const auto pImgList = GetImageList(HDSIL_NORMAL);
 		int iCX { };
 		int iCY { };
 		::ImageList_GetIconSize(pImgList, &iCX, &iCY); //Icon dimensions.
-		const auto pt = rcOrig.TopLeft() + pData->stIcon.pt;
-		::ImageList_DrawEx(pImgList, pData->stIcon.iIndex, dc, pt.x, pt.y, 0, 0, CLR_NONE, CLR_NONE, ILD_NORMAL);
-		iTextIndentLeft += pData->stIcon.pt.x + iCX;
+		const auto pt = rcOrig.TopLeft() + pData->hi.pt;
+		::ImageList_DrawEx(pImgList, pData->hi.iIndex, dc, pt.x, pt.y, 0, 0, CLR_NONE, CLR_NONE, ILD_NORMAL);
+		iTextIndentLeft += pData->hi.pt.x + iCX;
 	}
 
 	UINT uFormat { DT_LEFT };
@@ -1023,12 +1013,12 @@ void CListExHdr::OnDrawItem(HDC hDC, int iItem, RECT rc, bool fPressed, bool fHi
 
 	constexpr auto iTextIndentRight { 4 };
 	GDIUT::CRect rcText { rcOrig.left + iTextIndentLeft, rcOrig.top, rcOrig.right - iTextIndentRight, rcOrig.bottom };
-	if (std::wstring_view(buffText).find(L'\n') != std::wstring_view::npos) {
-		//If it's multiline text, first — calculate rect for the text,
+	if (wstrText.find(L'\n') != std::wstring::npos) {
+		//If it's multiline text, first - calculate rect for the text,
 		//with DT_CALCRECT flag (not drawing anything),
 		//and then calculate rect for final vertical text alignment.
 		GDIUT::CRect rcCalcText;
-		dc.DrawTextW(buffText, rcCalcText, uFormat | DT_CALCRECT);
+		dc.DrawTextW(wstrText, rcCalcText, uFormat | DT_CALCRECT);
 		rcText.top = rcOrig.top + (rcText.Height() - rcCalcText.Height()) / 2;
 	}
 	else {
@@ -1036,10 +1026,10 @@ void CListExHdr::OnDrawItem(HDC hDC, int iItem, RECT rc, bool fPressed, bool fHi
 	}
 
 	//Draw Header Text.
-	dc.DrawTextW(buffText, rcText, uFormat);
+	dc.DrawTextW(wstrText, rcText, uFormat);
 
 	//Draw sortable triangle (arrow).
-	if (m_fSortable && IsSortable(ID) && ID == m_uSortColumn) {
+	if (m_fSortable && IsSortableID(ID) && ID == m_uSortColumn) {
 		dc.SelectObject(m_hPenArrow);
 		dc.SelectObject(::GetSysColorBrush(COLOR_3DFACE));
 
@@ -1076,6 +1066,25 @@ void CListExHdr::OnDrawItem(HDC hDC, int iItem, RECT rc, bool fPressed, bool fHi
 	}
 }
 
+auto CListExHdr::ProcessMsg(const MSG& msg)->LRESULT {
+	switch (msg.message) {
+	case HDM_DELETEITEM: return WMHDMDeleteItem(msg);
+	case HDM_INSERTITEMA:
+	case HDM_INSERTITEMW: return WMHDMInsertItem(msg);
+	case HDM_LAYOUT: return WMHDMLayout(msg);
+	case WM_DESTROY: return WMDestroy();
+	case WM_DPICHANGED_AFTERPARENT: return WMDPIChangedAfterParent();
+	case WM_LBUTTONDOWN: return WMLButtonDown(msg);
+	case WM_LBUTTONUP: return WMLButtonUp(msg);
+	case WM_MOUSELEAVE: return WMMouseLeave();
+	case WM_MOUSEMOVE: return WMMouseMove(msg);
+	case WM_PAINT: return WMPaint();
+	case WM_RBUTTONDOWN: return WMRButtonDown(msg);
+	case WM_RBUTTONUP: return WMRButtonUp(msg);
+	default: return GDIUT::DefSubclassProc(msg);
+	}
+}
+
 void CListExHdr::SetFontSizeInPoints(float flSizePoints) {
 	//Prevent font size from being too small or too big.
 	if (flSizePoints < 4.F || flSizePoints > 64.F) {
@@ -1099,7 +1108,7 @@ void CListExHdr::SyncColumnOrder()const {
 
 	//First add all visible columns in their canonical order.
 	for (const auto uID : m_vecColOrder) {
-		if (!IsHidden(uID)) {
+		if (!IsHiddenID(uID)) {
 			if (const auto iIdx = ColumnIDToIndex(uID); iIdx >= 0) {
 				vecOrder.emplace_back(iIdx);
 			}
@@ -1108,7 +1117,7 @@ void CListExHdr::SyncColumnOrder()const {
 
 	//Then append all hidden columns at the end.
 	for (const auto uID : m_vecColOrder) {
-		if (IsHidden(uID)) {
+		if (IsHiddenID(uID)) {
 			if (const auto iIdx = ColumnIDToIndex(uID); iIdx >= 0) {
 				vecOrder.emplace_back(iIdx);
 			}
@@ -1127,7 +1136,7 @@ void CListExHdr::UpdateDPIScale() {
 void CListExHdr::UpdateLastVisibleColumn() {
 	m_iLastVisibleCol = -1;
 	for (const auto uID : m_vecColOrder | std::views::reverse) {
-		if (!IsHidden(uID)) {
+		if (!IsHiddenID(uID)) {
 			m_iLastVisibleCol = ColumnIDToIndex(uID);
 			break;
 		}
@@ -1172,7 +1181,7 @@ auto CListExHdr::WMDPIChangedAfterParent()->LRESULT {
 
 	//Adjust visible columns width.
 	for (int iItem = 0; iItem < GetItemCount(); ++iItem) {
-		if (!IsColumnHidden(iItem)) {
+		if (!IsHidden(iItem)) {
 			SetItemWidth(iItem, std::lround(GetItemWidth(iItem) * flRatio));
 		}
 	}
@@ -1195,7 +1204,7 @@ auto CListExHdr::WMHDMDeleteItem(const MSG& msg)->LRESULT {
 	const auto uID = ColumnIndexToID(iIndex);
 	const auto lRes = GDIUT::DefSubclassProc(msg);
 	if (lRes != FALSE && uID > 0) {
-		std::erase_if(m_vecColumnData, [=](const COLUMNDATA& ref) { return ref.uID == uID; });
+		std::erase_if(m_vecColumnData, [=](const COLUMNDATA& ref) { return ref.u32ColumnID == uID; });
 		std::erase(m_vecColOrder, uID);
 		UpdateLastVisibleColumn();
 	}
@@ -1207,7 +1216,7 @@ auto CListExHdr::WMHDMInsertItem(const MSG& msg)->LRESULT {
 	if (iIndex >= 0 && static_cast<std::size_t>(iIndex) <= m_vecColumnData.size()) {
 		const auto uID = m_uNextColumnID++;
 		m_vecColumnData.insert(m_vecColumnData.begin() + iIndex, COLUMNDATA {
-			.uID { uID }, .clr { .clrBk { m_clrBk }, .clrText { m_clrText } } });
+			.u32ColumnID { uID }, .clr { .clrBk { m_clrBk }, .clrText { m_clrText } } });
 		m_vecColOrder.insert(m_vecColOrder.begin() + iIndex, uID);
 		UpdateLastVisibleColumn();
 	}
@@ -1239,14 +1248,14 @@ auto CListExHdr::WMLButtonDown(const MSG& msg)->LRESULT {
 		m_fLMousePressed = true;
 		::SetCapture(m_hWnd);
 		const auto ID = ColumnIndexToID(iItem);
-		if (const auto pData = GetColumnData(ID); pData != nullptr && pData->stIcon.iIndex != -1
-			&& pData->stIcon.fClickable && !pData->optHideWidth.has_value() && GetImageList() != nullptr) {
+		if (const auto pData = GetData(ID); pData != nullptr && pData->hi.iIndex != -1
+			&& pData->hi.fClickable && !pData->optHideWidth.has_value() && GetImageList() != nullptr) {
 			int iCX { };
 			int iCY { };
 			::ImageList_GetIconSize(GetImageList(), &iCX, &iCY);
 			const GDIUT::CRect rcColumn = GetItemRect(iItem);
 
-			const auto ptIcon = rcColumn.TopLeft() + pData->stIcon.pt;
+			const auto ptIcon = rcColumn.TopLeft() + pData->hi.pt;
 			if (const GDIUT::CRect rcIcon(ptIcon, SIZE { .cx { iCX }, .cy { iCY } }); rcIcon.PtInRect(pt)) {
 				pData->fIconLMPressed = true;
 				return 0; //Do not invoke default handler.
@@ -1266,30 +1275,29 @@ auto CListExHdr::WMLButtonUp(const MSG& msg)->LRESULT {
 
 	const POINT point { .x { GDIUT::GetXLPARAM(msg.lParam) }, .y { GDIUT::GetYLPARAM(msg.lParam) } };
 	HDHITTESTINFO hhti { .pt { point } };
-	if (const auto iItem = HitTest(hhti); iItem >= 0) {
-		for (auto& ref : m_vecColumnData) {
-			if (!ref.fIconLMPressed || ref.stIcon.iIndex == -1) {
-				continue;
-			}
+	const auto iItem = HitTest(hhti);
 
-			int iCX { };
-			int iCY { };
-			::ImageList_GetIconSize(GetImageList(), &iCX, &iCY);
-			const GDIUT::CRect rcColumn = GetItemRect(iItem);
-			const auto pt = rcColumn.TopLeft() + ref.stIcon.pt;
-			const GDIUT::CRect rcIcon(pt, SIZE { .cx { iCX }, .cy { iCY } });
+	for (auto& cd : m_vecColumnData) {
+		const bool fWasPressed = cd.fIconLMPressed;
+		cd.fIconLMPressed = false;
 
-			if (rcIcon.PtInRect(point)) {
-				//Remove fIconLMPressed flag from all columns.
-				std::ranges::for_each(m_vecColumnData, [](COLUMNDATA& iterData) { iterData.fIconLMPressed = false; });
+		if (!fWasPressed || cd.hi.iIndex == -1 || iItem < 0 || ColumnIDToIndex(cd.u32ColumnID) != iItem) {
+			continue;
+		}
 
-				const auto hWndParent = GetParent();
-				const auto uCtrlId = static_cast<UINT>(::GetDlgCtrlID(hWndParent));
-				const NMHEADERW hdr { .hdr { .hwndFrom { hWndParent }, .idFrom { uCtrlId }, .code { LISTEX_MSG_HDRICONCLICK } },
-					.iItem { ColumnIDToIndex(ref.uID) } };
-				::SendMessageW(GetListParent(), WM_NOTIFY, static_cast<WPARAM>(uCtrlId), reinterpret_cast<LPARAM>(&hdr));
-			}
-			break;
+		int iCX { };
+		int iCY { };
+		::ImageList_GetIconSize(GetImageList(), &iCX, &iCY);
+		const GDIUT::CRect rcColumn = GetItemRect(iItem);
+		const auto pt = rcColumn.TopLeft() + cd.hi.pt;
+		const GDIUT::CRect rcIcon(pt, SIZE { .cx { iCX }, .cy { iCY } });
+
+		if (rcIcon.PtInRect(point)) {
+			const auto hWndParent = GetParent();
+			const auto uCtrlId = static_cast<UINT>(::GetDlgCtrlID(hWndParent));
+			const NMHEADERW hdr { .hdr { .hwndFrom { hWndParent }, .idFrom { uCtrlId }, .code { LISTEX_MSG_HDRICONCLICK } },
+				.iItem { iItem } };
+			::SendMessageW(GetListParent(), WM_NOTIFY, static_cast<WPARAM>(uCtrlId), reinterpret_cast<LPARAM>(&hdr));
 		}
 	}
 
@@ -1398,23 +1406,26 @@ namespace HEXCTRL::LISTEX {
 		CListEx(CListEx&&) = delete;
 		CListEx& operator=(CListEx&&) = delete;
 		~CListEx();
-		operator HWND()const { return GetHWND(); };
+		operator HWND()const { return GetHWND(); }
 		bool Create(const LISTEXCREATE& lc);
 		void CreateDialogCtrl(UINT uCtrlID, HWND hWndParent);
 		bool DeleteAllItems();
-		bool DeleteColumn(int iIndex);
+		bool DeleteColumn(int iColumn);
 		bool DeleteItem(int iItem);
-		bool EnsureVisible(int iItem, bool fPartialOK)const;
+		bool EnsureVisible(int iItem, bool fPartialOK);
 		[[nodiscard]] auto GetColors()const -> const LISTEXCOLORS&;
 		bool GetColumn(int iColumn, LVCOLUMNW* pColumn)const;
+		[[nodiscard]] auto GetColumnCount()const -> int;
+		[[nodiscard]] auto GetColumnDataAlign(int iColumn)const -> int;
 		[[nodiscard]] auto GetColumnSortMode(int iColumn)const -> EListExSortMode;
-		[[nodiscard]] auto GetColumnWidth(int iCol)const -> int;
+		[[nodiscard]] auto GetColumnWidth(int iColumn)const -> int;
 		[[nodiscard]] auto GetCountPerPage()const -> int;
 		[[nodiscard]] auto GetDlgCtrlID()const -> std::uint32_t;
 		[[nodiscard]] auto GetExtendedStyle()const -> DWORD;
 		[[nodiscard]] auto GetFont()const -> LOGFONTW;
-		[[nodiscard]] auto GetHeaderCtrl() -> CListExHdr& { return m_Hdr; }
-		[[nodiscard]] auto GetHeaderCtrl()const -> const CListExHdr& { return m_Hdr; }
+		[[nodiscard]] auto GetHeaderHeight()const -> DWORD;
+		[[nodiscard]] auto GetHeaderImageList(int iList = HDSIL_NORMAL)const -> HIMAGELIST;
+		[[nodiscard]] auto GetHiddenColumnCount()const -> UINT;
 		[[nodiscard]] auto GetHWND()const -> HWND;
 		[[nodiscard]] auto GetImageList(int iList = LVSIL_SMALL)const -> HIMAGELIST;
 		void GetItem(LVITEMW* pItem)const;
@@ -1429,50 +1440,54 @@ namespace HEXCTRL::LISTEX {
 		[[nodiscard]] bool GetSortAscending()const;
 		[[nodiscard]] auto GetSubItemRect(int iItem, int iSubItem, int iArea)const -> RECT;
 		[[nodiscard]] auto GetTopIndex()const -> int;
-		void HideColumn(int iIndex, bool fHide);
+		void HideColumn(int iColumn, bool fHide);
 		bool HitTest(LVHITTESTINFO* pHTI)const;
 		auto InsertColumn(int iColumn, const LVCOLUMNW* pColumn) -> int;
 		auto InsertColumn(int iColumn, const LVCOLUMNW* pColumn, int iDataAlign, bool fEditable = false) -> int;
 		auto InsertColumn(int iColumn, LPCWSTR pwszName, int iFormat = LVCFMT_LEFT, int iWidth = -1,
 			int iSubItem = -1, int iDataAlign = LVCFMT_LEFT, bool fEditable = false) -> int;
-		auto InsertItem(const LVITEMW* pItem)const -> int;
-		auto InsertItem(int iItem, LPCWSTR pwszName)const -> int;
-		auto InsertItem(int iItem, LPCWSTR pwszName, int iImage)const -> int;
-		auto InsertItem(UINT uMask, int iItem, LPCWSTR pwszName, UINT uState, UINT uStateMask, int iImage, LPARAM lParam)const -> int;
+		auto InsertItem(const LVITEMW* pItem) -> int;
+		auto InsertItem(int iItem, LPCWSTR pwszName) -> int;
+		auto InsertItem(int iItem, LPCWSTR pwszName, int iImage) -> int;
+		auto InsertItem(UINT uMask, int iItem, LPCWSTR pwszName, UINT uState, UINT uStateMask, int iImage, LPARAM lParam) -> int;
 		[[nodiscard]] bool IsCreated()const;
-		[[nodiscard]] bool IsColumnSortable(int iColumn);
+		[[nodiscard]] bool IsColumnEditable(int iColumn)const;
+		[[nodiscard]] bool IsColumnHidden(int iColumn)const;
+		[[nodiscard]] bool IsColumnSortable(int iColumn)const;
+		[[nodiscard]] bool IsSortable()const;
 		[[nodiscard]] auto MapIndexToID(UINT uIndex)const -> UINT;
 		[[nodiscard]] auto MapIDToIndex(UINT uID)const -> UINT;
-		auto ProcessMsg(const MSG& msg) -> LRESULT;
 		void RedrawWindow()const;
-		void ResetSort(); //Reset all the sort by any column to its default state.
-		void Scroll(SIZE size)const;
+		void ResetSort();
+		void Scroll(SIZE size);
 		void SetColors(const LISTEXCOLORS& lcs);
-		void SetColumn(int iColumn, const LVCOLUMNW* pColumn)const;
+		void SetColumn(int iColumn, const LVCOLUMNW* pColumn);
+		void SetColumnDataAlign(int iColumn, int iAlign);
 		void SetColumnEditable(int iColumn, bool fEditable);
 		void SetColumnSortMode(int iColumn, bool fSortable, EListExSortMode eSortMode = EListExSortMode::SORT_LEX);
-		bool SetColumnWidth(int iCol, int iWidth);
-		auto SetExtendedStyle(DWORD dwExStyle)const -> DWORD;
+		bool SetColumnWidth(int iColumn, int iWidth);
+		auto SetExtendedStyle(DWORD dwExStyle) -> DWORD;
 		void SetFont(const LOGFONTW& lf);
-		void SetHdrColumnColor(int iColumn, COLORREF clrBk, COLORREF clrText = CLR_INVALID);
-		void SetHdrColumnIcon(int iColumn, const LISTEXHDRICON& stIcon); //Icon for a given column.
-		void SetHdrFont(const LOGFONTW& lf);
-		void SetHdrHeight(DWORD dwHeight);
-		void SetHdrImageList(HIMAGELIST pList);
-		auto SetImageList(HIMAGELIST hList, int iListType) -> HIMAGELIST;
-		bool SetItem(const LVITEMW* pItem)const;
-		void SetItemCountEx(int iCount, DWORD dwFlags = 0)const;
-		bool SetItemData(int iItem, DWORD_PTR dwData)const;
-		bool SetItemState(int iItem, const LVITEMW* pItem)const;
-		bool SetItemState(int iItem, UINT uState, UINT uStateMask)const;
+		void SetHeaderColor(int iColumn, LISTEXCOLOR clr);
+		void SetHeaderIcon(int iColumn, const LISTEXHDRICON& hi);
+		void SetHeaderFont(const LOGFONTW& lf);
+		void SetHeaderHeight(DWORD dwHeight);
+		void SetHeaderImageList(HIMAGELIST pList, int iList = HDSIL_NORMAL);
+		auto SetImageList(HIMAGELIST hList, int iListType = LVSIL_SMALL) -> HIMAGELIST;
+		bool SetItem(const LVITEMW* pItem);
+		void SetItemCountEx(int iCount, DWORD dwFlags = 0);
+		bool SetItemData(int iItem, DWORD_PTR dwData);
+		bool SetItemState(int iItem, const LVITEMW* pItem);
+		bool SetItemState(int iItem, UINT uState, UINT uStateMask);
 		void SetItemText(int iItem, int iSubItem, LPCWSTR pwszText);
-		void SetRedraw(bool fRedraw)const;
+		void SetRedraw(bool fRedraw);
 		void SetSortable(bool fSortable, PFNLVCOMPARE pfnCompare = nullptr, EListExSortMode eSortMode = EListExSortMode::SORT_LEX);
 		void SetVirtual(IListExVirtual* pVirtual);
 		void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags = SWP_NOACTIVATE | SWP_NOZORDER);
-		bool ShowWindow(int iCmdShow)const;
-		void SortItemsEx(PFNLVCOMPARE pfnCompare, DWORD_PTR dwData)const;
-		void Update(int iItem)const;
+		bool ShowWindow(int iCmdShow);
+		void SortColumn(int iColumn, bool fAscending);
+		void SortItemsEx(PFNLVCOMPARE pfnCompare, DWORD_PTR dwData);
+		void Update(int iItem);
 		static auto CALLBACK DefCompareFunc(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort)->int;
 	private:
 		using SpanWchar = std::span<wchar_t>; //Mutable span of wchar_t.
@@ -1487,6 +1502,8 @@ namespace HEXCTRL::LISTEX {
 		void FontSizeIncDec(bool fInc);
 		[[nodiscard]] auto GetCustomColor(int iItem, int iSubItem)const -> std::optional<LISTEXCOLOR>;
 		[[nodiscard]] auto GetDPIScale()const -> float;
+		[[nodiscard]] auto GetHeaderCtrl() -> CListExHdr& { return m_Hdr; }
+		[[nodiscard]] auto GetHeaderCtrl()const -> const CListExHdr& { return m_Hdr; }
 		[[nodiscard]] auto GetIcon(int iItem, int iSubItem)const -> std::optional<int>; //Does cell have an associated icon.
 		[[nodiscard]] auto GetItemTextImpl(int iItem, int iSubItem, SpanWchar spn)const -> std::wstring_view;
 		[[nodiscard]] auto GetTooltip(int iItem, int iSubItem)const -> std::optional<LISTEXTOOLTIPS>;
@@ -1496,6 +1513,7 @@ namespace HEXCTRL::LISTEX {
 		void OnEditInPlaceKillFocus();
 		void OnNotifyEditInPlace(NMHDR* pNMHDR);
 		auto ParseItemData(const PARSEPARAMS& params) -> std::span<const ITEMDATA>;
+		auto ProcessMsg(const MSG& msg) -> LRESULT;
 		void RecalcMeasure()const;
 		void RecreateGridPen();
 		void SetFontSizeInPoints(float flSizePoints);
@@ -1568,13 +1586,12 @@ namespace HEXCTRL::LISTEX {
 		EListExSortMode m_eDefSortMode { EListExSortMode::SORT_LEX }; //Default sorting mode.
 		bool m_fCreated { false };         //Is created.
 		bool m_fHighLatency { false };     //High latency flag.
-		bool m_fSortable { false };        //Is list sortable.
 		bool m_fLinks { false };           //Enable links support.
 		bool m_fLinkUnderline { false };   //Links are displayed underlined or not.
 		bool m_fLinkTooltip { false };     //Show links toolips.
 		bool m_fLinkCursor { true };       //Show hand cursor when hovering over a link.
 		bool m_fEditSingleClick { false }; //Cells editable with single mouse click or double?
-		bool m_fOwnerData { false };         //Whether list is virtual (LVS_OWNERDATA) or not.
+		bool m_fOwnerData { false };       //Whether list is virtual (LVS_OWNERDATA) or not.
 		bool m_fCellTTActive { false };    //Is cell's tool-tip shown atm.
 		bool m_fLinkTTActive { false };    //Is link's tool-tip shown atm.
 		bool m_fLDownAtLink { false };     //Left mouse down on link.
@@ -1585,11 +1602,11 @@ namespace HEXCTRL::LISTEX {
 
 	struct CListEx::PARSEPARAMS {
 		SpanWchar spnBuff;
-		HDC     hDC { nullptr };
-		LPCRECT pRcBounds { nullptr };
-		int     iItem { -1 };
-		int     iSubItem { -1 };
-		bool    fLinksOnly { false };
+		HDC       hDC { nullptr };
+		LPCRECT   pRcBounds { nullptr };
+		int       iItem { -1 };
+		int       iSubItem { -1 };
+		bool      fLinksOnly { false };
 	};
 
 	//Text and links in the cell.
@@ -1663,7 +1680,7 @@ bool CListEx::Create(const LISTEXCREATE& lc) {
 
 	GetHeaderCtrl().SubclassHeader(::GetDlgItem(m_hWnd, 0));
 
-	m_fOwnerData = dwStyle & LVS_OWNERDATA;
+	m_fOwnerData = (dwStyle & LVS_OWNERDATA) != 0;
 	m_fFullRowSelect = (static_cast<DWORD>(::SendMessageW(m_hWnd, LVM_GETEXTENDEDLISTVIEWSTYLE, 0, 0)) & LVS_EX_FULLROWSELECT) != 0;
 
 	if (lc.pColors != nullptr) {
@@ -1671,7 +1688,6 @@ bool CListEx::Create(const LISTEXCREATE& lc) {
 	}
 
 	m_pVirtual = lc.pVirtual;
-	m_fSortable = lc.fSortable;
 	m_fLinks = lc.fLinks;
 	m_fLinkUnderline = lc.fLinkUnderline;
 	m_fLinkTooltip = lc.fLinkTooltip;
@@ -1756,10 +1772,10 @@ bool CListEx::Create(const LISTEXCREATE& lc) {
 	m_vecItemData.reserve(4);
 	m_fCreated = true;
 
-	GetHeaderCtrl().SetColor(m_stColors);
+	GetHeaderCtrl().SetColors(m_stColors);
 	GetHeaderCtrl().SetSortable(lc.fSortable);
-	SetHdrHeight(dwHdrHeight);
-	SetHdrFont(lfHdr);
+	SetHeaderHeight(dwHdrHeight);
+	SetHeaderFont(lfHdr);
 	RecalcMeasure();
 	Update(0);
 
@@ -1772,31 +1788,32 @@ void CListEx::CreateDialogCtrl(UINT uCtrlID, HWND hWndParent) {
 
 bool CListEx::DeleteAllItems() {
 	assert(IsCreated());
-	if (!IsCreated()) { return FALSE; }
+	if (!IsCreated()) { return false; }
 
 	EditInPlaceShow(false);
 	return ::SendMessageW(m_hWnd, LVM_DELETEALLITEMS, 0, 0L) != 0;
 }
 
-bool CListEx::DeleteColumn(int iIndex) {
+bool CListEx::DeleteColumn(int iColumn) {
 	assert(IsCreated());
-	if (!IsCreated()) { return FALSE; }
+	if (!IsCreated()) { return false; }
 
-	return ::SendMessageW(m_hWnd, LVM_DELETECOLUMN, iIndex, 0) != 0;
+	EditInPlaceShow(false);
+	return ::SendMessageW(m_hWnd, LVM_DELETECOLUMN, iColumn, 0) != 0;
 }
 
 bool CListEx::DeleteItem(int iItem) {
 	assert(IsCreated());
-	if (!IsCreated()) { return FALSE; }
+	if (!IsCreated()) { return false; }
 
 	return ::SendMessageW(m_hWnd, LVM_DELETEITEM, iItem, 0L) != 0;
 }
 
-bool CListEx::EnsureVisible(int iItem, bool fPartialOK)const {
+bool CListEx::EnsureVisible(int iItem, bool fPartialOK) {
 	assert(IsCreated());
 	if (!IsCreated()) { return { }; }
 
-	return static_cast<bool>(::SendMessageW(m_hWnd, LVM_ENSUREVISIBLE, iItem, MAKELPARAM(fPartialOK, 0)));
+	return ::SendMessageW(m_hWnd, LVM_ENSUREVISIBLE, iItem, MAKELPARAM(fPartialOK, 0)) != FALSE;
 }
 
 auto CListEx::GetColors()const->const LISTEXCOLORS& {
@@ -1807,14 +1824,28 @@ bool CListEx::GetColumn(int iColumn, LVCOLUMNW* pColumn)const {
 	assert(IsCreated());
 	if (!IsCreated()) { return false; }
 
-	return ::SendMessageW(m_hWnd, LVM_GETCOLUMNW, iColumn, reinterpret_cast<LPARAM>(pColumn));
+	return ::SendMessageW(m_hWnd, LVM_GETCOLUMNW, iColumn, reinterpret_cast<LPARAM>(pColumn)) != FALSE;
 }
 
-auto CListEx::GetColumnSortMode(int iColumn)const -> EListExSortMode {
+auto CListEx::GetColumnCount()const->int {
+	assert(IsCreated());
+	if (!IsCreated()) { return 0; }
+
+	return GetHeaderCtrl().GetItemCount();
+}
+
+auto CListEx::GetColumnDataAlign(int iColumn)const->int {
+	assert(IsCreated());
+	if (!IsCreated()) { return -1; }
+
+	return GetHeaderCtrl().GetDataAlign(iColumn);
+}
+
+auto CListEx::GetColumnSortMode(int iColumn)const->EListExSortMode {
 	assert(IsCreated());
 	if (!IsCreated()) { return { }; }
 
-	return GetHeaderCtrl().GetColumnSortMode(iColumn).value_or(m_eDefSortMode);
+	return GetHeaderCtrl().GetSortMode(iColumn).value_or(m_eDefSortMode);
 }
 
 auto CListEx::GetColumnWidth(int iColumn)const->int {
@@ -1831,7 +1862,7 @@ auto CListEx::GetCountPerPage()const->int {
 	return static_cast<int>(::SendMessageW(m_hWnd, LVM_GETCOUNTPERPAGE, 0, 0));
 }
 
-auto CListEx::GetDlgCtrlID()const -> std::uint32_t {
+auto CListEx::GetDlgCtrlID()const->std::uint32_t {
 	assert(IsWindow()); //IsWindow instead of IsCreated is deliberate.
 	if (!IsWindow()) { return 0; }
 
@@ -1866,8 +1897,29 @@ long CListEx::GetFontSizeInPixels()const {
 	return lf.lfHeight;
 }
 
+auto CListEx::GetHeaderHeight()const->DWORD {
+	assert(IsCreated());
+	if (!IsCreated()) { return 0; }
+
+	return GetHeaderCtrl().GetHeight();
+}
+
+auto CListEx::GetHeaderImageList(int iList)const->HIMAGELIST {
+	assert(IsCreated());
+	if (!IsCreated()) { return nullptr; }
+
+	return GetHeaderCtrl().GetImageList(iList);
+}
+
+auto CListEx::GetHiddenColumnCount()const->UINT {
+	assert(IsCreated());
+	if (!IsCreated()) { return 0; }
+
+	return GetHeaderCtrl().GetHiddenCount();
+}
+
 auto CListEx::GetHWND()const->HWND {
-	if (!IsCreated()) { return { }; }
+	if (!IsWindow()) { return nullptr; }
 
 	return m_hWnd;
 }
@@ -1888,7 +1940,7 @@ void CListEx::GetItem(LVITEMW* pItem)const {
 
 auto CListEx::GetItemCount()const->int {
 	assert(IsCreated());
-	if (!IsCreated()) { return -1; }
+	if (!IsCreated()) { return 0; }
 
 	return static_cast<int>(::SendMessageW(m_hWnd, LVM_GETITEMCOUNT, 0, 0L));
 }
@@ -1910,7 +1962,7 @@ auto CListEx::GetItemRect(int iItem, int iArea)const->RECT {
 	assert(iArea == LVIR_BOUNDS || iArea == LVIR_ICON || iArea == LVIR_LABEL || iArea == LVIR_SELECTBOUNDS);
 
 	RECT rc { .left { iArea } };
-	const bool ret = ::SendMessageW(m_hWnd, LVM_GETITEMRECT, iItem, reinterpret_cast<LPARAM>(&rc));
+	const bool ret = ::SendMessageW(m_hWnd, LVM_GETITEMRECT, iItem, reinterpret_cast<LPARAM>(&rc)) != FALSE;
 
 	return ret ? rc : RECT { };
 }
@@ -1964,7 +2016,7 @@ auto CListEx::GetSubItemRect(int iItem, int iSubItem, int iArea)const->RECT {
 	assert(iArea == LVIR_BOUNDS || iArea == LVIR_ICON || iArea == LVIR_LABEL || iArea == LVIR_SELECTBOUNDS);
 
 	RECT rc { .left { iArea }, .top { iSubItem } };
-	const bool ret = ::SendMessageW(m_hWnd, LVM_GETSUBITEMRECT, iItem, reinterpret_cast<LPARAM>(&rc));
+	const bool ret = ::SendMessageW(m_hWnd, LVM_GETSUBITEMRECT, iItem, reinterpret_cast<LPARAM>(&rc)) != FALSE;
 
 	return ret ? rc : RECT { };
 }
@@ -1976,11 +2028,12 @@ auto CListEx::GetTopIndex()const->int {
 	return static_cast<int>(::SendMessageW(m_hWnd, LVM_GETTOPINDEX, 0, 0));
 }
 
-void CListEx::HideColumn(int iIndex, bool fHide) {
+void CListEx::HideColumn(int iColumn, bool fHide) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
-	GetHeaderCtrl().HideColumn(iIndex, fHide);
+	EditInPlaceShow(false);
+	GetHeaderCtrl().HideColumn(iColumn, fHide);
 	RedrawWindow();
 }
 
@@ -2017,7 +2070,7 @@ auto CListEx::InsertColumn(int iColumn, const LVCOLUMNW* pColumn, int iDataAlign
 	if (!IsCreated()) { return -1; }
 
 	const auto iNewIndex = InsertColumn(iColumn, pColumn);
-	GetHeaderCtrl().SetColumnDataAlign(iNewIndex, iDataAlign);
+	GetHeaderCtrl().SetDataAlign(iNewIndex, iDataAlign);
 	SetColumnEditable(iNewIndex, fEditable); //All new columns are not editable by default.
 
 	return iNewIndex;
@@ -2032,36 +2085,57 @@ auto CListEx::InsertColumn(int iColumn, LPCWSTR pwszName, int iFormat, int iWidt
 	return InsertColumn(iColumn, &lvcol, iDataAlign, fEditable);
 }
 
-auto CListEx::InsertItem(const LVITEMW* pItem)const->int {
+auto CListEx::InsertItem(const LVITEMW* pItem)->int {
 	assert(IsCreated());
 	if (!IsCreated()) { return -1; }
 
 	return static_cast<int>(::SendMessageW(m_hWnd, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(pItem)));
 }
 
-auto CListEx::InsertItem(int iItem, LPCWSTR pwszName)const->int {
+auto CListEx::InsertItem(int iItem, LPCWSTR pwszName)->int {
 	return InsertItem(LVIF_TEXT, iItem, pwszName, 0, 0, 0, 0);
 }
 
-auto CListEx::InsertItem(int iItem, LPCWSTR pwszName, int iImage)const->int {
+auto CListEx::InsertItem(int iItem, LPCWSTR pwszName, int iImage)->int {
 	return InsertItem(LVIF_TEXT | LVIF_IMAGE, iItem, pwszName, 0, 0, iImage, 0);
 }
 
-auto CListEx::InsertItem(UINT uMask, int iItem, LPCWSTR pwszName, UINT uState, UINT uStateMask, int iImage, LPARAM lParam)const->int {
+auto CListEx::InsertItem(UINT uMask, int iItem, LPCWSTR pwszName, UINT uState, UINT uStateMask, int iImage, LPARAM lParam)->int {
 	const LVITEMW item { .mask { uMask }, .iItem { iItem }, .state { uState }, .stateMask { uStateMask },
 		.pszText { const_cast<LPWSTR>(pwszName) }, .iImage { iImage }, .lParam { lParam } };
 	return InsertItem(&item);
 }
 
-bool CListEx::IsCreated()const {
-	return m_fCreated;
+bool CListEx::IsColumnEditable(int iColumn)const {
+	assert(IsCreated());
+	if (!IsCreated()) { return false; }
+
+	return GetHeaderCtrl().IsEditable(iColumn);
 }
 
-bool CListEx::IsColumnSortable(int iColumn) {
+bool CListEx::IsColumnHidden(int iColumn)const {
+	assert(IsCreated());
+	if (!IsCreated()) { return false; }
+
+	return GetHeaderCtrl().IsHidden(iColumn);
+}
+
+bool CListEx::IsColumnSortable(int iColumn)const {
 	assert(IsCreated());
 	if (!IsCreated()) { return { }; }
 
-	return GetHeaderCtrl().IsColumnSortable(iColumn);
+	return GetHeaderCtrl().IsSortable(iColumn);
+}
+
+bool CListEx::IsSortable()const {
+	assert(IsCreated());
+	if (!IsCreated()) { return false; }
+
+	return GetHeaderCtrl().IsSortable();
+}
+
+bool CListEx::IsCreated()const {
+	return m_fCreated;
 }
 
 auto CListEx::MapIndexToID(UINT uIndex)const->UINT {
@@ -2105,10 +2179,10 @@ void CListEx::ResetSort() {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
-	GetHeaderCtrl().SetSortArrow(-1, false);
+	GetHeaderCtrl().ResetSort();
 }
 
-void CListEx::Scroll(SIZE size)const {
+void CListEx::Scroll(SIZE size) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
@@ -2129,41 +2203,46 @@ void CListEx::SetColors(const LISTEXCOLORS& lcs) {
 		::SendMessageW(m_hWndTTCell, TTM_SETTIPBKCOLOR, static_cast<WPARAM>(m_stColors.clrTooltipBk), 0);
 	}
 
-	GetHeaderCtrl().SetColor(lcs);
+	GetHeaderCtrl().SetColors(lcs);
 	RedrawWindow();
 }
 
-void CListEx::SetColumn(int iColumn, const LVCOLUMNW* pColumn)const {
+void CListEx::SetColumn(int iColumn, const LVCOLUMNW* pColumn) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
 	::SendMessageW(m_hWnd, LVM_SETCOLUMNW, iColumn, reinterpret_cast<LPARAM>(pColumn));
 }
 
+void CListEx::SetColumnDataAlign(int iColumn, int iAlign) {
+	assert(IsCreated());
+	if (!IsCreated()) { return; }
+
+	GetHeaderCtrl().SetDataAlign(iColumn, iAlign);
+}
+
 void CListEx::SetColumnEditable(int iColumn, bool fEditable) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
-	GetHeaderCtrl().SetColumnEditable(iColumn, fEditable);
+	GetHeaderCtrl().SetEditable(iColumn, fEditable);
 }
 
 void CListEx::SetColumnSortMode(int iColumn, bool fSortable, EListExSortMode eSortMode) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
-	auto& hdr = GetHeaderCtrl();
-	hdr.SetColumnSortMode(iColumn, eSortMode);
-	hdr.SetColumnSortable(iColumn, fSortable);
+	GetHeaderCtrl().SetSortMode(iColumn, fSortable, eSortMode);
 }
 
-bool CListEx::SetColumnWidth(int iCol, int iWidth) {
+bool CListEx::SetColumnWidth(int iColumn, int iWidth) {
 	assert(IsCreated());
 	if (!IsCreated()) { return false; }
 
-	return static_cast<bool>(::SendMessageW(m_hWnd, LVM_SETCOLUMNWIDTH, iCol, MAKELPARAM(iWidth, 0)));
+	return ::SendMessageW(m_hWnd, LVM_SETCOLUMNWIDTH, iColumn, MAKELPARAM(iWidth, 0)) != FALSE;
 }
 
-auto CListEx::SetExtendedStyle(DWORD dwExStyle)const->DWORD {
+auto CListEx::SetExtendedStyle(DWORD dwExStyle)->DWORD {
 	assert(IsCreated());
 	if (!IsCreated()) { return { }; }
 
@@ -2194,38 +2273,57 @@ void CListEx::SetFont(const LOGFONTW& lf) {
 	}
 }
 
-void CListEx::SetHdrHeight(DWORD dwHeight) {
+void CListEx::SetHeaderFont(const LOGFONTW& lf) {
+	assert(IsCreated());
+	if (!IsCreated()) { return; }
+
+	GetHeaderCtrl().SetFont(lf);
+}
+
+void CListEx::SetHeaderColor(int iColumn, LISTEXCOLOR clr) {
+	assert(IsCreated());
+	if (!IsCreated()) { return; }
+
+	GetHeaderCtrl().SetColor(iColumn, clr);
+}
+
+void CListEx::SetHeaderIcon(int iColumn, const LISTEXHDRICON& hi) {
+	assert(IsCreated());
+	if (!IsCreated()) { return; }
+
+	GetHeaderCtrl().SetIcon(iColumn, hi);
+}
+
+void CListEx::SetHeaderHeight(DWORD dwHeight) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
 	GetHeaderCtrl().SetHeight(dwHeight);
 }
 
-void CListEx::SetHdrImageList(HIMAGELIST pList) {
+void CListEx::SetHeaderImageList(HIMAGELIST pList, int iList) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
-	GetHeaderCtrl().SetImageList(pList);
+	GetHeaderCtrl().SetImageList(pList, iList);
 }
 
 auto CListEx::SetImageList(HIMAGELIST hList, int iListType)->HIMAGELIST {
 	assert(IsCreated());
 	if (!IsCreated()) { return { }; }
 
-	if (iListType == LVSIL_SMALL) {
-		m_hImgListSmall = hList;
-	}
+	//All work is done in the WMLVMSetImageList.
 	return reinterpret_cast<HIMAGELIST>(::SendMessageW(m_hWnd, LVM_SETIMAGELIST, iListType, reinterpret_cast<LPARAM>(hList)));
 }
 
-bool CListEx::SetItem(const LVITEMW* pItem)const {
+bool CListEx::SetItem(const LVITEMW* pItem) {
 	assert(IsCreated());
 	if (!IsCreated()) { return { }; }
 
 	return ::SendMessageW(m_hWnd, LVM_SETITEMW, 0, reinterpret_cast<LPARAM>(pItem)) != 0;
 }
 
-void CListEx::SetItemCountEx(int iCount, DWORD dwFlags)const {
+void CListEx::SetItemCountEx(int iCount, DWORD dwFlags) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
@@ -2236,7 +2334,7 @@ void CListEx::SetItemCountEx(int iCount, DWORD dwFlags)const {
 	::SendMessageW(m_hWnd, LVM_SETITEMCOUNT, iCount, dwFlags);
 }
 
-bool CListEx::SetItemData(int iItem, DWORD_PTR dwData)const {
+bool CListEx::SetItemData(int iItem, DWORD_PTR dwData) {
 	assert(IsCreated());
 	if (!IsCreated()) { return { }; }
 
@@ -2244,14 +2342,14 @@ bool CListEx::SetItemData(int iItem, DWORD_PTR dwData)const {
 	return SetItem(&lvi);
 }
 
-bool CListEx::SetItemState(int iItem, const LVITEMW* pItem)const {
+bool CListEx::SetItemState(int iItem, const LVITEMW* pItem) {
 	assert(IsCreated());
 	if (!IsCreated()) { return false; }
 
-	return static_cast<bool>(::SendMessageW(m_hWnd, LVM_SETITEMSTATE, iItem, reinterpret_cast<LPARAM>(pItem)));
+	return ::SendMessageW(m_hWnd, LVM_SETITEMSTATE, iItem, reinterpret_cast<LPARAM>(pItem)) != FALSE;
 }
 
-bool CListEx::SetItemState(int iItem, UINT uState, UINT uStateMask)const {
+bool CListEx::SetItemState(int iItem, UINT uState, UINT uStateMask) {
 	assert(IsCreated());
 	if (!IsCreated()) { return false; }
 
@@ -2267,42 +2365,17 @@ void CListEx::SetItemText(int iItem, int iSubItem, LPCWSTR pwszText) {
 	::SendMessageW(m_hWnd, LVM_SETITEMTEXTW, iItem, reinterpret_cast<LPARAM>(&lvi));
 }
 
-void CListEx::SetRedraw(bool fRedraw)const {
+void CListEx::SetRedraw(bool fRedraw) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
 	::SendMessageW(m_hWnd, WM_SETREDRAW, fRedraw, 0);
 }
 
-void CListEx::SetHdrFont(const LOGFONTW& lf) {
-	assert(IsCreated());
-	if (!IsCreated()) { return; }
-
-	GetHeaderCtrl().SetFont(lf);
-	Update(0);
-	GetHeaderCtrl().RedrawWindow();
-}
-
-void CListEx::SetHdrColumnColor(int iColumn, COLORREF clrBk, COLORREF clrText) {
-	assert(IsCreated());
-	if (!IsCreated()) { return; }
-
-	GetHeaderCtrl().SetColumnColor(iColumn, clrBk, clrText);
-	GetHeaderCtrl().RedrawWindow();
-}
-
-void CListEx::SetHdrColumnIcon(int iColumn, const LISTEXHDRICON& stIcon) {
-	assert(IsCreated());
-	if (!IsCreated()) { return; }
-
-	GetHeaderCtrl().SetColumnIcon(iColumn, stIcon);
-}
-
 void CListEx::SetSortable(bool fSortable, PFNLVCOMPARE pfnCompare, EListExSortMode eSortMode) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
-	m_fSortable = fSortable;
 	m_pfnCompare = pfnCompare;
 	m_eDefSortMode = eSortMode;
 
@@ -2324,14 +2397,27 @@ void CListEx::SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeig
 	::SetWindowPos(m_hWnd, hWndAfter, iX, iY, iWidth, iHeight, uFlags);
 }
 
-bool CListEx::ShowWindow(int iCmdShow)const {
+bool CListEx::ShowWindow(int iCmdShow) {
 	assert(IsCreated());
 	if (!IsCreated()) { return false; }
 
 	return ::ShowWindow(m_hWnd, iCmdShow) != FALSE;
 }
 
-void CListEx::SortItemsEx(PFNLVCOMPARE pfnCompare, DWORD_PTR dwData)const {
+void CListEx::SortColumn(int iColumn, bool fAscending) {
+	assert(IsCreated());
+	if (!IsCreated() || !IsSortable()) {
+		return;
+	}
+
+	GetHeaderCtrl().SortColumn(iColumn, fAscending);
+
+	if (!m_fOwnerData && GetSortColumn() >= 0) {
+		SortItemsEx(m_pfnCompare ? m_pfnCompare : DefCompareFunc, reinterpret_cast<DWORD_PTR>(this));
+	}
+}
+
+void CListEx::SortItemsEx(PFNLVCOMPARE pfnCompare, DWORD_PTR dwData) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
@@ -2339,7 +2425,7 @@ void CListEx::SortItemsEx(PFNLVCOMPARE pfnCompare, DWORD_PTR dwData)const {
 	::SendMessageW(m_hWnd, LVM_SORTITEMSEX, dwData, reinterpret_cast<LPARAM>(pfnCompare));
 }
 
-void CListEx::Update(int iItem)const {
+void CListEx::Update(int iItem) {
 	assert(IsCreated());
 	if (!IsCreated()) { return; }
 
@@ -2419,7 +2505,7 @@ void CListEx::DrawItem(LPDRAWITEMSTRUCT pDIS) {
 		wchar_t buff[s_u32CacheSizeWchars];
 		COLORREF clrTextCurr { CLR_INVALID };
 		for (auto iSubItem = 0; iSubItem < iColumns; ++iSubItem) {
-			if (hdr.IsColumnHidden(iSubItem)) {
+			if (hdr.IsHidden(iSubItem)) {
 				continue;
 			}
 
@@ -2523,7 +2609,7 @@ bool CListEx::EditInPlaceShow(bool fShow) {
 	}
 
 	//Get Column data alignment.
-	const auto iAlignment = GetHeaderCtrl().GetColumnDataAlign(m_htiEdit.iSubItem);
+	const auto iAlignment = GetHeaderCtrl().GetDataAlign(m_htiEdit.iSubItem);
 	const DWORD dwStyle = iAlignment == LVCFMT_LEFT ? ES_LEFT : (iAlignment == LVCFMT_RIGHT ? ES_RIGHT : ES_CENTER);
 	auto rcCell = GetCellRect(m_htiEdit.iItem, m_htiEdit.iSubItem);
 	::DestroyWindow(m_hWndEditInPlace);
@@ -2713,7 +2799,7 @@ auto CListEx::ParseItemData(const PARSEPARAMS& params)->std::span<const ITEMDATA
 	}
 
 	if (!wsvText.empty()) {
-		const auto iAlign = GetHeaderCtrl().GetColumnDataAlign(params.iSubItem);
+		const auto iAlign = GetHeaderCtrl().GetDataAlign(params.iSubItem);
 		const bool fNeedMeasure = fHasLink || iAlign == LVCFMT_CENTER || iAlign == LVCFMT_RIGHT;
 
 		if (!fNeedMeasure) {
@@ -3026,7 +3112,7 @@ auto CListEx::WMLButtonDblClk(const MSG& msg)->LRESULT {
 	if (hti.iItem < 0 || hti.iSubItem < 0)
 		return GDIUT::DefSubclassProc(msg);
 
-	if (!m_fEditSingleClick && GetHeaderCtrl().IsColumnEditable(hti.iSubItem)) {
+	if (!m_fEditSingleClick && GetHeaderCtrl().IsEditable(hti.iSubItem)) {
 		m_htiEdit = hti;
 		return EditInPlaceShow() ? 0 : GDIUT::DefSubclassProc(msg);
 	}
@@ -3058,7 +3144,7 @@ auto CListEx::WMLButtonDown(const MSG& msg)->LRESULT {
 		return 0; //Do not call default handler.
 	}
 
-	if (m_fEditSingleClick && GetHeaderCtrl().IsColumnEditable(hti.iSubItem)) {
+	if (m_fEditSingleClick && GetHeaderCtrl().IsEditable(hti.iSubItem)) {
 		m_htiEdit = hti;
 		return EditInPlaceShow() ? 0 : GDIUT::DefSubclassProc(msg);
 	}
@@ -3243,7 +3329,7 @@ auto CListEx::WMNotify(const MSG& msg)->LRESULT {
 		case HDN_BEGINDRAG:
 		case HDN_BEGINTRACKA:
 		case HDN_BEGINTRACKW:
-			if (GetHeaderCtrl().IsColumnHidden(pNMLV->iItem)) {
+			if (GetHeaderCtrl().IsHidden(pNMLV->iItem)) {
 				return TRUE; //Return TRUE to disable further drag/track processing by the Header control.
 			}
 			break;
@@ -3262,7 +3348,7 @@ auto CListEx::WMNotify(const MSG& msg)->LRESULT {
 		}
 		case HDN_ITEMCLICKA:
 		case HDN_ITEMCLICKW:
-			if (m_fSortable) {
+			if (IsSortable()) {
 				GetHeaderCtrl().SortColumn(pNMLV->iItem);
 
 				if (!m_fOwnerData) {

@@ -51,8 +51,12 @@ namespace HEXCTRL::INTERNAL::ut {
 	constexpr auto g_i64FileTime1970Ticks = static_cast<std::int64_t>(g_u64UnixEpochDiff) * g_u32FTTicksPerSec; //116444736000000000LL
 
 	[[nodiscard]] auto StrToWstr(std::string_view sv, UINT uCodePage = CP_UTF8) -> std::wstring {
+		if (sv.empty()) { return { }; }
+
 		const auto iSize = ::MultiByteToWideChar(uCodePage, 0, sv.data(), static_cast<int>(sv.size()), nullptr, 0);
-		std::wstring wstr(iSize, 0);
+		if (iSize <= 0) { return { }; }
+
+		std::wstring wstr(static_cast<std::size_t>(iSize), L'\0');
 		::MultiByteToWideChar(uCodePage, 0, sv.data(), static_cast<int>(sv.size()), wstr.data(), iSize);
 		return wstr;
 	}
@@ -525,6 +529,16 @@ namespace HEXCTRL::INTERNAL::ut {
 
 		return u64Res;
 	}
+
+	[[nodiscard]] constexpr auto IsUTF16Surrogate(wchar_t wch)noexcept {
+		return wch >= 0xD800 && wch <= 0xDFFF;
+	}
+	[[nodiscard]] constexpr auto IsUTF16HighSurrogate(wchar_t wch)noexcept {
+		return wch >= 0xD800 && wch <= 0xDBFF;
+	};
+	[[nodiscard]] constexpr auto IsUTF16LowSurrogate(wchar_t wch)noexcept {
+		return wch >= 0xDC00 && wch <= 0xDFFF;
+	};
 
 	class CSafeRedraw {
 	public:

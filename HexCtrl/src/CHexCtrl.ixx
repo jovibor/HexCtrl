@@ -215,6 +215,9 @@ namespace HEXCTRL::INTERNAL {
 		struct KEYBIND; struct UNDO; struct MENUITEM; enum class EClipboard : std::uint8_t;
 		void AddHexSpaces(std::wstring& wstr, std::uint32_t u32Chunk)const;
 		[[nodiscard]] auto BuildDataToDraw(std::uint64_t u64StartLine, int iLines) -> std::tuple<std::wstring_view, std::wstring_view>;
+		void BuildTextMultiByte(int iCodepage, SpanCByte spnData, SpanWchar spnTextOut)const;
+		void BuildTextStateful(int iCodepage, SpanCByte spnData, SpanWchar spnTextOut)const;
+		void BuildTextUTF16(SpanCByte spnData, SpanWchar spnTextOut)const;
 		auto CalcHexAreaPosX(std::uint64_t u64Offset)const -> int;  //X position for the offset in the hex-area.
 		auto CalcTextAreaPosX(std::uint64_t u64Offset)const -> int; //X position for the offset in the text-area.
 		void CaretMoveDown();  //Set caret one line down.
@@ -417,6 +420,7 @@ namespace HEXCTRL::INTERNAL {
 		DWORD m_dwPageSize { };               //Size of a page to print additional lines between.
 		DWORD m_dwDateFormat { };             //Current date format. See https://docs.microsoft.com/en-gb/windows/win32/intl/locale-idate
 		DWORD m_dwCharsExtraSpace { };        //Extra space between chars.
+		std::uint32_t m_u32MaxChars { };      //Current codepage max-chars.
 		int m_iSizeHexBytePx { };             //Size in px of two hex letters representing one byte.
 		int m_iIndentTextXPx { };             //Indent in px of the text beginning.
 		int m_iIndentFirstHexChunkXPx { };    //First hex chunk indent in px.
@@ -457,7 +461,6 @@ namespace HEXCTRL::INTERNAL {
 		bool m_fScrollLines { false };        //Page scroll in "Screen * m_flScrollRatio" or in lines.
 		bool m_fHexCharsUpper { true };       //Hex chars printed in UPPER or lower case.
 		bool m_fScrollCursor { false };       //Is scroll cursor active atm?
-		bool m_fSingleByteCP { true };        //Is single-byte CP currently selected or multibyte.
 	};
 }
 
@@ -1749,26 +1752,26 @@ auto CHexCtrl::BuildDataToDraw(std::uint64_t u64StartLine, int iLines)->std::tup
 	}
 
 	const auto u64MaxBytes = u64DataSize - u64OffsetStart;
-	const auto u32SizeDataToDraw = static_cast<std::uint32_t>((std::min)(static_cast<std::uint64_t>(iLines)
+	const auto u32BytesToDraw = static_cast<std::uint32_t>((std::min)(static_cast<std::uint64_t>(iLines)
 		* GetCapacityImpl(), u64MaxBytes));
-	const auto spnData = GetData({ .ullOffset { u64OffsetStart }, .ullSize { u32SizeDataToDraw } });
+	const auto spnData = GetData({ .ullOffset { u64OffsetStart }, .ullSize { u32BytesToDraw } });
 	assert(!spnData.empty());
-	assert(spnData.size() >= u32SizeDataToDraw);
-	if (spnData.size() < u32SizeDataToDraw) {
+	assert(spnData.size() >= u32BytesToDraw);
+	if (spnData.size() < u32BytesToDraw) {
 		return { };
 	}
 
-	//Ensure scratch buffer holds (u32SizeDataToDraw * 2) wchar_t for Hex + u32SizeDataToDraw wchar_t for Text.
-	const auto u32HexWchars = u32SizeDataToDraw * 2;
-	const auto u32TotalBytes = static_cast<std::uint32_t>((u32HexWchars + u32SizeDataToDraw) * sizeof(wchar_t));
-	if (m_u32SizeDrawBuff < u32TotalBytes) {
-		const auto pNewBuff = static_cast<std::byte*>(::_aligned_malloc(u32TotalBytes, 32));
+	//Ensure scratch buffer holds (u32BytesToDraw * 2) wchar_t for Hex + u32BytesToDraw wchar_t for Text.
+	const auto u32HexWchars = u32BytesToDraw * 2; //Each byte consists of two letters (e.g. FF, A9, 00).
+	const auto u32SizeDrawBuff = static_cast<std::uint32_t>((u32HexWchars + u32BytesToDraw) * sizeof(wchar_t));
+	if (m_u32SizeDrawBuff < u32SizeDrawBuff) {
+		const auto pNewBuff = static_cast<std::byte*>(::_aligned_malloc(u32SizeDrawBuff, 32));
 		if (pNewBuff == nullptr) {
 			return { };
 		}
 
 		m_uptrDrawBuff.reset(pNewBuff);
-		m_u32SizeDrawBuff = u32TotalBytes;
+		m_u32SizeDrawBuff = u32SizeDrawBuff;
 	}
 
 	const auto pHexOut = reinterpret_cast<wchar_t*>(m_uptrDrawBuff.get());
@@ -1777,7 +1780,7 @@ auto CHexCtrl::BuildDataToDraw(std::uint64_t u64StartLine, int iLines)->std::tup
 
 	//Hex nibbles to draw.
 	const auto pwszHexChars = GetHexChars();
-	for (std::size_t i = 0; i < u32SizeDataToDraw; ++i) {
+	for (std::size_t i = 0; i < u32BytesToDraw; ++i) {
 		const auto u8Byte = pDataBegin[i];
 		pHexOut[i * 2] = pwszHexChars[(u8Byte >> 4) & 0x0F];
 		pHexOut[i * 2 + 1] = pwszHexChars[u8Byte & 0x0F];
@@ -1785,79 +1788,156 @@ auto CHexCtrl::BuildDataToDraw(std::uint64_t u64StartLine, int iLines)->std::tup
 
 	//Text to draw.
 	const auto iCodepage = GetCodepage();
+	const SpanCByte spnVisibleData { spnData.data(), u32BytesToDraw };
+	const SpanWchar spnTextOut { pTextOut, u32BytesToDraw };
+
 	if (iCodepage == -1) { //ASCII codepage: single-pass conversion + unprintable replacement.
 		const auto wchUnprint = m_wchUnprintable;
-		for (std::size_t i = 0; i < u32SizeDataToDraw; ++i) {
+		for (std::size_t i = 0; i < u32BytesToDraw; ++i) {
 			const auto u8Byte = pDataBegin[i];
 			pTextOut[i] = (u8Byte >= 0x20 && u8Byte <= 0x7E) ? static_cast<wchar_t>(u8Byte) : wchUnprint;
 		}
 	}
 	else if (iCodepage == 0) { //UTF-16.
-		std::fill_n(pTextOut, u32SizeDataToDraw, L' ');
-		const auto uzWchars = u32SizeDataToDraw / sizeof(wchar_t);
-		for (std::size_t i = 0; i < uzWchars; ++i) {
-			std::memcpy(pTextOut + (i * sizeof(wchar_t)), pDataBegin + (i * sizeof(wchar_t)), sizeof(wchar_t));
+		BuildTextUTF16(spnVisibleData, spnTextOut);
+	}
+	else if (m_u32MaxChars == 1) {
+		if (::MultiByteToWideChar(iCodepage, 0, reinterpret_cast<LPCCH>(pDataBegin),
+			static_cast<int>(u32BytesToDraw), pTextOut, static_cast<int>(u32BytesToDraw)) > 0) {
+			ReplaceUnprintable(spnTextOut, false, true);
 		}
-		ReplaceUnprintable({ pTextOut, u32SizeDataToDraw }, false, true);
+		else {
+			std::ranges::fill(spnTextOut, m_wchUnprintable);
+		}
 	}
-	else if (m_fSingleByteCP) {
-		::MultiByteToWideChar(iCodepage, 0, reinterpret_cast<LPCCH>(pDataBegin),
-			static_cast<int>(u32SizeDataToDraw), pTextOut, static_cast<int>(u32SizeDataToDraw));
-		ReplaceUnprintable({ pTextOut, u32SizeDataToDraw }, false, true);
+	else if (iCodepage == CP_UTF8 || iCodepage == 54936 || m_u32MaxChars == 2) { //Multi-byte CP (UTF-8, GB18030, DBCS).
+		BuildTextMultiByte(iCodepage, spnVisibleData, spnTextOut);
 	}
-	else { //Multi-byte CP.
-		std::fill_n(pTextOut, u32SizeDataToDraw, L' ');
-		for (std::size_t itByte = 0; itByte < u32SizeDataToDraw; ) {
-			const auto u8Lead = pDataBegin[itByte];
+	else { //Complex/stateful multi-byte CP with m_u32MaxChars > 2 (ISCII 57002-57011, ISO-2022 5022x, UTF-7 65000, EUC).
+		BuildTextStateful(iCodepage, spnVisibleData, spnTextOut);
+	}
 
-			//Fast-path for single-byte ASCII characters in UTF-8 (0x00..0x7F):
-			//UTF-8 is backward-compatible with ASCII, so any byte with the high bit clear (< 0x80)
-			//maps 1:1 to its UTF-16 wchar_t code point without multi-byte decoding.
-			//Filtering printable range [0x20..0x7E] inline also avoids calling MultiByteToWideChar
-			//and std::iswprint on the most common characters in binary/text dumps.
-			if (iCodepage == CP_UTF8 && u8Lead < 0x80) {
-				pTextOut[itByte] = (u8Lead >= 0x20 && u8Lead <= 0x7E) ? static_cast<wchar_t>(u8Lead) : m_wchUnprintable;
-				++itByte;
+	return { std::wstring_view { pHexOut, u32HexWchars }, std::wstring_view { pTextOut, u32BytesToDraw } };
+}
+
+void CHexCtrl::BuildTextMultiByte(int iCodepage, SpanCByte spnData, SpanWchar spnTextOut)const {
+	const auto pDataBegin = reinterpret_cast<const std::uint8_t*>(spnData.data());
+	const auto uzSize = spnData.size();
+	std::ranges::fill(spnTextOut, L' ');
+
+	for (std::size_t itByte = 0; itByte < uzSize; ) {
+		const auto u8Lead = pDataBegin[itByte];
+
+		//Fast-path for single-byte ASCII characters in UTF-8 (0x00..0x7F):
+		//UTF-8 is backward-compatible with ASCII, so any byte with the high bit clear (< 0x80)
+		//maps 1:1 to its UTF-16 wchar_t code point without multi-byte decoding.
+		//Filtering printable range [0x20..0x7E] inline also avoids calling MultiByteToWideChar
+		//and std::iswprint on the most common characters in binary/text dumps.
+		if ((iCodepage == CP_UTF8 || iCodepage == 54936) && u8Lead < 0x80) {
+			spnTextOut[itByte] = (u8Lead >= 0x20 && u8Lead <= 0x7E) ? static_cast<wchar_t>(u8Lead) : m_wchUnprintable;
+			++itByte;
+			continue;
+		}
+
+		//Determine expected byte length of the multi-byte character from its lead byte.
+		std::size_t uzSeqLen = 1;
+		if (iCodepage == CP_UTF8) {
+			if ((u8Lead & 0xE0) == 0xC0) { uzSeqLen = 2; }
+			else if ((u8Lead & 0xF0) == 0xE0) { uzSeqLen = 3; }
+			else if ((u8Lead & 0xF8) == 0xF0) { uzSeqLen = 4; }
+		}
+		else if (iCodepage == 54936) {
+			//GB18030: 2-byte or 4-byte sequence ([0x81..0xFE][0x30..0x39] lead pair indicates 4-byte).
+			if (u8Lead >= 0x81 && u8Lead <= 0xFE) {
+				uzSeqLen = ((itByte + 1) < uzSize
+					&& pDataBegin[itByte + 1] >= 0x30 && pDataBegin[itByte + 1] <= 0x39) ? 4 : 2;
+			}
+		}
+		else if (::IsDBCSLeadByteEx(static_cast<UINT>(iCodepage), u8Lead) != FALSE) {
+			//Double-Byte Character Set (e.g., Shift-JIS, GBK, Big5): lead byte + 1 trail byte.
+			uzSeqLen = 2;
+		}
+
+		//Clamp sequence length so truncated multi-byte sequences at the end of the visible
+		//buffer do not read past uzSize.
+		if (itByte + uzSeqLen > uzSize) {
+			uzSeqLen = uzSize - itByte;
+		}
+
+		wchar_t wchBuf[2] { };
+		//Decode the sequence strictly (MB_ERR_INVALID_CHARS rejects malformed or truncated bytes).
+		//On success, place the decoded glyph at the lead byte's column and advance past all
+		//bytes of the sequence (leaving pre-filled spaces in the trail byte positions).
+		const int iConverted = ::MultiByteToWideChar(iCodepage, MB_ERR_INVALID_CHARS,
+			reinterpret_cast<LPCCH>(pDataBegin + itByte), static_cast<int>(uzSeqLen), wchBuf, 2);
+
+		if (iConverted == 1) {
+			const bool fPrintable = (wchBuf[0] >= 0x20 && wchBuf[0] <= 0x7E)
+				|| (!ut::IsUTF16Surrogate(wchBuf[0]) && std::iswprint(wchBuf[0]));
+			spnTextOut[itByte] = fPrintable ? wchBuf[0] : m_wchUnprintable;
+			itByte += uzSeqLen;
+		}
+		else if (iConverted == 2 && ut::IsUTF16HighSurrogate(wchBuf[0]) && ut::IsUTF16LowSurrogate(wchBuf[1])) {
+			//Write both UTF-16 surrogate units across two character columns so GDI renders the glyph.
+			spnTextOut[itByte] = wchBuf[0];
+			if (itByte + 1 < uzSize) {
+				spnTextOut[itByte + 1] = wchBuf[1];
+			}
+			itByte += uzSeqLen;
+		}
+		else {
+			//Invalid or incomplete multi-byte sequence: mark the lead byte as unprintable
+			//and advance by 1 byte to resynchronize on the next byte.
+			spnTextOut[itByte] = m_wchUnprintable;
+			++itByte;
+		}
+	}
+}
+
+void CHexCtrl::BuildTextStateful(int iCodepage, SpanCByte spnData, SpanWchar spnTextOut)const {
+	const auto uzSize = spnData.size();
+	std::ranges::fill(spnTextOut, L' ');
+	const auto dwCapacity = GetCapacityImpl();
+	wchar_t wchLineBuf[256]; //Max capacity is clamped to 100, so 256 wchar_t safely holds worst-case expansion.
+
+	for (std::size_t uzLineOffset = 0; uzLineOffset < uzSize; uzLineOffset += dwCapacity) {
+		const auto iLineBytes = static_cast<int>((std::min)(static_cast<std::size_t>(dwCapacity), uzSize - uzLineOffset));
+		//Do not pass MB_ERR_INVALID_CHARS here, as Windows rejects it with ERROR_INVALID_FLAGS on ISCII/ISO-2022/UTF-7.
+		const int iConverted = ::MultiByteToWideChar(iCodepage, 0,
+			reinterpret_cast<LPCCH>(spnData.data() + uzLineOffset), iLineBytes,
+			wchLineBuf, static_cast<int>(std::size(wchLineBuf)));
+
+		if (iConverted > 0) {
+			const auto iCopyCount = (std::min)(iConverted, iLineBytes);
+			std::copy_n(wchLineBuf, iCopyCount, spnTextOut.data() + uzLineOffset);
+			ReplaceUnprintable(spnTextOut.subspan(uzLineOffset, static_cast<std::size_t>(iCopyCount)), false, true);
+		}
+		else {
+			std::fill_n(spnTextOut.data() + uzLineOffset, iLineBytes, m_wchUnprintable);
+		}
+	}
+}
+
+void CHexCtrl::BuildTextUTF16(SpanCByte spnData, SpanWchar spnTextOut)const {
+	std::ranges::fill(spnTextOut, L' ');
+	const auto uzWchars = spnData.size() / sizeof(wchar_t);
+	for (std::size_t i = 0; i < uzWchars; ) {
+		const auto wch = ut::LoadUnaligned<wchar_t>(spnData.data() + (i * sizeof(wchar_t)));
+
+		if (ut::IsUTF16HighSurrogate(wch) && (i + 1) < uzWchars) {
+			const auto wchLow = ut::LoadUnaligned<wchar_t>(spnData.data() + ((i + 1) * sizeof(wchar_t)));
+			if (ut::IsUTF16LowSurrogate(wchLow)) {
+				spnTextOut[i * sizeof(wchar_t)] = wch;
+				spnTextOut[i * sizeof(wchar_t) + 1] = wchLow;
+				i += 2;
 				continue;
 			}
-
-			//Determine expected byte length of the multi-byte character from its lead byte.
-			std::size_t uzSeqLen = 1;
-			if (iCodepage == CP_UTF8) {
-				if ((u8Lead & 0xE0) == 0xC0) { uzSeqLen = 2; }
-				else if ((u8Lead & 0xF0) == 0xE0) { uzSeqLen = 3; }
-				else if ((u8Lead & 0xF8) == 0xF0) { uzSeqLen = 4; }
-			}
-			else if (::IsDBCSLeadByteEx(static_cast<UINT>(iCodepage), u8Lead) != FALSE) {
-				//Double-Byte Character Set (e.g., Shift-JIS, GBK, Big5): lead byte + 1 trail byte.
-				uzSeqLen = 2;
-			}
-
-			//Clamp sequence length so truncated multi-byte sequences at the end of the visible
-			//buffer do not read past u32SizeDataToDraw.
-			if (itByte + uzSeqLen > u32SizeDataToDraw) {
-				uzSeqLen = u32SizeDataToDraw - itByte;
-			}
-
-			wchar_t wchBuf[2] { };
-			//Decode the sequence strictly (MB_ERR_INVALID_CHARS rejects malformed or truncated bytes).
-			//On success, place the decoded glyph at the lead byte's column and advance past all
-			//bytes of the sequence (leaving pre-filled spaces in the trail byte positions).
-			if (::MultiByteToWideChar(iCodepage, MB_ERR_INVALID_CHARS, reinterpret_cast<LPCCH>(pDataBegin + itByte),
-				static_cast<int>(uzSeqLen), wchBuf, 2) > 0) {
-				pTextOut[itByte] = std::iswprint(wchBuf[0]) ? wchBuf[0] : m_wchUnprintable;
-				itByte += uzSeqLen;
-			}
-			else {
-				//Invalid or incomplete multi-byte sequence: mark the lead byte as unprintable
-				//and advance by 1 byte to resynchronize on the next byte.
-				pTextOut[itByte] = m_wchUnprintable;
-				++itByte;
-			}
 		}
-	}
 
-	return { std::wstring_view { pHexOut, u32HexWchars }, std::wstring_view { pTextOut, u32SizeDataToDraw } };
+		const bool fPrintable = (wch >= 0x20 && wch <= 0x7E) || (!ut::IsUTF16Surrogate(wch) && std::iswprint(wch));
+		spnTextOut[i * sizeof(wchar_t)] = fPrintable ? wch : m_wchUnprintable;
+		++i;
+	}
 }
 
 auto CHexCtrl::CalcHexAreaPosX(std::uint64_t u64Offset)const->int {
@@ -2408,6 +2488,7 @@ auto CHexCtrl::ClipboardCopyTextCP()const->std::wstring {
 	}
 	else {
 		wstrText = ut::StrToWstr({ reinterpret_cast<const char*>(vecData.data()), vecData.size() }, iCodepage);
+		std::ranges::replace(wstrText, L'\uFFFD', m_wchUnprintable);
 	}
 	ReplaceUnprintable(wstrText, iCodepage == -1, false);
 
@@ -4533,14 +4614,23 @@ void CHexCtrl::ReplaceUnprintable(SpanWchar spnWstr, bool fASCII, bool fCRLF)con
 			return (wch < 0x20 || wch > 0x7E) && (fCRLF || (wch != 0x0D && wch != 0x0A)); }, m_wchUnprintable);
 	}
 	else {
-		std::ranges::replace_if(spnWstr, [fCRLF](wchar_t wch)noexcept {
+		for (std::size_t i = 0; i < spnWstr.size(); ++i) {
+			const auto wch = spnWstr[i];
 			if (wch >= 0x20 && wch <= 0x7E) { //Fast-path: printable ASCII (including L' ' spacer) is always printable.
-				return false;
+				continue;
 			}
 			if (!fCRLF && (wch == 0x0D || wch == 0x0A)) {
-				return false;
+				continue;
 			}
-			return !std::iswprint(wch); }, m_wchUnprintable);
+			//Keep valid UTF-16 surrogate pairs intact.
+			if (ut::IsUTF16HighSurrogate(wch) && (i + 1) < spnWstr.size() && ut::IsUTF16LowSurrogate(spnWstr[i + 1])) {
+				++i;
+				continue;
+			}
+			if (ut::IsUTF16Surrogate(wch) || !std::iswprint(wch)) {
+				spnWstr[i] = m_wchUnprintable;
+			}
+		}
 	}
 }
 
@@ -4866,11 +4956,14 @@ void CHexCtrl::SetCodepageImpl(int iCodepage, bool fRedraw, bool fNotify) {
 		if (::GetCPInfoExW(static_cast<UINT>(iCodepage), 0, &cpi) == FALSE) {
 			ut::DBG_REPORT(L"Unsupported codepage.");
 			iCodepage = -1;
-			m_fSingleByteCP = true;
+			m_u32MaxChars = 1;
 		}
 		else {
-			m_fSingleByteCP = (cpi.MaxCharSize == 1);
+			m_u32MaxChars = cpi.MaxCharSize;
 		}
+	}
+	else {
+		m_u32MaxChars = 1;
 	}
 
 	m_iCodePage = iCodepage;
