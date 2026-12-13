@@ -46,13 +46,13 @@
   * [GetUnprintableChar](#getunprintablechar)
   * [GetWndHandle](#getwndhandle)
   * [GoToOffset](#gotooffset)
-  * [HasInfoBar](#hasinfobar)
   * [HasSelection](#hasselection)
   * [HitTest](#hittest)
   * [IsCmdAvail](#iscmdavail)
   * [IsCreated](#iscreated)
   * [IsDataSet](#isdataset)
   * [IsHexCharsUpper](#ishexcharsupper)
+  * [IsInfoBarShown](#isinfobarshown)
   * [IsMutable](#ismutable)
   * [IsOffsetAsHex](#isoffsetashex)
   * [IsOffsetVisible](#isoffsetvisible)
@@ -73,10 +73,10 @@
   * [SetDlgProperties](#setdlgproperties)
   * [SetFont](#setfont)
   * [SetGroupSize](#setgroupsize)
-  * [SetHexCharsCase](#sethexcharscase)
+  * [SetHexCharsUpper](#sethexcharsupper)
   * [SetMenuItem](#setmenuitem)
   * [SetMutable](#setmutable)
-  * [SetOffsetMode](#setoffsetmode)
+  * [SetOffsetAsHex](#setoffsetashex)
   * [SetPageSize](#setpagesize)
   * [SetRedraw](#setredraw)
   * [SetScrollRatio](#setscrollratio)
@@ -487,13 +487,13 @@ Returns a pointer to the [`IHexBookmarks`](#ihexbookmarks) interface, which resp
 
 ### [](#)GetCacheSize
 ```cpp
-[[nodiscard]] auto GetCacheSize()const->DWORD;
+[[nodiscard]] auto GetCacheSize()const->std::uint32_t;
 ```
 Returns current cache size set in [`HEXDATA`](#hexdata).
 
 ### [](#)GetCapacity
 ```cpp
-[[nodiscard]] auto GetCapacity()const->DWORD;
+[[nodiscard]] auto GetCapacity()const->std::uint32_t;
 ```
 Returns current capacity.
 
@@ -505,7 +505,7 @@ Returns the caret's position.
 
 ### [](#)GetCharsExtraSpace
 ```cpp
-[[nodiscard]] auto GetCharsExtraSpace()const->DWORD;
+[[nodiscard]] auto GetCharsExtraSpace()const->std::uint32_t;
 ```
 Returns extra space between chars, in pixels. This extra space can be set with the [`SetCharsExtraSpace`](#setcharsextraspace) method.
 
@@ -538,7 +538,7 @@ Returns currently set data size.
 
 ### [](#)GetDateInfo
 ```cpp
-[[nodiscard]] auto GetDateInfo()const->std::tuple<DWORD, wchar_t>;
+[[nodiscard]] auto GetDateInfo()const->std::tuple<std::uint32_t, wchar_t>;
 ```
 Returns tuple of the current [date format-ordering specifier](https://docs.microsoft.com/en-us/windows/win32/intl/locale-idate), and date separator.
 
@@ -556,7 +556,7 @@ Returns current main font if `fMain` is `true`, and infobar font if `fMain` is `
 
 ### [](#)GetGroupSize
 ```cpp
-[[nodiscard]] auto GetGroupSize()const->DWORD;
+[[nodiscard]] auto GetGroupSize()const->std::uint32_t;
 ```
 Returns current data grouping size.
 
@@ -588,7 +588,7 @@ Returns a page number that the cursor stays at.
 
 ### [](#)GetPageSize
 ```cpp
-[[nodiscard]] auto GetPageSize()const->DWORD;
+[[nodiscard]] auto GetPageSize()const->std::uint32_t;
 ```
 Returns current page size set by the [`SetPageSize`](#setpagesize) method.
 
@@ -631,12 +631,6 @@ Go to the given offset. The second argument `iPosAt` can take three values:
 * &nbsp; `0` - offset will appear in the center
 * &nbsp; `1` - offset will appear at the bottom line
 
-### [](#)HasInfoBar
-```cpp
-[[nodiscard]] bool HasInfoBar()const;
-```
-Shows whether bottom info bar currently visible or not.
-
 ### [](#)HasSelection
 ```cpp
 [[nodiscard]] bool HasSelection()const;
@@ -673,6 +667,12 @@ Shows whether a data was set to **HexCtrl** or not.
 ```
 Shows if hex chars printed in UPPER or lower case.
 
+### [](#)IsInfoBarShown
+```cpp
+[[nodiscard]] bool IsInfoBarShown()const;
+```
+Whether the bottom info bar is currently shown or not.
+
 ### [](#)IsMutable
 ```cpp
 [[nodiscard]] bool IsMutable()const;
@@ -683,7 +683,7 @@ Shows whether **HexCtrl** is currently in edit mode or not.
 ```cpp
 [[nodiscard]] bool IsOffsetAsHex()const;
 ```
-Is "Offset" currently represented (shown) as Hex or as Decimal. It can be changed by double clicking at offset area.
+Is "Offset" currently represented as Hex or as Decimal. It can be changed by double clicking at offset area.
 
 ### [](#)IsOffsetVisible
 ```cpp
@@ -740,19 +740,19 @@ Redraws main window.
 
 ### [](#)SetCapacity
 ```cpp
-void SetCapacity(DWORD dwCapacity);
+void SetCapacity(std::uint32_t u32Capacity);
 ```
 Sets **HexCtrl**'s current capacity.
 
 ### [](#)SetCaretPos
 ```cpp
-void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true, bool fRedraw = true);
+void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true);
 ```
 Sets the caret to the given offset. The `fHighLow` flag shows which part of the hex chunk, low or high, a caret must be set to.
 
 ### [](#)SetCharsExtraSpace
 ```cpp
-void SetCharsExtraSpace(DWORD dwSpace);
+void SetCharsExtraSpace(std::uint32_t u32Space);
 ```
 Sets extra space to add between chars, in pixels.
 
@@ -791,7 +791,7 @@ When `HEXDATA::fAdjust` is set to `true`, it adjusts already set data without re
 
 ### [](#)SetDateInfo
 ```cpp
-void SetDateInfo(DWORD dwFormat, wchar_t wchSepar);
+void SetDateInfo(std::uint32_t u32Format, wchar_t wchSepar);
 ```
 Sets [date format-ordering specifier](https://docs.microsoft.com/en-us/windows/win32/intl/locale-idate), along with date separator.
 
@@ -813,13 +813,13 @@ Sets new main font for the **HexCtrl** if `fMain` is `true`, or infobar font whe
 
 ### [](#)SetGroupSize
 ```cpp
-void SetGroupSize(DWORD dwSize);
+void SetGroupSize(std::uint32_t u32Size);
 ```
 Sets current data grouping size in bytes.
 
-### [](#)SetHexCharsCase
+### [](#)SetHexCharsUpper
 ```cpp
-void SetHexCharsCase(bool fUpper);
+void SetHexCharsUpper(bool fUpper);
 ```
 Sets printed hex chars to an UPPER or lower case.
 
@@ -835,24 +835,24 @@ void SetMutable(bool fMutable);
 ```
 Enables or disables mutable mode, in which all data can be modified.
 
-### [](#)SetOffsetMode
+### [](#)SetOffsetAsHex
 ```cpp
-void SetOffsetMode(bool fHex);
+void SetOffsetAsHex(bool fAsHex);
 ```
-Sets the hex or decimal data format for the offset area.
+Sets a hex or decimal data format for the offset area.
 
 ### [](#)SetPageSize
 ```cpp
-void SetPageSize(DWORD dwSize, std::wstring_view wsvName = L"Page");
+void SetPageSize(std::uint32_t u32Size, std::wstring_view wsvName = L"Page");
 ```
 Sets the size of the page to draw the divider line between. This size should be multiple to the current [capacity](#setcapacity) size to take effect. The second argument sets the name to be displayed in the bottom info area of the **HexCtrl** ("Page", "Sector", etc...).  
-To remove the divider just set `dwSize` to 0.
+To remove the divider just set `u32Size` to 0.
 
 ### [](#)SetRedraw
 ```cpp
 void SetRedraw(bool fRedraw);
 ```
-Should the main **HexCtrl** window be redrawn or not. E.g. should the `WM_PAINT` message be handled or not.
+Enables or disables redrawing of the main **HexCtrl** window. Pass `false` to prevent repaints while performing multiple updates (such as modifying data or changing visual settings), and `true` to re-enable drawing and immediately redraw the control.
 
 ### [](#)SetScrollRatio
 ```cpp
@@ -862,7 +862,7 @@ Sets the scroll amount for one scroll-page. Page is the one mouse-wheel tick or 
 
 ### [](#)SetSelection
 ```cpp
-void SetSelection(SpanCHexSpan spnSel, bool fRedraw = true, bool fHighlight = false);
+void SetSelection(SpanCHexSpan spnSel, bool fHighlight = false);
 ```
 Sets current selection or highlight in the selection, if `fHighlight` is `true`.
 
@@ -975,8 +975,8 @@ struct HEXCREATE {
     UINT            uID { };                //Control ID if it's a child window.
     DWORD           dwStyle { };            //Window styles.
     DWORD           dwExStyle { };          //Extended window styles.
-    DWORD           dwCapacity { 16UL };    //Initial capacity size.
-    DWORD           dwGroupSize { 1UL };    //Initial data grouping size.
+    std::uint32_t   dwCapacity { 16UL };    //Initial capacity size.
+    std::uint32_t   dwGroupSize { 1UL };    //Initial data grouping size.
     float           flScrollRatio { 1.0F }; //Either a screen-ratio or lines amount to scroll with Page-scroll (mouse-wheel).
     bool            fScrollLines { false }; //Treat flScrollRatio as screen-ratio (false) or as amount of lines (true).
     bool            fInfoBar { true };      //Show bottom Info bar or not.
@@ -1324,8 +1324,8 @@ class IHexVirtData {
 public:
     virtual ~IHexVirtData() = default;
     [[nodiscard]] virtual auto OnHexGetData(HWND hWnd, HEXSPAN hs) -> SpanByte = 0;
-    [[nodiscard]] virtual auto OnHexMapFlatToVirtual(HWND, std::uint64_t u64Offset) -> std::optional<std::uint64_t> { return u64Offset; }
-    [[nodiscard]] virtual auto OnHexMapVirtualToFlat(HWND, std::uint64_t u64Offset) -> std::optional<std::uint64_t> { return u64Offset; }
+    [[nodiscard]] virtual auto OnHexMapFlatToVirtual(HWND, std::uint64_t u64OffsetFlat) -> std::optional<std::uint64_t> { return u64OffsetFlat; }
+    [[nodiscard]] virtual auto OnHexMapVirtualToFlat(HWND, std::uint64_t u64OffsetVirt) -> std::optional<std::uint64_t> { return u64OffsetVirt; }
     virtual void OnHexSetData(HWND, HEXSPAN, SpanCByte) { };
 };
 ```
@@ -1334,7 +1334,7 @@ public:
 
 Internally, **HexCtrl** works with zero-based, flat byte offsets. For example, a 1 MB buffer always uses offsets in the `[0-1'048'575]` range inside the control.  
 However, the real addresses shown to the user may differ-such as process memory regions mapped by the OS to arbitrary 64-bit virtual addresses (e.g., **0x7FF96BA622C0**).  
-`OnHexMapFlatToVirtual` translates a flat offset into its corresponding virtual address for display, while `OnHexMapVirtualToFlat` maps a virtual address back to a flat offset (or returns `std::nullopt` if the offset is unmapped). Both methods default to returning `u64Offset` unchanged.
+`OnHexMapFlatToVirtual` translates a flat offset into its corresponding virtual address for display, while `OnHexMapVirtualToFlat` maps a virtual address back to a flat offset (or returns `std::nullopt` if the offset is unmapped). Both methods default to returning the input offset unchanged.
 
 ## [](#)Enums
 

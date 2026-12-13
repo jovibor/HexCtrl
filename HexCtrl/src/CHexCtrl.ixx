@@ -148,36 +148,36 @@ namespace HEXCTRL::INTERNAL {
 		void ExecuteCmd(EHexCmd eCmd)override;
 		[[nodiscard]] auto GetActualWidth()const -> int override;
 		[[nodiscard]] auto GetBookmarks() -> IHexBookmarks* override;
-		[[nodiscard]] auto GetCacheSize()const -> DWORD override;
-		[[nodiscard]] auto GetCapacity()const -> DWORD override;
+		[[nodiscard]] auto GetCacheSize()const -> std::uint32_t override;
+		[[nodiscard]] auto GetCapacity()const -> std::uint32_t override;
 		[[nodiscard]] auto GetCaretPos()const -> std::uint64_t override;
-		[[nodiscard]] auto GetCharsExtraSpace()const -> DWORD override;
+		[[nodiscard]] auto GetCharsExtraSpace()const -> std::uint32_t override;
 		[[nodiscard]] auto GetCodepage()const -> int override;
 		[[nodiscard]] auto GetColors()const -> const HEXCOLORS & override;
 		[[nodiscard]] auto GetData(HEXSPAN hss)const -> SpanByte override;
 		[[nodiscard]] auto GetDataSize()const -> std::uint64_t override;
-		[[nodiscard]] auto GetDateInfo()const -> std::tuple<DWORD, wchar_t> override;
+		[[nodiscard]] auto GetDateInfo()const -> std::tuple<std::uint32_t, wchar_t> override;
 		[[nodiscard]] auto GetDlgItemHandle(EHexDlgItem eItem)const -> HWND override;
 		[[nodiscard]] auto GetFont(bool fMain = true)const -> LOGFONTW override;
-		[[nodiscard]] auto GetGroupSize()const -> DWORD override;
+		[[nodiscard]] auto GetGroupSize()const -> std::uint32_t override;
 		[[nodiscard]] auto GetHWND()const -> HWND override;
 		[[nodiscard]] auto GetMenuHandle()const -> HMENU override;
 		[[nodiscard]] auto GetPagesCount()const -> std::uint64_t override;
 		[[nodiscard]] auto GetPagePos()const -> std::uint64_t override;
-		[[nodiscard]] auto GetPageSize()const -> DWORD override;
+		[[nodiscard]] auto GetPageSize()const -> std::uint32_t override;
 		[[nodiscard]] auto GetScrollRatio()const -> std::tuple<float, bool> override;
 		[[nodiscard]] auto GetSelection()const -> SpanCHexSpan override;
 		[[nodiscard]] auto GetTemplates() -> IHexTemplates* override;
 		[[nodiscard]] auto GetUnprintableChar()const -> wchar_t override;
 		[[nodiscard]] auto GetWndHandle(EHexWnd eWnd, bool fCreate)const -> HWND override;
 		void GoToOffset(std::uint64_t u64Offset, int iPosAt = 0)override;
-		[[nodiscard]] bool HasInfoBar()const override;
 		[[nodiscard]] bool HasSelection()const override;
 		[[nodiscard]] auto HitTest(POINT pt, bool fScreen)const -> std::optional<HEXHITTEST> override;
 		[[nodiscard]] bool IsCmdAvail(EHexCmd eCmd)const override;
 		[[nodiscard]] bool IsCreated()const override;
 		[[nodiscard]] bool IsDataSet()const override;
 		[[nodiscard]] bool IsHexCharsUpper()const override;
+		[[nodiscard]] bool IsInfoBarShown()const override;
 		[[nodiscard]] bool IsMutable()const override;
 		[[nodiscard]] bool IsOffsetAsHex()const override;
 		[[nodiscard]] auto IsOffsetVisible(std::uint64_t u64Offset)const -> HEXVISION override;
@@ -188,25 +188,25 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg)override;
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> LRESULT;
 		void Redraw()override;
-		void SetCapacity(DWORD dwCapacity)override;
-		void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true, bool fRedraw = true)override;
-		void SetCharsExtraSpace(DWORD dwSpace)override;
+		void SetCapacity(std::uint32_t u32Capacity)override;
+		void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true)override;
+		void SetCharsExtraSpace(std::uint32_t u32Space)override;
 		void SetCodepage(int iCodepage)override;
 		void SetColors(const HEXCOLORS& hc)override;
 		bool SetConfig(std::wstring_view wsvPath)override;
 		void SetData(const HEXDATA& hd)override;
-		void SetDateInfo(DWORD dwFormat, wchar_t wchSepar)override;
+		void SetDateInfo(std::uint32_t u32Format, wchar_t wchSepar)override;
 		void SetDlgProperties(EHexWnd eWnd, std::uint64_t u64Flags)override;
 		void SetFont(const LOGFONTW& lf, bool fMain = true)override;
-		void SetGroupSize(DWORD dwSize)override;
-		void SetHexCharsCase(bool fUpper)override;
+		void SetGroupSize(std::uint32_t u32Size)override;
+		void SetHexCharsUpper(bool fUpper)override;
 		void SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii)override;
 		void SetMutable(bool fMutable)override;
-		void SetOffsetMode(bool fHex)override;
-		void SetPageSize(DWORD dwSize, std::wstring_view wsvName)override;
+		void SetOffsetAsHex(bool fAsHex)override;
+		void SetPageSize(std::uint32_t u32Size, std::wstring_view wsvName)override;
 		void SetRedraw(bool fRedraw)override;
 		void SetScrollRatio(float flRatio, bool fLines)override;
-		void SetSelection(SpanCHexSpan spnSel, bool fRedraw = true, bool fHighlight = false)override;
+		void SetSelection(SpanCHexSpan spnSel, bool fHighlight = false)override;
 		void SetUnprintableChar(wchar_t wch)override;
 		void SetVirtualColors(IHexVirtColors* pHexVirtColors)override;
 		void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags)override;
@@ -263,7 +263,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto FontScaledPixelsFromPoints(float flSizePoints)const -> long; //Get font size in scaled pixels from size in points.
 		void FontSizeIncDec(bool fInc = true); //Increase or decrease font size by minimum amount.
 		[[nodiscard]] auto GetBottomLine()const -> std::uint64_t; //Returns current bottom line number in view.
-		[[nodiscard]] auto GetCapacityImpl()const -> DWORD;
+		[[nodiscard]] auto GetCapacityImpl()const -> std::uint32_t;
 		[[nodiscard]] auto GetCaretPosImpl()const -> std::uint64_t;
 		[[nodiscard]] auto GetCharsWidthArray()const -> const int*;
 		[[nodiscard]] auto GetCharWidthExtras()const -> int;  //Width of the one char with extra space, in px.
@@ -271,7 +271,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetCommandFromKey(UINT uKey, bool fCtrl, bool fShift, bool fAlt)const -> std::optional<EHexCmd>; //Get command from keybinding.
 		[[nodiscard]] auto GetCommandFromMenu(WORD wMenuID)const -> std::optional<EHexCmd>; //Get command from menuID.
 		[[nodiscard]] auto GetDataSizeImpl()const -> std::uint64_t;
-		[[nodiscard]] auto GetDigitsOffset()const -> DWORD;
+		[[nodiscard]] auto GetDigitsOffset()const -> std::uint32_t;
 		[[nodiscard]] auto GetDPIScale()const -> float;
 		[[nodiscard]] long GetFontSizeInPixels(bool fMain)const;
 		[[nodiscard]] auto GetHexChars()const -> const wchar_t*;
@@ -320,12 +320,14 @@ namespace HEXCTRL::INTERNAL {
 		void SelAddRight(); //Right Key pressed with the Shift.
 		void SelAddUp();    //Up Key pressed with the Shift.
 		void SetCapacityImpl(std::uint32_t dwCapacity, bool fRedraw = true, bool fNotify = true);
+		void SetCaretPosImpl(std::uint64_t u64Offset, bool fHighLow = true, bool fRedraw = true);
 		void SetCodepageImpl(int iCodepage, bool fRedraw = true, bool fNotify = true);
 		bool SetConfigImpl(std::wstring_view wsvPath);
-		void SetDateInfoImpl(std::uint32_t dwFormat, wchar_t wchSepar);
+		void SetDateInfoImpl(std::uint32_t u32Format, wchar_t wchSepar);
 		void SetFontImpl(const LOGFONTW& lf, bool fMain, bool fRedraw = true, bool fNotify = true);
 		void SetFontSizeInPoints(float flSizePoints, bool fMain); //Set font size in points.
-		void SetGroupSizeImpl(DWORD dwSize, bool fRedraw = true, bool fNotify = true);
+		void SetGroupSizeImpl(std::uint32_t u32Size, bool fRedraw = true, bool fNotify = true);
+		void SetSelectionImpl(SpanCHexSpan spnSel, bool fRedraw = true, bool fHighlight = false);
 		void SetScrollCursor(bool fSet);
 		void SetUnprintableCharImpl(wchar_t wch, bool fRedraw = true);
 		void SnapshotDataForUndo(SpanCHexSpan spnHexSpan); //Takes currently modifiable data snapshot.
@@ -412,14 +414,14 @@ namespace HEXCTRL::INTERNAL {
 		SIZE m_sizeFontMain { 1, 1 };         //Main font letter's size (width, height).
 		SIZE m_sizeFontInfo { 1, 1 };         //Info window font letter's size (width, height).
 		POINT m_stMenuClickedPt { };          //RMouse coords when clicked.
-		DWORD m_dwGroupSize { };              //Current data grouping size.
-		DWORD m_dwCapacity { };               //How many bytes are displayed in one row.
-		DWORD m_dwCapacityBlockSize { };      //Size of the block before a space delimiter.
-		DWORD m_dwDigitsOffsetDec { 10UL };   //Amount of digits for "Offset" in Decimal mode, 10 is max for 32bit number.
-		DWORD m_dwDigitsOffsetHex { 8UL };    //Amount of digits for "Offset" in Hex mode, 8 is max for 32bit number.
-		DWORD m_dwPageSize { };               //Size of a page to print additional lines between.
-		DWORD m_dwDateFormat { };             //Current date format. See https://docs.microsoft.com/en-gb/windows/win32/intl/locale-idate
-		DWORD m_dwCharsExtraSpace { };        //Extra space between chars.
+		std::uint32_t m_u32Capacity { };      //How many bytes are displayed in one row.
+		std::uint32_t m_u32GroupSize { };     //Current data grouping size.
+		std::uint32_t m_u32CapacityBlockSize { }; //Size of the block before a space delimiter.
+		std::uint32_t m_u32DigitsOffsetDec { 10UL }; //Amount of digits for "Offset" in Decimal mode, 10 is max for 32bit number.
+		std::uint32_t m_u32DigitsOffsetHex { 8UL }; //Amount of digits for "Offset" in Hex mode, 8 is max for 32bit number.
+		std::uint32_t m_u32PageSize { };      //Size of a page to print additional lines between.
+		std::uint32_t m_u32DateFormat { };    //Current date format. See https://docs.microsoft.com/en-gb/windows/win32/intl/locale-idate
+		std::uint32_t m_u32CharsExtraSpace { }; //Extra space between chars.
 		std::uint32_t m_u32MaxChars { };      //Current codepage max-chars.
 		int m_iSizeHexBytePx { };             //Size in px of two hex letters representing one byte.
 		int m_iIndentTextXPx { };             //Indent in px of the text beginning.
@@ -572,7 +574,7 @@ bool CHexCtrl::Create(const HEXCREATE& hc) {
 	}
 
 	m_hInstRes = hc.hInstRes != nullptr ? hc.hInstRes : ut::GetCurrModuleHinst();
-	m_dwCapacity = std::clamp(hc.dwCapacity, 1UL, 100UL);
+	m_u32Capacity = std::clamp(hc.dwCapacity, 1U, 100U);
 	m_flScrollRatio = hc.flScrollRatio;
 	m_fScrollLines = hc.fScrollLines;
 	m_fInfoBar = hc.fInfoBar;
@@ -605,7 +607,7 @@ bool CHexCtrl::Create(const HEXCREATE& hc) {
 	SetCodepageImpl(-1, false, false);
 	SetConfigImpl(L"");
 	SetDateInfoImpl(0xFFFFFFFFUL, L'/');
-	SetGroupSizeImpl(std::clamp(hc.dwGroupSize, 1UL, 64UL), false, false);
+	SetGroupSizeImpl(std::clamp(hc.dwGroupSize, 1U, 64U), false, false);
 	SetUnprintableCharImpl(L'.', false);
 
 	//All dialogs are initialized after the main window, to set the parent handle correctly.
@@ -896,14 +898,14 @@ auto CHexCtrl::GetBookmarks()->IHexBookmarks* {
 	return &m_DlgBkmMgr;
 }
 
-auto CHexCtrl::GetCacheSize()const->DWORD {
+auto CHexCtrl::GetCacheSize()const->std::uint32_t {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return { }; }
 
 	return m_stData.dwCacheSize;
 }
 
-auto CHexCtrl::GetCapacity()const->DWORD {
+auto CHexCtrl::GetCapacity()const->std::uint32_t {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
 	return GetCapacityImpl();
@@ -916,10 +918,10 @@ auto CHexCtrl::GetCaretPos()const->std::uint64_t {
 	return GetCaretPosImpl();
 }
 
-auto CHexCtrl::GetCharsExtraSpace()const->DWORD {
+auto CHexCtrl::GetCharsExtraSpace()const->std::uint32_t {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
-	return m_dwCharsExtraSpace;
+	return m_u32CharsExtraSpace;
 }
 
 auto CHexCtrl::GetCodepage()const->int {
@@ -959,10 +961,10 @@ auto CHexCtrl::GetDataSize()const->std::uint64_t {
 	return GetDataSizeImpl();
 }
 
-auto CHexCtrl::GetDateInfo()const->std::tuple<DWORD, wchar_t> {
+auto CHexCtrl::GetDateInfo()const->std::tuple<std::uint32_t, wchar_t> {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
-	return { m_dwDateFormat, m_wchDateSepar };
+	return { m_u32DateFormat, m_wchDateSepar };
 }
 
 auto CHexCtrl::GetDlgItemHandle(EHexDlgItem eItem)const->HWND {
@@ -979,7 +981,7 @@ auto CHexCtrl::GetDlgItemHandle(EHexDlgItem eItem)const->HWND {
 		return m_DlgModify.GetDlgItemHandle(eItem);
 	case SEARCH_COMBO_FIND:	case SEARCH_COMBO_REPLACE: case SEARCH_EDIT_START:
 	case SEARCH_EDIT_STEP: case SEARCH_EDIT_RNGBEG: case SEARCH_EDIT_RNGEND:
-	case SEARCH_EDIT_LIMIT:
+	case SEARCH_EDIT_LIMIT: case SEARCH_EDIT_WILDCARD:
 		return m_DlgSearch.GetDlgItemHandle(eItem);
 	case TEMPLMGR_CHK_MIN: case TEMPLMGR_CHK_TT: case TEMPLMGR_CHK_HGL:
 	case TEMPLMGR_CHK_HEX: case TEMPLMGR_CHK_SWAP:
@@ -999,10 +1001,10 @@ auto CHexCtrl::GetFont(bool fMain)const->LOGFONTW {
 	return lf;
 }
 
-auto CHexCtrl::GetGroupSize()const->DWORD {
+auto CHexCtrl::GetGroupSize()const->std::uint32_t {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
-	return m_dwGroupSize;
+	return m_u32GroupSize;
 }
 
 auto CHexCtrl::GetHWND()const->HWND {
@@ -1031,7 +1033,7 @@ auto CHexCtrl::GetPagePos()const->std::uint64_t {
 	return GetPagePosImpl();
 }
 
-auto CHexCtrl::GetPageSize()const->DWORD {
+auto CHexCtrl::GetPageSize()const->std::uint32_t {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
 	return GetPageSizeImpl();
@@ -1140,12 +1142,6 @@ void CHexCtrl::GoToOffset(std::uint64_t u64Offset, int iPosAt) {
 		u64NewScrollH += (u64NewScrollH / m_iDistanceGroupedHexChunkPx) * GetCharWidthExtras();
 		m_ScrollH.SetScrollPos(u64NewScrollH);
 	}
-}
-
-bool CHexCtrl::HasInfoBar()const {
-	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
-
-	return m_fInfoBar;
 }
 
 bool CHexCtrl::HasSelection()const {
@@ -1272,6 +1268,12 @@ bool CHexCtrl::IsHexCharsUpper()const {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
 
 	return m_fHexCharsUpper;
+}
+
+bool CHexCtrl::IsInfoBarShown()const {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
+
+	return m_fInfoBar;
 }
 
 bool CHexCtrl::IsMutable()const {
@@ -1430,31 +1432,24 @@ void CHexCtrl::Redraw() {
 	RedrawImpl();
 }
 
-void CHexCtrl::SetCapacity(DWORD dwCapacity) {
+void CHexCtrl::SetCapacity(std::uint32_t u32Capacity) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	SetCapacityImpl(dwCapacity);
+	SetCapacityImpl(u32Capacity);
 }
 
-void CHexCtrl::SetCaretPos(std::uint64_t u64Offset, bool fHighLow, bool fRedraw) {
+void CHexCtrl::SetCaretPos(std::uint64_t u64Offset, bool fHighLow) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 	if (u64Offset >= GetDataSizeImpl()) { ut::DBG_REPORT(L"Offset is out of data range."); return; };
 
-	m_u64CaretPos = u64Offset;
-	m_fCaretHigh = fHighLow;
-
-	if (fRedraw) {
-		RedrawImpl();
-	}
-
-	OnCaretPosChange(u64Offset);
+	SetCaretPosImpl(u64Offset, fHighLow, true);
 }
 
-void CHexCtrl::SetCharsExtraSpace(DWORD dwSpace) {
+void CHexCtrl::SetCharsExtraSpace(std::uint32_t u32Space) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	m_dwCharsExtraSpace = (std::min)(dwSpace, 10UL);
+	m_u32CharsExtraSpace = (std::min)(u32Space, 10U);
 	RecalcAll();
 	RedrawImpl();
 }
@@ -1515,24 +1510,24 @@ void CHexCtrl::SetData(const HEXDATA& hd) {
 	}
 
 	if (u64MaxDataSize <= 0xFFFFFFFFUL) {
-		m_dwDigitsOffsetDec = 10UL;
-		m_dwDigitsOffsetHex = 8UL;
+		m_u32DigitsOffsetDec = 10UL;
+		m_u32DigitsOffsetHex = 8UL;
 	}
 	else if (u64MaxDataSize <= 0xFFFFFFFFFFUL) {
-		m_dwDigitsOffsetDec = 13UL;
-		m_dwDigitsOffsetHex = 10UL;
+		m_u32DigitsOffsetDec = 13UL;
+		m_u32DigitsOffsetHex = 10UL;
 	}
 	else if (u64MaxDataSize <= 0xFFFFFFFFFFFFUL) {
-		m_dwDigitsOffsetDec = 15UL;
-		m_dwDigitsOffsetHex = 12UL;
+		m_u32DigitsOffsetDec = 15UL;
+		m_u32DigitsOffsetHex = 12UL;
 	}
 	else if (u64MaxDataSize <= 0xFFFFFFFFFFFFFFUL) {
-		m_dwDigitsOffsetDec = 17UL;
-		m_dwDigitsOffsetHex = 14UL;
+		m_u32DigitsOffsetDec = 17UL;
+		m_u32DigitsOffsetHex = 14UL;
 	}
 	else {
-		m_dwDigitsOffsetDec = 19UL;
-		m_dwDigitsOffsetHex = 16UL;
+		m_u32DigitsOffsetDec = 19UL;
+		m_u32DigitsOffsetHex = 16UL;
 	}
 
 	m_fDataSet = true;
@@ -1541,10 +1536,10 @@ void CHexCtrl::SetData(const HEXDATA& hd) {
 	m_DlgDataInterp.UpdateData(); //Update data if DI dialog is opened.
 }
 
-void CHexCtrl::SetDateInfo(DWORD dwFormat, wchar_t wchSepar) {
+void CHexCtrl::SetDateInfo(std::uint32_t u32Format, wchar_t wchSepar) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	SetDateInfoImpl(dwFormat, wchSepar);
+	SetDateInfoImpl(u32Format, wchSepar);
 }
 
 void CHexCtrl::SetDlgProperties(EHexWnd eWnd, std::uint64_t u64Flags) {
@@ -1584,13 +1579,13 @@ void CHexCtrl::SetFont(const LOGFONTW& lf, bool fMain) {
 	SetFontImpl(lf, fMain);
 }
 
-void CHexCtrl::SetGroupSize(DWORD dwSize) {
+void CHexCtrl::SetGroupSize(std::uint32_t u32Size) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	SetGroupSizeImpl(dwSize);
+	SetGroupSizeImpl(u32Size);
 }
 
-void CHexCtrl::SetHexCharsCase(bool fUpper) {
+void CHexCtrl::SetHexCharsUpper(bool fUpper) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
 	m_fHexCharsUpper = fUpper;
@@ -1648,19 +1643,19 @@ void CHexCtrl::SetMutable(bool fMutable) {
 	RedrawImpl();
 }
 
-void CHexCtrl::SetOffsetMode(bool fHex) {
+void CHexCtrl::SetOffsetAsHex(bool fAsHex) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	m_fOffsetHex = fHex;
+	m_fOffsetHex = fAsHex;
 	RecalcAll();
 	RedrawImpl();
 	ParentNotify(HEXCTRL_MSG_SETOFFSETMODE);
 }
 
-void CHexCtrl::SetPageSize(DWORD dwSize, std::wstring_view wsvName) {
+void CHexCtrl::SetPageSize(std::uint32_t u32Size, std::wstring_view wsvName) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	m_dwPageSize = dwSize;
+	m_u32PageSize = u32Size;
 	m_wstrPageName = wsvName;
 	if (IsDataSetImpl()) {
 		RedrawImpl();
@@ -1671,6 +1666,9 @@ void CHexCtrl::SetRedraw(bool fRedraw) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
 	m_fRedraw = fRedraw;
+	if (m_fRedraw) {
+		RedrawImpl();
+	}
 }
 
 void CHexCtrl::SetScrollRatio(float flRatio, bool fLines) {
@@ -1681,17 +1679,11 @@ void CHexCtrl::SetScrollRatio(float flRatio, bool fLines) {
 	m_ScrollV.SetScrollPageSize(GetScrollPageSize());
 }
 
-void CHexCtrl::SetSelection(SpanCHexSpan spnSel, bool fRedraw, bool fHighlight) {
+void CHexCtrl::SetSelection(SpanCHexSpan spnSel, bool fHighlight) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
-	m_Selection.SetSelection(spnSel, fHighlight);
-
-	if (fRedraw) {
-		RedrawImpl();
-	}
-
-	ParentNotify(HEXCTRL_MSG_SETSELECTION);
+	SetSelectionImpl(spnSel, true, fHighlight);
 }
 
 void CHexCtrl::SetUnprintableChar(wchar_t wch) {
@@ -1736,7 +1728,7 @@ void CHexCtrl::AddHexSpaces(std::wstring& wstr, std::uint32_t u32Chunk)const {
 	}
 
 	//Additional space between capacity halves, only in 1 byte grouping size.
-	if (GetGroupSize() == 1 && u32Chunk == m_dwCapacityBlockSize) {
+	if (GetGroupSize() == 1 && u32Chunk == m_u32CapacityBlockSize) {
 		wstr += L"  ";
 	}
 }
@@ -1942,22 +1934,22 @@ void CHexCtrl::BuildTextUTF16(SpanCByte spnData, SpanWchar spnTextOut)const {
 
 auto CHexCtrl::CalcHexAreaPosX(std::uint64_t u64Offset)const->int {
 	//Computes x position in client coordinates for the given offset in the hex-area.
-	const DWORD dwMod = u64Offset % GetCapacityImpl();
-	const auto iBetweenBlocks { dwMod >= m_dwCapacityBlockSize ? m_iSpaceBetweenBlocksPx : 0 };
-	return static_cast<int>(((m_iIndentFirstHexChunkXPx + iBetweenBlocks + dwMod * m_iSizeHexBytePx)
-		+ (dwMod / GetGroupSize()) * GetCharWidthExtras()) - m_ScrollH.GetScrollPos());
+	const std::uint32_t u32Mod = u64Offset % GetCapacityImpl();
+	const auto iBetweenBlocks { u32Mod >= m_u32CapacityBlockSize ? m_iSpaceBetweenBlocksPx : 0 };
+	return static_cast<int>(((m_iIndentFirstHexChunkXPx + iBetweenBlocks + u32Mod * m_iSizeHexBytePx)
+		+ (u32Mod / GetGroupSize()) * GetCharWidthExtras()) - m_ScrollH.GetScrollPos());
 }
 
 auto CHexCtrl::CalcTextAreaPosX(std::uint64_t u64Offset)const->int {
 	//Computes x position in client coordinates for the given offset in the text-area.
-	const DWORD dwMod = u64Offset % GetCapacityImpl();
-	return static_cast<int>((m_iIndentTextXPx + dwMod * GetCharWidthExtras()) - m_ScrollH.GetScrollPos());
+	const std::uint32_t u32Mod = u64Offset % GetCapacityImpl();
+	return static_cast<int>((m_iIndentTextXPx + u32Mod * GetCharWidthExtras()) - m_ScrollH.GetScrollPos());
 }
 
 void CHexCtrl::CaretMoveDown() {
 	const auto ullOldPos = m_u64CaretPos;
 	const auto ullNewPos = ullOldPos + GetCapacityImpl() >= GetDataSizeImpl() ? ullOldPos : ullOldPos + GetCapacityImpl();
-	SetCaretPos(ullNewPos, m_fCaretHigh, false);
+	SetCaretPosImpl(ullNewPos, m_fCaretHigh, false);
 
 	const auto stOld = IsOffsetVisible(ullOldPos);
 	const auto stNew = IsOffsetVisible(ullNewPos);
@@ -1990,7 +1982,7 @@ void CHexCtrl::CaretMoveLeft() {
 		}
 	}
 
-	SetCaretPos(ullNewPos, m_fCaretHigh, false);
+	SetCaretPosImpl(ullNewPos, m_fCaretHigh, false);
 
 	const auto stOld = IsOffsetVisible(ullOldPos);
 	const auto stNew = IsOffsetVisible(ullNewPos);
@@ -2029,7 +2021,7 @@ void CHexCtrl::CaretMoveRight() {
 		ullNewPos = ullDataSize - 1;
 	}
 
-	SetCaretPos(ullNewPos, m_fCaretHigh, false);
+	SetCaretPosImpl(ullNewPos, m_fCaretHigh, false);
 
 	const auto stOld = IsOffsetVisible(ullOldPos);
 	const auto stNew = IsOffsetVisible(ullNewPos);
@@ -2046,7 +2038,7 @@ void CHexCtrl::CaretMoveRight() {
 void CHexCtrl::CaretMoveUp() {
 	const auto ullOldPos = m_u64CaretPos;
 	const auto ullNewPos = ullOldPos >= GetCapacityImpl() ? ullOldPos - GetCapacityImpl() : ullOldPos;
-	SetCaretPos(ullNewPos, m_fCaretHigh, false);
+	SetCaretPosImpl(ullNewPos, m_fCaretHigh, false);
 
 	const auto stOld = IsOffsetVisible(ullOldPos);
 	const auto stNew = IsOffsetVisible(ullNewPos);
@@ -2058,20 +2050,20 @@ void CHexCtrl::CaretMoveUp() {
 }
 
 void CHexCtrl::CaretToDataBeg() {
-	SetCaretPos(0ULL, true);
+	SetCaretPosImpl(0ULL, true, false);
 	GoToOffset(0ULL);
 }
 
 void CHexCtrl::CaretToDataEnd() {
-	const auto ullPos = GetDataSizeImpl() - 1;
-	SetCaretPos(ullPos);
-	GoToOffset(ullPos);
+	const auto u64Pos = GetDataSizeImpl() - 1;
+	SetCaretPosImpl(u64Pos, true, false);
+	GoToOffset(u64Pos);
 }
 
 void CHexCtrl::CaretToLineBeg() {
 	const auto dwCapacity = GetCapacityImpl() > 0 ? GetCapacityImpl() : 0xFFFFFFFFUL; //To suppress warning C4724.
 	const auto ullPos = GetCaretPosImpl() - (GetCaretPosImpl() % dwCapacity);
-	SetCaretPos(ullPos);
+	SetCaretPosImpl(ullPos);
 	if (!IsOffsetVisible(ullPos)) {
 		GoToOffset(ullPos);
 	}
@@ -2082,7 +2074,7 @@ void CHexCtrl::CaretToLineEnd() {
 	if (ullPos >= GetDataSizeImpl()) {
 		ullPos = GetDataSizeImpl() - 1;
 	}
-	SetCaretPos(ullPos);
+	SetCaretPosImpl(ullPos);
 	if (!IsOffsetVisible(ullPos)) {
 		GoToOffset(ullPos);
 	}
@@ -2093,7 +2085,7 @@ void CHexCtrl::CaretToPageBeg() {
 		return;
 
 	const auto ullPos = GetCaretPosImpl() - (GetCaretPosImpl() % GetPageSizeImpl());
-	SetCaretPos(ullPos);
+	SetCaretPosImpl(ullPos);
 	if (!IsOffsetVisible(ullPos)) {
 		GoToOffset(ullPos);
 	}
@@ -2107,7 +2099,7 @@ void CHexCtrl::CaretToPageEnd() {
 	if (ullPos >= GetDataSizeImpl()) {
 		ullPos = GetDataSizeImpl() - 1;
 	}
-	SetCaretPos(ullPos);
+	SetCaretPosImpl(ullPos);
 	if (!IsOffsetVisible(ullPos)) {
 		GoToOffset(ullPos);
 	}
@@ -2305,8 +2297,8 @@ auto CHexCtrl::ClipboardCopyHexFmt()const->std::wstring {
 
 	const auto u64SelStart = m_Selection.GetFirstOffset();
 	const auto uzSelSize = vecData.size();
-	const auto dwGroupSize = GetGroupSize();
-	const auto dwCapacity = GetCapacityImpl();
+	const auto u32GroupSize = GetGroupSize();
+	const auto u32Capacity = GetCapacityImpl();
 	const auto pwszHexChars = GetHexChars();
 
 	std::wstring wstrData;
@@ -2319,7 +2311,7 @@ auto CHexCtrl::ClipboardCopyHexFmt()const->std::wstring {
 			wstrData += pwszHexChars[u8Byte & 0x0F];
 
 			if (i < (uzSelSize - 1) && (dwTail - 1) != 0) {
-				if (((m_Selection.GetLineLength() - dwTail + 1) % dwGroupSize) == 0) { //Add space after hex full chunk, grouping size depending.
+				if (((m_Selection.GetLineLength() - dwTail + 1) % u32GroupSize) == 0) { //Add space after hex full chunk, grouping size depending.
 					wstrData += L" ";
 				}
 			}
@@ -2331,18 +2323,18 @@ auto CHexCtrl::ClipboardCopyHexFmt()const->std::wstring {
 	}
 	else {
 		//How many spaces are needed to be inserted at the beginning.
-		const DWORD dwModStart = u64SelStart % dwCapacity;
+		const std::uint32_t u32ModStart = u64SelStart % u32Capacity;
 
 		//When to insert first "\r\n".
-		auto dwTail = dwCapacity - dwModStart;
-		const DWORD dwNextBlock = (dwCapacity % 2) ? m_dwCapacityBlockSize + 2 : m_dwCapacityBlockSize + 1;
+		auto dwTail = u32Capacity - u32ModStart;
+		const std::uint32_t u32NextBlock = (u32Capacity % 2) ? m_u32CapacityBlockSize + 2 : m_u32CapacityBlockSize + 1;
 
 		//If at least two rows are selected.
-		if (dwModStart + uzSelSize > dwCapacity) {
-			DWORD dwCount = (dwModStart * 2) + (dwModStart / dwGroupSize);
+		if (u32ModStart + uzSelSize > u32Capacity) {
+			std::uint32_t u32Count = (u32ModStart * 2) + (u32ModStart / u32GroupSize);
 			//Additional spaces between halves. Only in 1 byte grouping size.
-			dwCount += (dwGroupSize == 1) ? (dwTail <= m_dwCapacityBlockSize ? 2 : 0) : 0;
-			wstrData.insert(0, static_cast<std::size_t>(dwCount), L' ');
+			u32Count += (u32GroupSize == 1) ? (dwTail <= m_u32CapacityBlockSize ? 2 : 0) : 0;
+			wstrData.insert(0, static_cast<std::size_t>(u32Count), L' ');
 		}
 
 		for (std::size_t i { 0 }; i < uzSelSize; ++i) {
@@ -2351,16 +2343,16 @@ auto CHexCtrl::ClipboardCopyHexFmt()const->std::wstring {
 			wstrData += pwszHexChars[u8Byte & 0x0F];
 
 			if (i < (uzSelSize - 1) && (dwTail - 1) != 0) {
-				if (dwGroupSize == 1 && dwTail == dwNextBlock) {
+				if (u32GroupSize == 1 && dwTail == u32NextBlock) {
 					wstrData += L"   "; //Additional spaces between halves. Only in 1 byte grouping size.
 				}
-				else if (((dwCapacity - dwTail + 1) % dwGroupSize) == 0) { //Add space after hex full chunk, ShowAs_size depending.
+				else if (((u32Capacity - dwTail + 1) % u32GroupSize) == 0) { //Add space after hex full chunk, ShowAs_size depending.
 					wstrData += L" ";
 				}
 			}
 			if (--dwTail == 0 && i < (uzSelSize - 1)) { //Next row.
 				wstrData += L"\r\n";
-				dwTail = dwCapacity;
+				dwTail = u32Capacity;
 			}
 		}
 	}
@@ -2415,7 +2407,7 @@ auto CHexCtrl::ClipboardCopyPrintScreen()->std::wstring {
 	wstrRet += wstrTextTitle;
 	wstrRet += L"\r\n";
 
-	DWORD dwModStart = static_cast<DWORD>(u64SelStart % dwCapacity);
+	std::uint32_t u32ModStart = static_cast<std::uint32_t>(u64SelStart % dwCapacity);
 	const auto u64Lines = GetSelectedLines();
 	const auto u64StartLine = u64SelStart / dwCapacity;
 	std::wstring wstrDataText;
@@ -2428,11 +2420,11 @@ auto CHexCtrl::ClipboardCopyPrintScreen()->std::wstring {
 		wstrRet += OffsetToWstr(u64LineCurr * dwCapacity);
 		wstrRet.append(3, L' ');
 
-		for (DWORD itChunk { 0 }; itChunk < dwCapacity; ++itChunk) {
-			if (dwModStart > 0) {
+		for (std::uint32_t itChunk { 0 }; itChunk < dwCapacity; ++itChunk) {
+			if (u32ModStart > 0) {
 				wstrRet += L"  ";
 				wstrDataText += L' ';
-				--dwModStart;
+				--u32ModStart;
 			}
 			else if (u64BytesPrinted < u64SelSize) {
 				wstrRet += wsvHex[itChunk * 2];
@@ -2451,7 +2443,7 @@ auto CHexCtrl::ClipboardCopyPrintScreen()->std::wstring {
 			}
 
 			//Additional space between capacity halves, only in 1 byte grouping size.
-			if (dwGroupSize == 1 && itChunk == (m_dwCapacityBlockSize - 1)) {
+			if (dwGroupSize == 1 && itChunk == (m_u32CapacityBlockSize - 1)) {
 				wstrRet += L"  ";
 			}
 		}
@@ -2595,12 +2587,12 @@ auto CHexCtrl::CreateCapacityString()const->std::wstring {
 		wstrCapacity += m_fOffsetHex ? std::format(L"{: >2X}", i) : std::format(L"{: >2d}", i);
 
 		//Additional space between hex chunk's blocks.
-		if ((((i + 1) % m_dwGroupSize) == 0) && (i < (dwCapacity - 1))) {
+		if ((((i + 1) % m_u32GroupSize) == 0) && (i < (dwCapacity - 1))) {
 			wstrCapacity += L" ";
 		}
 
 		//Additional space between hex halves.
-		if (m_dwGroupSize == 1 && i == (m_dwCapacityBlockSize - 1)) {
+		if (m_u32GroupSize == 1 && i == (m_u32CapacityBlockSize - 1)) {
 			wstrCapacity += L"  ";
 		}
 	}
@@ -2701,8 +2693,8 @@ void CHexCtrl::CreateMenu() {
 		{ IDM_APPEAR_CHOOSEFONT, { .uMenuID { IDM_HEXCTRL_APPEAR_CHOOSEFONT } } },
 		{ IDM_APPEAR_INCFONT, { .uMenuID { IDM_HEXCTRL_APPEAR_INCFONT } } },
 		{ IDM_APPEAR_DECFONT, { .uMenuID { IDM_HEXCTRL_APPEAR_DECFONT } } },
-		{ IDM_APPEAR_INCCAPAS, { .uMenuID { IDM_HEXCTRL_APPEAR_INCCAPAC } } },
-		{ IDM_APPEAR_DECCAPAS, { .uMenuID { IDM_HEXCTRL_APPEAR_DECCAPAC } } },
+		{ IDM_APPEAR_INCCAPAC, { .uMenuID { IDM_HEXCTRL_APPEAR_INCCAPAC } } },
+		{ IDM_APPEAR_DECCAPAC, { .uMenuID { IDM_HEXCTRL_APPEAR_DECCAPAC } } },
 		{ IDM_OTHER_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_OTHER_PRINT) } } },
 		{ IDM_OTHER_PRINT, { .uMenuID { IDM_HEXCTRL_OTHER_PRINT } } },
 		{ IDM_OTHER_ABOUT, { .uMenuID { IDM_HEXCTRL_OTHER_ABOUT } } }
@@ -2810,7 +2802,7 @@ void CHexCtrl::DrawWindow(HDC hDC)const {
 }
 
 void CHexCtrl::DrawInfoBar(HDC hDC)const {
-	if (!IsDataSetImpl() || !HasInfoBar())
+	if (!IsDataSetImpl() || !IsInfoBarShown())
 		return;
 
 	const auto iScrollH = static_cast<int>(m_ScrollH.GetScrollPos());
@@ -3629,8 +3621,8 @@ auto CHexCtrl::GetBottomLine()const->std::uint64_t {
 	return (std::min)(u64LineBottom, u64LastDataLine);
 }
 
-auto CHexCtrl::GetCapacityImpl()const->DWORD {
-	return m_dwCapacity;
+auto CHexCtrl::GetCapacityImpl()const->std::uint32_t {
+	return m_u32Capacity;
 }
 
 auto CHexCtrl::GetCaretPosImpl()const->std::uint64_t {
@@ -3642,7 +3634,7 @@ auto CHexCtrl::GetCharsWidthArray()const->const int* {
 }
 
 auto CHexCtrl::GetCharWidthExtras()const->int {
-	return GetCharWidthNative() + m_dwCharsExtraSpace;
+	return GetCharWidthNative() + m_u32CharsExtraSpace;
 }
 
 auto CHexCtrl::GetCharWidthNative()const->int {
@@ -3672,8 +3664,8 @@ auto CHexCtrl::GetDataSizeImpl()const->std::uint64_t {
 	return m_stData.spnData.size();
 }
 
-auto CHexCtrl::GetDigitsOffset()const->DWORD {
-	return m_fOffsetHex ? m_dwDigitsOffsetHex : m_dwDigitsOffsetDec;
+auto CHexCtrl::GetDigitsOffset()const->std::uint32_t {
+	return m_fOffsetHex ? m_u32DigitsOffsetHex : m_u32DigitsOffsetDec;
 }
 
 auto CHexCtrl::GetDPIScale()const->float {
@@ -3694,7 +3686,7 @@ auto CHexCtrl::GetPagePosImpl()const->std::uint64_t {
 }
 
 auto CHexCtrl::GetPageSizeImpl()const->std::uint32_t {
-	return m_dwPageSize;
+	return m_u32PageSize;
 }
 
 auto CHexCtrl::GetPagesCountImpl()const->std::uint64_t {
@@ -3757,7 +3749,7 @@ auto CHexCtrl::HitTest(POINT pt)const->std::optional<HEXHITTEST> {
 		for (auto itCapacity = 0U; itCapacity < dwCapacity; ++itCapacity) {
 			if (itCapacity > 0 && (itCapacity % dwGroupSize) == 0) {
 				iTotalSpaceBetweenChunks += GetCharWidthExtras();
-				if (dwGroupSize == 1 && itCapacity == m_dwCapacityBlockSize) {
+				if (dwGroupSize == 1 && itCapacity == m_u32CapacityBlockSize) {
 					iTotalSpaceBetweenChunks += m_iSpaceBetweenBlocksPx;
 				}
 			}
@@ -3765,13 +3757,13 @@ auto CHexCtrl::HitTest(POINT pt)const->std::optional<HEXHITTEST> {
 			const auto iCurrChunkBegin = m_iIndentFirstHexChunkXPx + (m_iSizeHexBytePx * itCapacity) + iTotalSpaceBetweenChunks;
 			const auto iCurrChunkEnd = iCurrChunkBegin + m_iSizeHexBytePx +
 				(((itCapacity + 1) % dwGroupSize) == 0 ? GetCharWidthExtras() : 0)
-				+ ((dwGroupSize == 1 && (itCapacity + 1) == m_dwCapacityBlockSize) ? m_iSpaceBetweenBlocksPx : 0);
+				+ ((dwGroupSize == 1 && (itCapacity + 1) == m_u32CapacityBlockSize) ? m_iSpaceBetweenBlocksPx : 0);
 
 			if (static_cast<unsigned int>(iX) < iCurrChunkEnd) { //If iX lays in-between [iCurrChunkBegin...iCurrChunkEnd).
 				stHit.ullOffset = static_cast<std::uint64_t>(itCapacity) + ((iY - m_iStartWorkAreaYPx) / m_sizeFontMain.cy) *
 					dwCapacity + (ullCurLine * dwCapacity);
 
-				if ((iX - iCurrChunkBegin) < static_cast<DWORD>(GetCharWidthExtras())) { //Check byte's High or Low half was hit.
+				if ((iX - iCurrChunkBegin) < static_cast<std::uint32_t>(GetCharWidthExtras())) { //Check byte's High or Low half was hit.
 					stHit.fIsHigh = true;
 				}
 
@@ -4006,7 +3998,7 @@ void CHexCtrl::ModifyDataRand(const HEXMODIFY& hm) {
 		std::copy_n(spnDataFrom.data(), spnDataFrom.size(), pData);
 		};
 
-	const auto uzSizeRandBuff = IsVirtualImpl() ? (std::min)(GetCacheSize(), 1024UL * 1024UL) : (1024UL * 1024UL);
+	const auto uzSizeRandBuff = IsVirtualImpl() ? (std::min)(GetCacheSize(), 1024U * 1024U) : (1024U * 1024U);
 
 	if (hm.eModifyMode == EHexModifyMode::MODIFY_RAND_FAST) {
 		const bool fAnyLargeSpan = std::ranges::any_of(hm.vecSpan, [&](const HEXSPAN& hs) {
@@ -4382,7 +4374,7 @@ void CHexCtrl::Print() {
 	if (fPrintSelection) {
 		const auto u64SelStart = m_Selection.GetFirstOffset();
 		const auto u64LinesToPrint = GetSelectedLines();
-		const auto dwPagesToPrint = static_cast<DWORD>(u64LinesToPrint / iLinesInPage
+		const auto u32PagesToPrint = static_cast<std::uint32_t>(u64LinesToPrint / iLinesInPage
 			+ ((u64LinesToPrint % iLinesInPage) > 0 ? 1 : 0));
 		auto u64StartLine = u64SelStart / dwCapacity;
 		const auto u64LastLine = u64StartLine + u64LinesToPrint;
@@ -4392,7 +4384,7 @@ void CHexCtrl::Print() {
 		hcsPrint.clrFontSel = hcsOrig.clrFontHex;
 		SetColors(hcsPrint);
 
-		for (auto itPage = 0U; itPage < dwPagesToPrint; ++itPage) {
+		for (auto itPage = 0U; itPage < u32PagesToPrint; ++itPage) {
 			auto u64EndLine = u64StartLine + iLinesInPage;
 			if (u64EndLine > u64LastLine) {
 				u64EndLine = u64LastLine;
@@ -4420,19 +4412,19 @@ void CHexCtrl::Print() {
 		const auto u64TotalLines = GetDataSizeImpl() / dwCapacity + ((GetDataSizeImpl() % dwCapacity) ? 1 : 0);
 		const auto u64TotalPages = u64TotalLines / iLinesInPage + ((u64TotalLines % iLinesInPage) ? 1 : 0);
 		std::uint64_t u64StartLine { 0 };
-		DWORD dwPagesToPrint { 0 };
+		std::uint32_t u32PagesToPrint { 0 };
 
 		if (fPrintAll) {
-			dwPagesToPrint = static_cast<DWORD>(u64TotalPages);
+			u32PagesToPrint = static_cast<std::uint32_t>(u64TotalPages);
 		}
 		else if (fPrintRange) {
 			if (ppr.nFromPage > 0 && ppr.nToPage >= ppr.nFromPage) {
 				const auto dwFromPage = ppr.nFromPage - 1;
 				const auto dwToPage = ppr.nToPage;
 				if (dwFromPage < u64TotalPages) { //Checks for out-of-range pages user input.
-					dwPagesToPrint = dwToPage - dwFromPage;
-					if (dwPagesToPrint + dwFromPage > u64TotalPages) {
-						dwPagesToPrint = static_cast<DWORD>(u64TotalPages - dwFromPage);
+					u32PagesToPrint = dwToPage - dwFromPage;
+					if (u32PagesToPrint + dwFromPage > u64TotalPages) {
+						u32PagesToPrint = static_cast<std::uint32_t>(u64TotalPages - dwFromPage);
 					}
 				}
 
@@ -4440,7 +4432,7 @@ void CHexCtrl::Print() {
 			}
 		}
 
-		for (auto itPage = 0U; itPage < dwPagesToPrint; ++itPage) {
+		for (auto itPage = 0U; itPage < u32PagesToPrint; ++itPage) {
 			auto u64EndLine = u64StartLine + iLinesInPage;
 			if (u64EndLine > u64TotalLines) {
 				u64EndLine = u64TotalLines;
@@ -4537,13 +4529,13 @@ void CHexCtrl::RecalcAll(bool fPrinter, HDC hDCPrinter, LPCRECT pRCPrinter) {
 	const auto iCharWidthExt = GetCharWidthExtras();
 	const auto dwCapacity = GetCapacityImpl();
 
-	//Approximately "dwCapacity * 3 + 1" size array of char's width, to be enough for the Hex area chars.
+	//Approximately "u32Capacity * 3 + 1" size array of char's width, to be enough for the Hex area chars.
 	m_vecCharsWidth.assign((dwCapacity * 3) + 1, iCharWidthExt);
 	m_iSecondVertLinePx = s_iFirstVertLinePx + GetDigitsOffset() * iCharWidth + iCharWidth * 2;
 	m_iSizeHexBytePx = iCharWidthExt * 2;
-	m_iSpaceBetweenBlocksPx = (m_dwGroupSize == 1 && dwCapacity > 1) ? iCharWidthExt * 2 : 0;
-	m_iDistanceGroupedHexChunkPx = m_iSizeHexBytePx * m_dwGroupSize + iCharWidthExt;
-	m_iThirdVertLinePx = m_iSecondVertLinePx + m_iDistanceGroupedHexChunkPx * (dwCapacity / m_dwGroupSize)
+	m_iSpaceBetweenBlocksPx = (m_u32GroupSize == 1 && dwCapacity > 1) ? iCharWidthExt * 2 : 0;
+	m_iDistanceGroupedHexChunkPx = m_iSizeHexBytePx * m_u32GroupSize + iCharWidthExt;
+	m_iThirdVertLinePx = m_iSecondVertLinePx + m_iDistanceGroupedHexChunkPx * (dwCapacity / m_u32GroupSize)
 		+ iCharWidth + m_iSpaceBetweenBlocksPx;
 	m_iIndentTextXPx = m_iThirdVertLinePx + iCharWidth;
 	m_iDistanceBetweenCharsPx = iCharWidthExt;
@@ -4603,6 +4595,10 @@ void CHexCtrl::Redo() {
 }
 
 void CHexCtrl::RedrawImpl() {
+	if (!IsDrawable()) {
+		return;
+	}
+
 	m_Wnd.RedrawWindow();
 }
 
@@ -4661,7 +4657,7 @@ void CHexCtrl::SelAll() {
 		return;
 
 	const HEXSPAN hs { .ullOffset { 0 }, .ullSize { GetDataSizeImpl() } };
-	SetSelection({ &hs, 1 }); //Select all.
+	SetSelectionImpl({ &hs, 1 }); //Select all.
 }
 
 void CHexCtrl::SelAddDown() {
@@ -4713,7 +4709,7 @@ void CHexCtrl::SelAddDown() {
 		m_u64CaretPos = u64Start;
 		m_u64CursorPrev = u64Click;
 		const HEXSPAN hs { .ullOffset { u64Start }, .ullSize { u64Size } };
-		SetSelection({ &hs, 1 }, false);
+		SetSelectionImpl({ &hs, 1 }, false);
 
 		const auto stOld = IsOffsetVisible(u64OldPos);
 		const auto stNew = IsOffsetVisible(u64NewPos);
@@ -4764,7 +4760,7 @@ void CHexCtrl::SelAddLeft() {
 		m_u64CaretPos = ullStart;
 		m_u64CursorPrev = ullClick;
 		const HEXSPAN hs { .ullOffset { ullStart }, .ullSize { ullSize } };
-		SetSelection({ &hs, 1 }, false);
+		SetSelectionImpl({ &hs, 1 }, false);
 
 		const auto stOld = IsOffsetVisible(ullOldPos);
 		const auto stNew = IsOffsetVisible(ullNewPos);
@@ -4825,7 +4821,7 @@ void CHexCtrl::SelAddRight() {
 		m_u64CaretPos = ullStart;
 		m_u64CursorPrev = ullClick;
 		const HEXSPAN hs { .ullOffset { ullStart }, .ullSize { ullSize } };
-		SetSelection({ &hs, 1 }, false);
+		SetSelectionImpl({ &hs, 1 }, false);
 
 		const auto stOld = IsOffsetVisible(ullOldPos);
 		const auto stNew = IsOffsetVisible(ullNewPos);
@@ -4900,7 +4896,7 @@ void CHexCtrl::SelAddUp() {
 		m_u64CaretPos = ullStart;
 		m_u64CursorPrev = ullClick;
 		const HEXSPAN hs { .ullOffset { ullStart }, .ullSize { ullSize } };
-		SetSelection({ &hs, 1 }, false);
+		SetSelectionImpl({ &hs, 1 }, false);
 
 		const auto hvOld = IsOffsetVisible(ullOldPos);
 		const auto hvNew = IsOffsetVisible(ullNewPos);
@@ -4913,31 +4909,31 @@ void CHexCtrl::SelAddUp() {
 	}
 }
 
-void CHexCtrl::SetCapacityImpl(std::uint32_t dwCapacity, bool fRedraw, bool fNotify) {
+void CHexCtrl::SetCapacityImpl(std::uint32_t u32Capacity, bool fRedraw, bool fNotify) {
 	//SetCapacityImpl can be called with the current capacity size. This needs for the 
 	//SetGroupSizeImpl to recalc current capacity when group size has changed.
-	if (dwCapacity < 1UL || dwCapacity > 100UL) //Restrict capacity size in the [1-100] range.
+	if (u32Capacity < 1UL || u32Capacity > 100UL) //Restrict capacity size in the [1-100] range.
 		return;
 
 	const auto dwCurrCapacity = GetCapacityImpl();
-	const auto dwMod = dwCapacity % m_dwGroupSize; //Setting the capacity according to the current data grouping size.
+	const auto dwMod = u32Capacity % m_u32GroupSize; //Setting the capacity according to the current data grouping size.
 
-	if (dwCapacity < dwCurrCapacity) {
-		dwCapacity -= dwMod;
+	if (u32Capacity < dwCurrCapacity) {
+		u32Capacity -= dwMod;
 	}
 	else {
-		dwCapacity += dwMod > 0 ? m_dwGroupSize - dwMod : 0; //Remaining part. Actual only if dwMod > 0.
+		u32Capacity += dwMod > 0 ? m_u32GroupSize - dwMod : 0; //Remaining part. Actual only if u32Mod > 0.
 	}
 
-	if (dwCapacity < m_dwGroupSize) {
-		dwCapacity = m_dwGroupSize;
+	if (u32Capacity < m_u32GroupSize) {
+		u32Capacity = m_u32GroupSize;
 	}
-	else if (dwCapacity > 100UL) { //100 is the maximum allowed capacity.
-		dwCapacity -= m_dwGroupSize;
+	else if (u32Capacity > 100UL) { //100 is the maximum allowed capacity.
+		u32Capacity -= m_u32GroupSize;
 	}
 
-	m_dwCapacity = dwCapacity;
-	m_dwCapacityBlockSize = dwCapacity / 2;
+	m_u32Capacity = u32Capacity;
+	m_u32CapacityBlockSize = u32Capacity / 2;
 
 	RecalcAll();
 
@@ -4948,6 +4944,17 @@ void CHexCtrl::SetCapacityImpl(std::uint32_t dwCapacity, bool fRedraw, bool fNot
 	if (fNotify) {
 		ParentNotify(HEXCTRL_MSG_SETCAPACITY);
 	}
+}
+
+void CHexCtrl::SetCaretPosImpl(std::uint64_t u64Offset, bool fHighLow, bool fRedraw) {
+	m_u64CaretPos = u64Offset;
+	m_fCaretHigh = fHighLow;
+
+	if (fRedraw) {
+		RedrawImpl();
+	}
+
+	OnCaretPosChange(u64Offset);
 }
 
 void CHexCtrl::SetCodepageImpl(int iCodepage, bool fRedraw, bool fNotify) {
@@ -4975,7 +4982,7 @@ void CHexCtrl::SetCodepageImpl(int iCodepage, bool fRedraw, bool fNotify) {
 bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 	using enum EHexCmd;
 	//Mapping between stringified EHexCmd::* and its value-menuID pairs.
-	const std::unordered_map<std::string_view, std::pair<EHexCmd, DWORD>> umapCmdMenu {
+	const std::unordered_map<std::string_view, std::pair<EHexCmd, std::uint32_t>> umapCmdMenu {
 		{ "CMD_SEARCH_DLG", { CMD_SEARCH_DLG, IDM_HEXCTRL_SEARCH_SEARCH } },
 		{ "CMD_SEARCH_NEXT", { CMD_SEARCH_NEXT, IDM_HEXCTRL_SEARCH_NEXT } },
 		{ "CMD_SEARCH_PREV", { CMD_SEARCH_PREV, IDM_HEXCTRL_SEARCH_PREV } },
@@ -5234,19 +5241,19 @@ bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 	return true;
 }
 
-void CHexCtrl::SetDateInfoImpl(std::uint32_t dwFormat, wchar_t wchSepar) {
-	//dwFormat: 0xFFFFFFFFUL = User default, 0 = MMddYYYY, 1 = ddMMYYYY, 2 = YYYYMMdd
-	if (dwFormat > 2 && dwFormat != 0xFFFFFFFFUL) { ut::DBG_REPORT(L"Wrong format."); return; }
+void CHexCtrl::SetDateInfoImpl(std::uint32_t u32Format, wchar_t wchSepar) {
+	//u32Format: 0xFFFFFFFFUL = User default, 0 = MMddYYYY, 1 = ddMMYYYY, 2 = YYYYMMdd
+	if (u32Format > 2 && u32Format != 0xFFFFFFFFUL) { ut::DBG_REPORT(L"Wrong format."); return; }
 
-	if (dwFormat == 0xFFFFFFFFUL) {
+	if (u32Format == 0xFFFFFFFFUL) {
 		//Determine current user locale-specific date format.
 		if (::GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IDATE | LOCALE_RETURN_NUMBER,
-			reinterpret_cast<LPWSTR>(&m_dwDateFormat), sizeof(m_dwDateFormat)) == 0) {
+			reinterpret_cast<LPWSTR>(&m_u32DateFormat), sizeof(m_u32DateFormat)) == 0) {
 			ut::DBG_REPORT(L"GetLocaleInfoEx failed.");
 		}
 	}
 	else {
-		m_dwDateFormat = dwFormat;
+		m_u32DateFormat = u32Format;
 	}
 
 	m_wchDateSepar = wchSepar == L'\0' ? L'/' : wchSepar;
@@ -5279,11 +5286,11 @@ void CHexCtrl::SetFontSizeInPoints(float flSizePoints, bool fMain) {
 	SetFont(lf, fMain);
 }
 
-void CHexCtrl::SetGroupSizeImpl(DWORD dwSize, bool fRedraw, bool fNotify) {
-	if (dwSize < 1UL || dwSize > 64UL || dwSize == m_dwGroupSize) //Restrict group size in the [1-64] range.
+void CHexCtrl::SetGroupSizeImpl(std::uint32_t u32Size, bool fRedraw, bool fNotify) {
+	if (u32Size < 1U || u32Size > 64U || u32Size == m_u32GroupSize) //Restrict group size in the [1-64] range.
 		return;
 
-	m_dwGroupSize = dwSize;
+	m_u32GroupSize = u32Size;
 
 	//Getting the "Group Data" menu pointer independent of position.
 	const auto menuMain = m_MenuMain.GetSubMenu(0);
@@ -5306,7 +5313,7 @@ void CHexCtrl::SetGroupSizeImpl(DWORD dwSize, bool fRedraw, bool fNotify) {
 		}
 
 		UINT uIDToCheck { 0 };
-		switch (dwSize) {
+		switch (u32Size) {
 		case 1:
 			uIDToCheck = IDM_HEXCTRL_GROUPDATA_1BYTE;
 			break;
@@ -5332,7 +5339,17 @@ void CHexCtrl::SetGroupSizeImpl(DWORD dwSize, bool fRedraw, bool fNotify) {
 		ParentNotify(HEXCTRL_MSG_SETGROUPSIZE);
 	}
 
-	SetCapacityImpl(m_dwCapacity, fRedraw, fNotify); //To recalc current representation.
+	SetCapacityImpl(m_u32Capacity, fRedraw, fNotify); //To recalc current representation.
+}
+
+void CHexCtrl::SetSelectionImpl(SpanCHexSpan spnSel, bool fRedraw, bool fHighlight) {
+	m_Selection.SetSelection(spnSel, fHighlight);
+
+	if (fRedraw) {
+		RedrawImpl();
+	}
+
+	ParentNotify(HEXCTRL_MSG_SETSELECTION);
 }
 
 void CHexCtrl::SetScrollCursor(bool fSet) {
@@ -5714,7 +5731,7 @@ auto CHexCtrl::WMLButtonDblClk(const MSG& msg)->LRESULT {
 	const POINT pt { .x { ut::GetXLPARAM(msg.lParam) }, .y { ut::GetYLPARAM(msg.lParam) } };
 
 	if ((pt.x + static_cast<long>(m_ScrollH.GetScrollPos())) < m_iSecondVertLinePx) { //DblClick on "Offset" area.
-		SetOffsetMode(!IsOffsetAsHexImpl());
+		SetOffsetAsHex(!IsOffsetAsHexImpl());
 	}
 	else if (GetRectTextCaption().PtInRect(pt) != FALSE) { //DblClick on codepage caption area.
 		ExecuteCmd(EHexCmd::CMD_CODEPAGE_DLG);
@@ -5740,7 +5757,7 @@ auto CHexCtrl::WMLButtonDblClk(const MSG& msg)->LRESULT {
 			hs.ullSize = 1ULL;
 		}
 
-		SetSelection({ &hs, 1 });
+		SetSelectionImpl({ &hs, 1 });
 		m_Wnd.SetCapture();
 		OnCaretPosChange(GetCaretPosImpl());
 	}
@@ -5791,7 +5808,7 @@ auto CHexCtrl::WMLButtonDown(const MSG& msg)->LRESULT {
 	}
 
 	if (HasSelection() || !vecSel.empty()) { //To avoid set empty selection when it's already empty.
-		SetSelection(vecSel);
+		SetSelectionImpl(vecSel);
 	}
 	else {
 		RedrawImpl();
@@ -5861,61 +5878,61 @@ auto CHexCtrl::WMMouseMove(const MSG& msg)->LRESULT {
 		m_u64CursorNow = optHit->ullOffset;
 		const auto ullOffsetHit = optHit->ullOffset;
 		const auto dwCapacity = GetCapacityImpl();
-		std::uint64_t ullClick;
-		std::uint64_t ullStart;
-		std::uint64_t ullSize;
-		std::uint64_t ullLines;
+		std::uint64_t u64Click;
+		std::uint64_t u64Start;
+		std::uint64_t u64Size;
+		std::uint64_t u64Lines;
 		if (m_fClickWithAlt) { //Select block (with Alt).
-			ullClick = m_u64CursorPrev;
-			const DWORD dwModOffset = ullOffsetHit % dwCapacity;
-			const DWORD dwModClick = ullClick % dwCapacity;
-			if (ullOffsetHit >= ullClick) {
-				if (dwModOffset <= dwModClick) {
-					const auto dwModStart = dwModClick - dwModOffset;
-					ullStart = ullClick - dwModStart;
-					ullSize = dwModStart + 1;
+			u64Click = m_u64CursorPrev;
+			const std::uint32_t u32ModOffset = ullOffsetHit % dwCapacity;
+			const std::uint32_t u32ModClick = u64Click % dwCapacity;
+			if (ullOffsetHit >= u64Click) {
+				if (u32ModOffset <= u32ModClick) {
+					const auto dwModStart = u32ModClick - u32ModOffset;
+					u64Start = u64Click - dwModStart;
+					u64Size = dwModStart + 1;
 				}
 				else {
-					ullStart = ullClick;
-					ullSize = dwModOffset - dwModClick + 1;
+					u64Start = u64Click;
+					u64Size = u32ModOffset - u32ModClick + 1;
 				}
-				ullLines = (ullOffsetHit - ullStart) / dwCapacity + 1;
+				u64Lines = (ullOffsetHit - u64Start) / dwCapacity + 1;
 			}
 			else {
-				if (dwModOffset <= dwModClick) {
-					ullStart = ullOffsetHit;
-					ullSize = dwModClick - ullStart % dwCapacity + 1;
+				if (u32ModOffset <= u32ModClick) {
+					u64Start = ullOffsetHit;
+					u64Size = u32ModClick - u64Start % dwCapacity + 1;
 				}
 				else {
-					const auto dwModStart = dwModOffset - dwModClick;
-					ullStart = ullOffsetHit - dwModStart;
-					ullSize = dwModStart + 1;
+					const auto dwModStart = u32ModOffset - u32ModClick;
+					u64Start = ullOffsetHit - dwModStart;
+					u64Size = dwModStart + 1;
 				}
-				ullLines = (ullClick - ullStart) / dwCapacity + 1;
+				u64Lines = (u64Click - u64Start) / dwCapacity + 1;
 			}
 		}
 		else {
 			if (ullOffsetHit <= m_u64CursorPrev) {
-				ullClick = m_u64CursorPrev;
-				ullStart = ullOffsetHit;
-				ullSize = ullClick - ullStart + 1;
+				u64Click = m_u64CursorPrev;
+				u64Start = ullOffsetHit;
+				u64Size = u64Click - u64Start + 1;
 			}
 			else {
-				ullClick = m_u64CursorPrev;
-				ullStart = m_u64CursorPrev;
-				ullSize = ullOffsetHit - ullClick + 1;
+				u64Click = m_u64CursorPrev;
+				u64Start = m_u64CursorPrev;
+				u64Size = ullOffsetHit - u64Click + 1;
 			}
-			ullLines = 1;
+			u64Lines = 1;
 		}
 
-		m_u64CursorPrev = ullClick;
-		m_u64CaretPos = ullStart;
+		m_u64CursorPrev = u64Click;
+		m_u64CaretPos = u64Start;
 		VecHexSpan vecSel;
-		vecSel.reserve(static_cast<std::size_t>(ullLines));
-		for (auto itLine = 0ULL; itLine < ullLines; ++itLine) {
-			vecSel.emplace_back(ullStart + (dwCapacity * itLine), ullSize);
+		vecSel.reserve(static_cast<std::size_t>(u64Lines));
+		for (auto itLine = 0ULL; itLine < u64Lines; ++itLine) {
+			vecSel.emplace_back(u64Start + (dwCapacity * itLine), u64Size);
 		}
-		SetSelection(vecSel);
+		SetSelectionImpl(vecSel);
 	}
 	else {
 		if (optHit) {

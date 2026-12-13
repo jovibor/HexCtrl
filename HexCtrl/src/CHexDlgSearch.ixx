@@ -1011,7 +1011,7 @@ auto CHexDlgSearch::GetWildcard()const->std::byte {
 
 void CHexDlgSearch::HexCtrlHighlight(const VecHexSpan& vecSel) {
 	const auto pHexCtrl = GetHexCtrl();
-	pHexCtrl->SetSelection(vecSel, true, IsSelection()); //Highlight selection?
+	pHexCtrl->SetSelection(vecSel, IsSelection()); //Highlight selection?
 
 	if (!pHexCtrl->IsOffsetVisible(vecSel.back().ullOffset)) {
 		pHexCtrl->GoToOffset(vecSel.back().ullOffset);
@@ -1668,7 +1668,7 @@ void CHexDlgSearch::ResetSearch() {
 	m_fDoCount = { true };
 	m_fSearchNumRng = { false };
 	ClearList();
-	GetHexCtrl()->SetSelection({ }, false, true); //Clear selection highlight.
+	GetHexCtrl()->SetSelection({ }, true); //Clear selection highlight.
 	m_WndStatResult.SetWndText(L"");
 }
 
@@ -2077,7 +2077,7 @@ void CHexDlgSearch::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 
 	const auto uSelCount = m_ListEx.GetSelectedCount();
 	if (uSelCount == 0) {
-		GetHexCtrl()->SetSelection({ }, false, true);
+		GetHexCtrl()->SetSelection({ }, true);
 		return;
 	}
 

@@ -1273,7 +1273,7 @@ namespace HEXCTRL::INTERNAL {
 		HBITMAP m_hBmpMax { };            //Bitmap for the max checkbox.
 		std::uint64_t m_u64Flags { };     //Data from SetDlgProperties.
 		std::uint32_t m_u32NextFileID { 1 };
-		std::uint32_t m_dwDateFormat { }; //Date format.
+		std::uint32_t m_u32DateFormat { }; //Date format.
 		wchar_t m_wchDateSepar { };       //Date separator.
 		bool m_fListGuardEvent { false }; //To not proceed with OnListItemChanged, same as pTree->action == TVC_UNKNOWN.
 		bool m_fTreeClickedWithMouse { false }; //Indicates that tree item was changed with a mouse.
@@ -1948,7 +1948,7 @@ bool CHexDlgTemplMgr::SetDataNUMBER(std::wstring_view wsv, std::uint64_t u64Offs
 
 template<typename T> requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
 bool CHexDlgTemplMgr::SetDataTimeT(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const {
-	if (const auto optTime = ut::StringToTimeT<T>(wsv, m_dwDateFormat); optTime) {
+	if (const auto optTime = ut::StringToTimeT<T>(wsv, m_u32DateFormat); optTime) {
 		SetTData(*optTime, u64Offset, fShouldSwap);
 		return true;
 	}
@@ -1957,7 +1957,7 @@ bool CHexDlgTemplMgr::SetDataTimeT(std::wstring_view wsv, std::uint64_t u64Offse
 }
 
 bool CHexDlgTemplMgr::SetDataFILETIME(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const {
-	const auto optFileTime = ut::StringToFileTime(wsv, m_dwDateFormat);
+	const auto optFileTime = ut::StringToFileTime(wsv, m_u32DateFormat);
 	if (!optFileTime)
 		return false;
 
@@ -1967,7 +1967,7 @@ bool CHexDlgTemplMgr::SetDataFILETIME(std::wstring_view wsv, std::uint64_t u64Of
 }
 
 bool CHexDlgTemplMgr::SetDataSYSTEMTIME(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const {
-	const auto optSysTime = ut::StringToSystemTime(wsv, m_dwDateFormat);
+	const auto optSysTime = ut::StringToSystemTime(wsv, m_u32DateFormat);
 	if (!optSysTime)
 		return false;
 
@@ -2104,7 +2104,7 @@ void CHexDlgTemplMgr::ShowListDataTimeT(SpanWchar spnBuf, T tTime, bool fShouldS
 		tTime = ut::ByteSwap(tTime);
 	}
 
-	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::TimeTToString(tTime, m_dwDateFormat, m_wchDateSepar)).out = L'\0';
+	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::TimeTToString(tTime, m_u32DateFormat, m_wchDateSepar)).out = L'\0';
 }
 
 void CHexDlgTemplMgr::ShowListDataFILETIME(SpanWchar spnBuf, FILETIME ft, bool fShouldSwap)const {
@@ -2115,7 +2115,7 @@ void CHexDlgTemplMgr::ShowListDataFILETIME(SpanWchar spnBuf, FILETIME ft, bool f
 		ft = ut::ByteSwap(ft);
 	}
 
-	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::FileTimeToString(ft, m_dwDateFormat, m_wchDateSepar)).out = L'\0';
+	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::FileTimeToString(ft, m_u32DateFormat, m_wchDateSepar)).out = L'\0';
 }
 
 void CHexDlgTemplMgr::ShowListDataSYSTEMTIME(SpanWchar spnBuf, SYSTEMTIME st, bool fShouldSwap)const {
@@ -2126,7 +2126,7 @@ void CHexDlgTemplMgr::ShowListDataSYSTEMTIME(SpanWchar spnBuf, SYSTEMTIME st, bo
 		st = ut::ByteSwap(st);
 	}
 
-	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::SystemTimeToString(st, m_dwDateFormat, m_wchDateSepar)).out = L'\0';
+	*std::format_to_n(spnBuf.data(), spnBuf.size() - 1, L"{}", ut::SystemTimeToString(st, m_u32DateFormat, m_wchDateSepar)).out = L'\0';
 }
 
 void CHexDlgTemplMgr::ShowListDataGUID(SpanWchar spnBuf, GUID guid, bool fShouldSwap)const {
@@ -2145,7 +2145,7 @@ void CHexDlgTemplMgr::ShowListDataGUID(SpanWchar spnBuf, GUID guid, bool fShould
 
 void CHexDlgTemplMgr::UpdateDateTimeFormat() {
 	const auto [dwFormat, wchSepar] = GetHexCtrl()->GetDateInfo();
-	m_dwDateFormat = dwFormat;
+	m_u32DateFormat = dwFormat;
 	m_wchDateSepar = wchSepar;
 	m_ListEx.RedrawWindow();
 }
@@ -2816,7 +2816,7 @@ void CHexDlgTemplMgr::WMNotifyListLinkClick(NMHDR* pNMHDR) {
 
 	if (u64OffsetToJump < u64HexDataSize) {
 		pHex->GoToOffset(u64OffsetToJump);
-		pHex->SetCaretPos(u64OffsetToJump, true, true);
+		pHex->SetCaretPos(u64OffsetToJump, true);
 		UpdateEditBoxOffsetToCurrHexCaret();
 	}
 }

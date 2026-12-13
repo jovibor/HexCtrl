@@ -119,7 +119,7 @@ namespace HEXCTRL::INTERNAL {
 		std::uint64_t m_u64Offset { };
 		std::uint64_t m_u64Flags { }; //Data from SetDlgProperties.
 		std::uint32_t m_dwHighlightSize { };  //Size of the data to highlight in the HexCtrl.
-		std::uint32_t m_dwDateFormat { };     //Date format.
+		std::uint32_t m_u32DateFormat { };     //Date format.
 		wchar_t m_wchDateSepar { };   //Date separator.
 		EName m_eCurrField { };       //Currently selected field in the list.
 	};
@@ -451,7 +451,7 @@ bool CHexDlgDataInterp::SetDataNUMBER(std::wstring_view wsv)const {
 
 template<typename T> requires (std::same_as<T, __time32_t> || std::same_as<T, __time64_t>)
 bool CHexDlgDataInterp::SetDataTimeT(std::wstring_view wsv)const {
-	if (const auto optTime = ut::StringToTimeT<T>(wsv, m_dwDateFormat); optTime) {
+	if (const auto optTime = ut::StringToTimeT<T>(wsv, m_u32DateFormat); optTime) {
 		SetTData(*optTime);
 		return true;
 	}
@@ -460,7 +460,7 @@ bool CHexDlgDataInterp::SetDataTimeT(std::wstring_view wsv)const {
 }
 
 bool CHexDlgDataInterp::SetDataFILETIME(std::wstring_view wsv)const {
-	const auto optFileTime = ut::StringToFileTime(wsv, m_dwDateFormat);
+	const auto optFileTime = ut::StringToFileTime(wsv, m_u32DateFormat);
 	if (!optFileTime)
 		return false;
 
@@ -471,7 +471,7 @@ bool CHexDlgDataInterp::SetDataFILETIME(std::wstring_view wsv)const {
 }
 
 bool CHexDlgDataInterp::SetDataOLEDATETIME(std::wstring_view wsv)const {
-	auto optSysTime = ut::StringToSystemTime(wsv, m_dwDateFormat);
+	auto optSysTime = ut::StringToSystemTime(wsv, m_u32DateFormat);
 	if (!optSysTime)
 		return false;
 
@@ -485,7 +485,7 @@ bool CHexDlgDataInterp::SetDataOLEDATETIME(std::wstring_view wsv)const {
 }
 
 bool CHexDlgDataInterp::SetDataJAVATIME(std::wstring_view wsv)const {
-	const auto optFileTime = ut::StringToFileTime(wsv, m_dwDateFormat);
+	const auto optFileTime = ut::StringToFileTime(wsv, m_u32DateFormat);
 	if (!optFileTime)
 		return false;
 
@@ -503,7 +503,7 @@ bool CHexDlgDataInterp::SetDataJAVATIME(std::wstring_view wsv)const {
 }
 
 bool CHexDlgDataInterp::SetDataMSDOSTIME(std::wstring_view wsv)const {
-	const auto optFileTime = ut::StringToFileTime(wsv, m_dwDateFormat);
+	const auto optFileTime = ut::StringToFileTime(wsv, m_u32DateFormat);
 	if (!optFileTime)
 		return false;
 
@@ -517,7 +517,7 @@ bool CHexDlgDataInterp::SetDataMSDOSTIME(std::wstring_view wsv)const {
 }
 
 bool CHexDlgDataInterp::SetDataMSDTTMTIME(std::wstring_view wsv)const {
-	const auto optSysTime = ut::StringToSystemTime(wsv, m_dwDateFormat);
+	const auto optSysTime = ut::StringToSystemTime(wsv, m_u32DateFormat);
 	if (!optSysTime)
 		return false;
 
@@ -534,7 +534,7 @@ bool CHexDlgDataInterp::SetDataMSDTTMTIME(std::wstring_view wsv)const {
 }
 
 bool CHexDlgDataInterp::SetDataSYSTEMTIME(std::wstring_view wsv)const {
-	const auto optSysTime = ut::StringToSystemTime(wsv, m_dwDateFormat);
+	const auto optSysTime = ut::StringToSystemTime(wsv, m_u32DateFormat);
 	if (!optSysTime)
 		return false;
 
@@ -587,7 +587,7 @@ bool CHexDlgDataInterp::SetDataGUIDTIME(std::wstring_view wsv)const {
 	//Both FILETIME and GUID time are based upon 100ns intervals.
 	//FILETIME is based upon 1 Jan 1601 whilst GUID time is from 1582. Add 6653 days to convert to GUID time.
 	//NB: 6653 days from 15 Oct 1582 to 1 Jan 1601.
-	const auto optFTime = ut::StringToFileTime(wsv, m_dwDateFormat);
+	const auto optFTime = ut::StringToFileTime(wsv, m_u32DateFormat);
 	if (!optFTime)
 		return false;
 
@@ -796,7 +796,7 @@ void CHexDlgDataInterp::ShowListDataTimeT(EName eName, SpanCByte spn) {
 			uVal = ut::ByteSwap(uVal);
 		}
 
-		pList->wstrValue = ut::TimeTToString(static_cast<T>(uVal), m_dwDateFormat, m_wchDateSepar);
+		pList->wstrValue = ut::TimeTToString(static_cast<T>(uVal), m_u32DateFormat, m_wchDateSepar);
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
 	}
 	else {
@@ -812,7 +812,7 @@ void CHexDlgDataInterp::ShowListDataFILETIME(SpanCByte spn) {
 			u64 = ut::ByteSwap(u64);
 		}
 
-		pList->wstrValue = ut::FileTimeToString(std::bit_cast<FILETIME>(u64), m_dwDateFormat, m_wchDateSepar);
+		pList->wstrValue = ut::FileTimeToString(std::bit_cast<FILETIME>(u64), m_u32DateFormat, m_wchDateSepar);
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
 	}
 	else {
@@ -832,7 +832,7 @@ void CHexDlgDataInterp::ShowListDataOLEDATETIME(SpanCByte spn) {
 		//See: https://docs.microsoft.com/en-us/cpp/atl-mfc-shared/date-type?view=vs-2019
 		std::wstring wstrTime = L"N/A";
 		if (SYSTEMTIME stSysTime; ::VariantTimeToSystemTime(std::bit_cast<DATE>(u64), &stSysTime) == TRUE) {
-			wstrTime = ut::SystemTimeToString(stSysTime, m_dwDateFormat, m_wchDateSepar);
+			wstrTime = ut::SystemTimeToString(stSysTime, m_u32DateFormat, m_wchDateSepar);
 		}
 		pList->wstrValue = std::move(wstrTime);
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
@@ -858,7 +858,7 @@ void CHexDlgDataInterp::ShowListDataJAVATIME(SpanCByte spn) {
 		if (i64JavaMs >= i64MinMs && i64JavaMs <= i64MaxMs) {
 			const auto i64JavaTicks = ut::g_i64FileTime1970Ticks + (i64JavaMs * i64TicksPerMs);
 			const auto ftJavaTime = std::bit_cast<FILETIME>(static_cast<std::uint64_t>(i64JavaTicks));
-			pList->wstrValue = ut::FileTimeToString(ftJavaTime, m_dwDateFormat, m_wchDateSepar);
+			pList->wstrValue = ut::FileTimeToString(ftJavaTime, m_u32DateFormat, m_wchDateSepar);
 		}
 		else {
 			pList->wstrValue = L"N/A";
@@ -882,7 +882,7 @@ void CHexDlgDataInterp::ShowListDataMSDOSTIME(SpanCByte spn) {
 		const UMSDOSDateTime msdosDateTime { .dwTimeDate { u32 } };
 		if (FILETIME ftMSDOS;
 			::DosDateTimeToFileTime(msdosDateTime.TimeDate.wDate, msdosDateTime.TimeDate.wTime, &ftMSDOS) != FALSE) {
-			wstrTime = ut::FileTimeToString(ftMSDOS, m_dwDateFormat, m_wchDateSepar);
+			wstrTime = ut::FileTimeToString(ftMSDOS, m_u32DateFormat, m_wchDateSepar);
 		}
 		pList->wstrValue = std::move(wstrTime);
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
@@ -911,7 +911,7 @@ void CHexDlgDataInterp::ShowListDataMSDTTMTIME(SpanCByte spn) {
 				.wDay { static_cast<WORD>(dttm.components.dayofmonth) }, .wHour { static_cast<WORD>(dttm.components.hour) },
 				.wMinute { static_cast<WORD>(dttm.components.minute) }, .wSecond { 0 }, .wMilliseconds { 0 } };
 
-			wstrTime = ut::SystemTimeToString(stSysTime, m_dwDateFormat, m_wchDateSepar);
+			wstrTime = ut::SystemTimeToString(stSysTime, m_u32DateFormat, m_wchDateSepar);
 		}
 		pList->wstrValue = std::move(wstrTime);
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
@@ -929,7 +929,7 @@ void CHexDlgDataInterp::ShowListDataSYSTEMTIME(SpanCByte spn) {
 			st = ut::ByteSwap(st);
 		}
 
-		pList->wstrValue = ut::SystemTimeToString(st, m_dwDateFormat, m_wchDateSepar);
+		pList->wstrValue = ut::SystemTimeToString(st, m_u32DateFormat, m_wchDateSepar);
 		pList->fAllowEdit = m_pHexCtrl->IsMutable();
 	}
 	else {
@@ -984,7 +984,7 @@ void CHexDlgDataInterp::ShowListDataGUIDTIME(SpanCByte spn) {
 
 			if (u64GUIDTime >= u64SubtractTicks) {
 				const auto ftGUIDTime = std::bit_cast<FILETIME>(u64GUIDTime - u64SubtractTicks);
-				wstrTime = ut::FileTimeToString(ftGUIDTime, m_dwDateFormat, m_wchDateSepar);
+				wstrTime = ut::FileTimeToString(ftGUIDTime, m_u32DateFormat, m_wchDateSepar);
 			}
 		}
 		pList->wstrValue = std::move(wstrTime);
@@ -1134,9 +1134,9 @@ void CHexDlgDataInterp::ShowListDataUTF16(SpanCByte spn) {
 
 void CHexDlgDataInterp::UpdateDateTimeFormat() {
 	const auto [dwFormat, wchSepar] = GetHexCtrl()->GetDateInfo();
-	m_dwDateFormat = dwFormat;
+	m_u32DateFormat = dwFormat;
 	m_wchDateSepar = wchSepar;
-	const auto wstrTitle = L"Date/Time format is: " + ut::GetDateFormatString(m_dwDateFormat, m_wchDateSepar);
+	const auto wstrTitle = L"Date/Time format is: " + ut::GetDateFormatString(m_u32DateFormat, m_wchDateSepar);
 	m_Wnd.SetWndText(wstrTitle); //Update dialog title to reflect current date format.
 	m_ListEx.RedrawWindow();
 }
