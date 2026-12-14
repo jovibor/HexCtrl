@@ -108,28 +108,28 @@ namespace HEXCTRL::INTERNAL::ut {
 
 	//Set data of a necessary type to IHexCtrl's given offset.
 	template<typename T>
-	void SetIHexTData(IHexCtrl& HexCtrl, std::uint64_t u64Offset, T tData) {
+	void SetIHexTData(IHexCtrl& HexCtrl, std::uint64_t u64Offset, T tOperData) {
 		if (u64Offset + sizeof(T) > HexCtrl.GetDataSize()) { //Data overflow check.
 			DBG_REPORT(L"Data overflow occurs.");
 			return;
 		}
 
 		HexCtrl.ModifyData({ .eModifyMode { EHexModifyMode::MODIFY_ONCE },
-			.spnData { reinterpret_cast<std::byte*>(&tData), sizeof(T) },
+			.spnOperData { reinterpret_cast<std::byte*>(&tOperData), sizeof(T) },
 			.vecSpan { { u64Offset, sizeof(T) } } });
 	}
 
-	void SetIHexTData(IHexCtrl& HexCtrl, std::uint64_t u64Offset, SpanCByte spnData) {
-		if (u64Offset + spnData.size() > HexCtrl.GetDataSize()) { //Data overflow check.
+	void SetIHexTData(IHexCtrl& HexCtrl, std::uint64_t u64Offset, SpanCByte spnOperData) {
+		if (u64Offset + spnOperData.size() > HexCtrl.GetDataSize()) { //Data overflow check.
 			DBG_REPORT(L"Data overflow occurs.");
 			return;
 		}
 
 		HexCtrl.ModifyData({ .eModifyMode { EHexModifyMode::MODIFY_ONCE },
-			.spnData { spnData }, .vecSpan { { u64Offset, spnData.size() } } });
+			.spnOperData { spnOperData }, .vecSpan { { u64Offset, spnOperData.size() } } });
 	}
 
-	//Sends WM_NOTIFY message to a parent window, with the tData as LPARAM.
+	//Sends WM_NOTIFY message to a parent window, with the tOperData as LPARAM.
 	template<typename T> requires std::is_class_v<T>
 	void ParentNotify(HWND hWnd, const T& tData) {
 		assert(hWnd != nullptr);
@@ -533,12 +533,25 @@ namespace HEXCTRL::INTERNAL::ut {
 	[[nodiscard]] constexpr auto IsUTF16Surrogate(wchar_t wch)noexcept {
 		return wch >= 0xD800 && wch <= 0xDFFF;
 	}
+
 	[[nodiscard]] constexpr auto IsUTF16HighSurrogate(wchar_t wch)noexcept {
 		return wch >= 0xD800 && wch <= 0xDBFF;
 	};
+
 	[[nodiscard]] constexpr auto IsUTF16LowSurrogate(wchar_t wch)noexcept {
 		return wch >= 0xDC00 && wch <= 0xDFFF;
 	};
+
+	[[nodiscard]] constexpr bool IsUnaryOper(EHexOperMode eOperMode) {
+		using enum EHexOperMode;
+		return (eOperMode == OPER_NOT || eOperMode == OPER_BITREV || eOperMode == OPER_SWAP);
+	}
+
+	template<ut::TSize1248 T> //Safely returns typed operation data or empty type value.
+	[[nodiscard]] __forceinline T LoadOperData(const HEXMODIFY& hm) {
+		assert(IsUnaryOper(hm.eOperMode) || hm.spnOperData.size() >= sizeof(T));
+		return (hm.spnOperData.size() >= sizeof(T)) ? ut::LoadUnaligned<T>(hm.spnOperData.data()) : T { };
+	}
 
 	class CSafeRedraw {
 	public:
@@ -2587,14 +2600,13 @@ namespace HEXCTRL::INTERNAL::simd {
 
 //ModifyOperVec.
 #if defined(_M_IX86) || defined(_M_X64)
-	void OperVec128_i8(std::byte* pData, const HEXMODIFY& hms) {
-		assert(!hms.spnData.empty());
+	void OperVec128_i8(std::byte* pData, const HEXMODIFY& hm) {
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		const auto i8Oper = *reinterpret_cast<const std::int8_t*>(hms.spnData.data());
-		const auto m128iOper = _mm_set1_epi8(i8Oper);
+		const auto i8OperData = ut::LoadOperData<std::int8_t>(hm);
+		const auto m128iOper = _mm_set1_epi8(i8OperData);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -2603,28 +2615,26 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_SUB:
 			m128iData = _mm_sub_epi8(m128iData, m128iOper);
 			break;
-		case OPER_MUL:
-		{
+		case OPER_MUL: {
 			const auto m128iEven = _mm_mullo_epi16(m128iData, m128iOper);
 			const auto m128iOdd = _mm_mullo_epi16(_mm_srli_epi16(m128iData, 8), _mm_srli_epi16(m128iOper, 8));
 			m128iData = _mm_or_si128(_mm_slli_epi16(m128iOdd, 8), _mm_srli_epi16(_mm_slli_epi16(m128iEven, 8), 8));
+			break;
 		}
-		break;
-		case OPER_DIV:
-		{
-			if (i8Oper == 0) { return; }
+		case OPER_DIV: {
+			if (i8OperData == 0) { return; }
 			alignas(16) std::int8_t i8Data[16];
 			_mm_store_si128(reinterpret_cast<__m128i*>(i8Data), m128iData);
-			m128iData = _mm_setr_epi8(i8Data[0] / i8Oper, i8Data[1] / i8Oper, i8Data[2] / i8Oper, i8Data[3] / i8Oper,
-				i8Data[4] / i8Oper, i8Data[5] / i8Oper, i8Data[6] / i8Oper, i8Data[7] / i8Oper,
-				i8Data[8] / i8Oper, i8Data[9] / i8Oper, i8Data[10] / i8Oper, i8Data[11] / i8Oper,
-				i8Data[12] / i8Oper, i8Data[13] / i8Oper, i8Data[14] / i8Oper, i8Data[15] / i8Oper);
+			m128iData = _mm_setr_epi8(i8Data[0] / i8OperData, i8Data[1] / i8OperData, i8Data[2] / i8OperData, i8Data[3] / i8OperData,
+				i8Data[4] / i8OperData, i8Data[5] / i8OperData, i8Data[6] / i8OperData, i8Data[7] / i8OperData,
+				i8Data[8] / i8OperData, i8Data[9] / i8OperData, i8Data[10] / i8OperData, i8Data[11] / i8OperData,
+				i8Data[12] / i8OperData, i8Data[13] / i8OperData, i8Data[14] / i8OperData, i8Data[15] / i8OperData);
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m128iData = _mm_max_epi8(m128iData, m128iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m128iData = _mm_min_epi8(m128iData, m128iOper);
 			break;
 		case OPER_SWAP: //Not needed for the int8_t.
@@ -2642,45 +2652,41 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128iData = _mm_xor_si128(m128iData, _mm_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (i8Oper < 1) { return; }
-			m128iData = (i8Oper >= 8) ? _mm_setzero_si128()
-				: _mm_and_si128(_mm_slli_epi16(m128iData, i8Oper), _mm_set1_epi8(static_cast<char>(0xFFU << i8Oper)));
+			if (i8OperData < 1) { return; }
+			m128iData = (i8OperData >= 8) ? _mm_setzero_si128()
+				: _mm_and_si128(_mm_slli_epi16(m128iData, i8OperData), _mm_set1_epi8(static_cast<char>(0xFFU << i8OperData)));
 			break;
-		case OPER_SHR: //Arithmetical shift.
-		{
-			if (i8Oper < 1) { return; }
-			const auto iBitsShift = (i8Oper >= 8) ? 7 : i8Oper;
+		case OPER_SHR: { //Arithmetical shift.
+			if (i8OperData < 1) { return; }
+			const auto iBitsShift = (i8OperData >= 8) ? 7 : i8OperData;
 			const auto m128iHi = _mm_and_si128(_mm_srai_epi16(m128iData, iBitsShift),
 				_mm_set1_epi16(static_cast<short>(0xFF00)));
 			const auto m128iLo = _mm_and_si128(_mm_srai_epi16(_mm_slli_epi16(m128iData, 8), 8 + iBitsShift),
 				_mm_set1_epi16(0x00FF));
 			m128iData = _mm_or_si128(m128iHi, m128iLo);
+			break;
 		}
-		break;
-		case OPER_ROTL:
-		{
-			const auto iBitsShift = static_cast<int>(static_cast<std::uint8_t>(i8Oper) & 7U);
+		case OPER_ROTL: {
+			const auto iBitsShift = static_cast<int>(static_cast<std::uint8_t>(i8OperData) & 7U);
 			if (iBitsShift == 0) { return; }
 			const auto m128iLo = _mm_and_si128(_mm_slli_epi16(m128iData, iBitsShift),
 				_mm_set1_epi8(static_cast<char>(0xFFU << iBitsShift)));
 			const auto m128iHi = _mm_and_si128(_mm_srli_epi16(m128iData, 8 - iBitsShift),
 				_mm_set1_epi8(static_cast<char>(0xFFU >> (8 - iBitsShift))));
 			m128iData = _mm_or_si128(m128iLo, m128iHi);
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const auto iBitsShift = static_cast<int>(static_cast<std::uint8_t>(i8Oper) & 7U);
+		case OPER_ROTR: {
+			const auto iBitsShift = static_cast<int>(static_cast<std::uint8_t>(i8OperData) & 7U);
 			if (iBitsShift == 0) { return; }
 			const auto m128iHi = _mm_and_si128(_mm_srli_epi16(m128iData, iBitsShift),
 				_mm_set1_epi8(static_cast<char>(0xFFU >> iBitsShift)));
 			const auto m128iLo = _mm_and_si128(_mm_slli_epi16(m128iData, 8 - iBitsShift),
 				_mm_set1_epi8(static_cast<char>(0xFFU << (8 - iBitsShift))));
 			m128iData = _mm_or_si128(m128iHi, m128iLo);
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m128iLookup = _mm_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m128iMask = _mm_set1_epi8(0x0F);
 			const auto m128iLo = _mm_and_si128(m128iData, m128iMask);
@@ -2688,8 +2694,8 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m128iRevLo = _mm_slli_epi16(_mm_shuffle_epi8(m128iLookup, m128iLo), 4);
 			const auto m128iRevHi = _mm_shuffle_epi8(m128iLookup, m128iHi);
 			m128iData = _mm_or_si128(m128iRevLo, m128iRevHi);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported int8_t operation.");
 			return;
@@ -2698,15 +2704,14 @@ namespace HEXCTRL::INTERNAL::simd {
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec128_u8(std::byte* pData, const HEXMODIFY& hms) {
-		assert(!hms.spnData.empty());
+	void OperVec128_u8(std::byte* pData, const HEXMODIFY& hm) {
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		const auto u8Oper = *reinterpret_cast<const std::uint8_t*>(hms.spnData.data());
-		const auto m128iOper = _mm_set1_epi8(static_cast<char>(u8Oper));
+		const auto u8OperData = ut::LoadOperData<std::uint8_t>(hm);
+		const auto m128iOper = _mm_set1_epi8(static_cast<char>(u8OperData));
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
-		case OPER_ASSIGN: // Implemented as MODIFY_REPEAT.
+		switch (hm.eOperMode) {
+		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
 			m128iData = _mm_add_epi8(m128iData, m128iOper);
@@ -2714,28 +2719,26 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_SUB:
 			m128iData = _mm_sub_epi8(m128iData, m128iOper);
 			break;
-		case OPER_MUL:
-		{
+		case OPER_MUL: {
 			const auto m128iEven = _mm_mullo_epi16(m128iData, m128iOper);
 			const auto m128iOdd = _mm_mullo_epi16(_mm_srli_epi16(m128iData, 8), _mm_srli_epi16(m128iOper, 8));
 			m128iData = _mm_or_si128(_mm_slli_epi16(m128iOdd, 8), _mm_and_si128(m128iEven, _mm_set1_epi16(0x00FF)));
+			break;
 		}
-		break;
-		case OPER_DIV:
-		{
-			if (u8Oper == 0) { return; }
+		case OPER_DIV: {
+			if (u8OperData == 0) { return; }
 			alignas(16) std::uint8_t u8Data[16];
 			_mm_store_si128(reinterpret_cast<__m128i*>(u8Data), m128iData);
-			m128iData = _mm_setr_epi8(u8Data[0] / u8Oper, u8Data[1] / u8Oper, u8Data[2] / u8Oper, u8Data[3] / u8Oper,
-				u8Data[4] / u8Oper, u8Data[5] / u8Oper, u8Data[6] / u8Oper, u8Data[7] / u8Oper,
-				u8Data[8] / u8Oper, u8Data[9] / u8Oper, u8Data[10] / u8Oper, u8Data[11] / u8Oper,
-				u8Data[12] / u8Oper, u8Data[13] / u8Oper, u8Data[14] / u8Oper, u8Data[15] / u8Oper);
+			m128iData = _mm_setr_epi8(u8Data[0] / u8OperData, u8Data[1] / u8OperData, u8Data[2] / u8OperData, u8Data[3] / u8OperData,
+				u8Data[4] / u8OperData, u8Data[5] / u8OperData, u8Data[6] / u8OperData, u8Data[7] / u8OperData,
+				u8Data[8] / u8OperData, u8Data[9] / u8OperData, u8Data[10] / u8OperData, u8Data[11] / u8OperData,
+				u8Data[12] / u8OperData, u8Data[13] / u8OperData, u8Data[14] / u8OperData, u8Data[15] / u8OperData);
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m128iData = _mm_max_epu8(m128iData, m128iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m128iData = _mm_min_epu8(m128iData, m128iOper);
 			break;
 		case OPER_SWAP: //Not needed for uint8_t.
@@ -2753,39 +2756,36 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128iData = _mm_xor_si128(m128iData, _mm_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (u8Oper < 1) { return; }
-			m128iData = (u8Oper >= 8) ? _mm_setzero_si128()
-				: _mm_and_si128(_mm_slli_epi16(m128iData, u8Oper), _mm_set1_epi8(static_cast<char>(0xFFU << u8Oper)));
+			if (u8OperData < 1) { return; }
+			m128iData = (u8OperData >= 8) ? _mm_setzero_si128()
+				: _mm_and_si128(_mm_slli_epi16(m128iData, u8OperData), _mm_set1_epi8(static_cast<char>(0xFFU << u8OperData)));
 			break;
 		case OPER_SHR: //Logical shift.
-			if (u8Oper < 1) { return; }
-			m128iData = (u8Oper >= 8) ? _mm_setzero_si128()
-				: _mm_and_si128(_mm_srli_epi16(m128iData, u8Oper), _mm_set1_epi8(static_cast<char>(0xFFU >> u8Oper)));
+			if (u8OperData < 1) { return; }
+			m128iData = (u8OperData >= 8) ? _mm_setzero_si128()
+				: _mm_and_si128(_mm_srli_epi16(m128iData, u8OperData), _mm_set1_epi8(static_cast<char>(0xFFU >> u8OperData)));
 			break;
-		case OPER_ROTL:
-		{
-			const auto iBitsShift = static_cast<int>(u8Oper & 7U);
+		case OPER_ROTL: {
+			const auto iBitsShift = static_cast<int>(u8OperData & 7U);
 			if (iBitsShift == 0) { return; }
 			const auto m128iLo = _mm_and_si128(_mm_slli_epi16(m128iData, iBitsShift),
 				_mm_set1_epi8(static_cast<char>(0xFFU << iBitsShift)));
 			const auto m128iHi = _mm_and_si128(_mm_srli_epi16(m128iData, 8 - iBitsShift),
 				_mm_set1_epi8(static_cast<char>(0xFFU >> (8 - iBitsShift))));
 			m128iData = _mm_or_si128(m128iLo, m128iHi);
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const auto iBitsShift = static_cast<int>(u8Oper & 7U);
+		case OPER_ROTR: {
+			const auto iBitsShift = static_cast<int>(u8OperData & 7U);
 			if (iBitsShift == 0) { return; }
 			const auto m128iHi = _mm_and_si128(_mm_srli_epi16(m128iData, iBitsShift),
 				_mm_set1_epi8(static_cast<char>(0xFFU >> iBitsShift)));
 			const auto m128iLo = _mm_and_si128(_mm_slli_epi16(m128iData, 8 - iBitsShift),
 				_mm_set1_epi8(static_cast<char>(0xFFU << (8 - iBitsShift))));
 			m128iData = _mm_or_si128(m128iHi, m128iLo);
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m128iLookup = _mm_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m128iMask = _mm_set1_epi8(0x0F);
 			const auto m128iLo = _mm_and_si128(m128iData, m128iMask);
@@ -2793,8 +2793,8 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m128iRevLo = _mm_slli_epi16(_mm_shuffle_epi8(m128iLookup, m128iLo), 4);
 			const auto m128iRevHi = _mm_shuffle_epi8(m128iLookup, m128iHi);
 			m128iData = _mm_or_si128(m128iRevLo, m128iRevHi);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported uint8_t operation.");
 			return;
@@ -2803,19 +2803,18 @@ namespace HEXCTRL::INTERNAL::simd {
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec128_i16(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::int16_t));
+	void OperVec128_i16(std::byte* pData, const HEXMODIFY& hm) {
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m128iData = ByteSwapVec<std::int16_t>(m128iData);
 		}
 
-		const auto i16Oper = *reinterpret_cast<const std::int16_t*>(hms.spnData.data());
+		const auto i16Oper = ut::LoadOperData<std::int16_t>(hm);
 		const auto m128iOper = _mm_set1_epi16(i16Oper);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
-		case OPER_ASSIGN: // Implemented as MODIFY_REPEAT.
+		switch (hm.eOperMode) {
+		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
 			m128iData = _mm_add_epi16(m128iData, m128iOper);
@@ -2826,8 +2825,7 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_MUL:
 			m128iData = _mm_mullo_epi16(m128iData, m128iOper);
 			break;
-		case OPER_DIV:
-		{
+		case OPER_DIV: {
 			if (i16Oper == 0) { return; }
 			alignas(16) std::int16_t i16Data[8];
 			_mm_store_si128(reinterpret_cast<__m128i*>(i16Data), m128iData);
@@ -2839,12 +2837,12 @@ namespace HEXCTRL::INTERNAL::simd {
 				static_cast<std::int16_t>(static_cast<int>(i16Data[5]) / i16Oper),
 				static_cast<std::int16_t>(static_cast<int>(i16Data[6]) / i16Oper),
 				static_cast<std::int16_t>(static_cast<int>(i16Data[7]) / i16Oper));
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m128iData = _mm_max_epi16(m128iData, m128iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m128iData = _mm_min_epi16(m128iData, m128iOper);
 			break;
 		case OPER_SWAP:
@@ -2870,54 +2868,50 @@ namespace HEXCTRL::INTERNAL::simd {
 			if (i16Oper < 1) { return; }
 			m128iData = _mm_srai_epi16(m128iData, i16Oper); //Arithmetic shift.
 			break;
-		case OPER_ROTL:
-		{
+		case OPER_ROTL: {
 			const auto iBitsShift = static_cast<int>(static_cast<std::uint16_t>(i16Oper) & 15U);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_slli_epi16(m128iData, iBitsShift), _mm_srli_epi16(m128iData, 16 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
+		case OPER_ROTR: {
 			const auto iBitsShift = static_cast<int>(static_cast<std::uint16_t>(i16Oper) & 15U);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_srli_epi16(m128iData, iBitsShift), _mm_slli_epi16(m128iData, 16 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m128iLUT = _mm_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m128iMask = _mm_set1_epi8(0x0F);
 			const auto m128iLoNib = _mm_and_si128(m128iData, m128iMask);
 			const auto m128iHiNib = _mm_and_si128(_mm_srli_epi16(m128iData, 4), m128iMask);
 			m128iData = _mm_or_si128(_mm_slli_epi16(_mm_shuffle_epi8(m128iLUT, m128iLoNib), 4), _mm_shuffle_epi8(m128iLUT, m128iHiNib));
 			m128iData = ByteSwapVec<std::int16_t>(m128iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported int16_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m128iData = ByteSwapVec<std::int16_t>(m128iData);
 		}
 
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec128_u16(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::uint16_t));
+	void OperVec128_u16(std::byte* pData, const HEXMODIFY& hm) {
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m128iData = ByteSwapVec<std::uint16_t>(m128iData);
 		}
 
-		const auto u16Oper = *reinterpret_cast<const std::uint16_t*>(hms.spnData.data());
-		const auto m128iOper = _mm_set1_epi16(static_cast<short>(u16Oper));
+		const auto u16OperData = ut::LoadOperData<std::uint16_t>(hm);
+		const auto m128iOper = _mm_set1_epi16(static_cast<short>(u16OperData));
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -2929,20 +2923,19 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_MUL:
 			m128iData = _mm_mullo_epi16(m128iData, m128iOper);
 			break;
-		case OPER_DIV:
-		{
-			if (u16Oper == 0) { return; }
+		case OPER_DIV: {
+			if (u16OperData == 0) { return; }
 			alignas(16) std::uint16_t u16Data[8];
 			_mm_store_si128(reinterpret_cast<__m128i*>(u16Data), m128iData);
-			m128iData = _mm_setr_epi16(u16Data[0] / u16Oper, u16Data[1] / u16Oper, u16Data[2] / u16Oper,
-				u16Data[3] / u16Oper, u16Data[4] / u16Oper, u16Data[5] / u16Oper, u16Data[6] / u16Oper,
-				u16Data[7] / u16Oper);
+			m128iData = _mm_setr_epi16(u16Data[0] / u16OperData, u16Data[1] / u16OperData, u16Data[2] / u16OperData,
+				u16Data[3] / u16OperData, u16Data[4] / u16OperData, u16Data[5] / u16OperData, u16Data[6] / u16OperData,
+				u16Data[7] / u16OperData);
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m128iData = _mm_max_epu16(m128iData, m128iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m128iData = _mm_min_epu16(m128iData, m128iOper);
 			break;
 		case OPER_SWAP:
@@ -2961,61 +2954,57 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128iData = _mm_xor_si128(m128iData, _mm_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (u16Oper < 1) { return; }
-			m128iData = _mm_slli_epi16(m128iData, u16Oper);
+			if (u16OperData < 1) { return; }
+			m128iData = _mm_slli_epi16(m128iData, u16OperData);
 			break;
 		case OPER_SHR:
-			if (u16Oper < 1) { return; }
-			m128iData = _mm_srli_epi16(m128iData, u16Oper); //Logical shift.
+			if (u16OperData < 1) { return; }
+			m128iData = _mm_srli_epi16(m128iData, u16OperData); //Logical shift.
 			break;
-		case OPER_ROTL:
-		{
-			const auto iBitsShift = static_cast<int>(u16Oper & 15U);
+		case OPER_ROTL: {
+			const auto iBitsShift = static_cast<int>(u16OperData & 15U);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_slli_epi16(m128iData, iBitsShift), _mm_srli_epi16(m128iData, 16 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const auto iBitsShift = static_cast<int>(u16Oper & 15U);
+		case OPER_ROTR: {
+			const auto iBitsShift = static_cast<int>(u16OperData & 15U);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_srli_epi16(m128iData, iBitsShift), _mm_slli_epi16(m128iData, 16 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m128iLUT = _mm_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m128iMask = _mm_set1_epi8(0x0F);
 			const auto m128iLoNib = _mm_and_si128(m128iData, m128iMask);
 			const auto m128iHiNib = _mm_and_si128(_mm_srli_epi16(m128iData, 4), m128iMask);
 			m128iData = _mm_or_si128(_mm_slli_epi16(_mm_shuffle_epi8(m128iLUT, m128iLoNib), 4), _mm_shuffle_epi8(m128iLUT, m128iHiNib));
 			m128iData = ByteSwapVec<std::uint16_t>(m128iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported uint16_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m128iData = ByteSwapVec<std::uint16_t>(m128iData);
 		}
 
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec128_i32(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::int32_t));
+	void OperVec128_i32(std::byte* pData, const HEXMODIFY& hm) {
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m128iData = ByteSwapVec<std::int32_t>(m128iData);
 		}
 
-		const auto i32Oper = *reinterpret_cast<const std::int32_t*>(hms.spnData.data());
+		const auto i32Oper = ut::LoadOperData<std::int32_t>(hm);
 		const auto m128iOper = _mm_set1_epi32(i32Oper);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3027,18 +3016,17 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_MUL:
 			m128iData = _mm_mullo_epi32(m128iData, m128iOper);
 			break;
-		case OPER_DIV:
-		{
+		case OPER_DIV: {
 			if (i32Oper == 0) { return; }
 			alignas(16) std::int32_t i32Data[4];
 			_mm_store_si128(reinterpret_cast<__m128i*>(i32Data), m128iData);
 			m128iData = _mm_setr_epi32(i32Data[0] / i32Oper, i32Data[1] / i32Oper, i32Data[2] / i32Oper, i32Data[3] / i32Oper);
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m128iData = _mm_max_epi32(m128iData, m128iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m128iData = _mm_min_epi32(m128iData, m128iOper);
 			break;
 		case OPER_SWAP:
@@ -3064,22 +3052,19 @@ namespace HEXCTRL::INTERNAL::simd {
 			if (i32Oper < 1) { return; }
 			m128iData = _mm_srai_epi32(m128iData, i32Oper); //Arithmetic shift.
 			break;
-		case OPER_ROTL:
-		{
+		case OPER_ROTL: {
 			const int iBitsShift = static_cast<int>(static_cast<std::uint32_t>(i32Oper) & 31U);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_slli_epi32(m128iData, iBitsShift), _mm_srli_epi32(m128iData, 32 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
+		case OPER_ROTR: {
 			const int iBitsShift = static_cast<int>(static_cast<std::uint32_t>(i32Oper) & 31U);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_srli_epi32(m128iData, iBitsShift), _mm_slli_epi32(m128iData, 32 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m128iLUT = _mm_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m128iMask = _mm_set1_epi8(0x0F);
 			const auto m128iLoNib = _mm_and_si128(m128iData, m128iMask);
@@ -3088,32 +3073,31 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128iData = _mm_or_si128(_mm_slli_epi16(_mm_shuffle_epi8(m128iLUT, m128iLoNib), 4), _mm_shuffle_epi8(m128iLUT, m128iHiNib));
 			//Reverse byte order within each 32-bit lane.
 			m128iData = ByteSwapVec<std::int32_t>(m128iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported int32_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m128iData = ByteSwapVec<std::int32_t>(m128iData);
 		}
 
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec128_u32(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::uint32_t));
+	void OperVec128_u32(std::byte* pData, const HEXMODIFY& hm) {
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m128iData = ByteSwapVec<std::uint32_t>(m128iData);
 		}
 
-		const auto u32Oper = *reinterpret_cast<const std::uint32_t*>(hms.spnData.data());
-		const auto m128iOper = _mm_set1_epi32(static_cast<int>(u32Oper));
+		const auto u32OperData = ut::LoadOperData<std::uint32_t>(hm);
+		const auto m128iOper = _mm_set1_epi32(static_cast<int>(u32OperData));
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3125,19 +3109,18 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_MUL:
 			m128iData = _mm_mullo_epi32(m128iData, m128iOper);
 			break;
-		case OPER_DIV:
-		{
-			if (u32Oper == 0) { return; }
+		case OPER_DIV: {
+			if (u32OperData == 0) { return; }
 			alignas(16) std::uint32_t u32Data[4];
 			_mm_store_si128(reinterpret_cast<__m128i*>(u32Data), m128iData);
-			m128iData = _mm_setr_epi32(static_cast<int>(u32Data[0] / u32Oper), static_cast<int>(u32Data[1] / u32Oper),
-				static_cast<int>(u32Data[2] / u32Oper), static_cast<int>(u32Data[3] / u32Oper));
+			m128iData = _mm_setr_epi32(static_cast<int>(u32Data[0] / u32OperData), static_cast<int>(u32Data[1] / u32OperData),
+				static_cast<int>(u32Data[2] / u32OperData), static_cast<int>(u32Data[3] / u32OperData));
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m128iData = _mm_max_epu32(m128iData, m128iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m128iData = _mm_min_epu32(m128iData, m128iOper);
 			break;
 		case OPER_SWAP:
@@ -3156,29 +3139,26 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128iData = _mm_xor_si128(m128iData, _mm_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (u32Oper < 1) { return; }
-			m128iData = _mm_slli_epi32(m128iData, static_cast<int>(u32Oper));
+			if (u32OperData < 1) { return; }
+			m128iData = _mm_slli_epi32(m128iData, static_cast<int>(u32OperData));
 			break;
 		case OPER_SHR:
-			if (u32Oper < 1) { return; }
-			m128iData = _mm_srli_epi32(m128iData, static_cast<int>(u32Oper)); //Logical shift.
+			if (u32OperData < 1) { return; }
+			m128iData = _mm_srli_epi32(m128iData, static_cast<int>(u32OperData)); //Logical shift.
 			break;
-		case OPER_ROTL:
-		{
-			const int iBitsShift = static_cast<int>(u32Oper & 31U);
+		case OPER_ROTL: {
+			const int iBitsShift = static_cast<int>(u32OperData & 31U);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_slli_epi32(m128iData, iBitsShift), _mm_srli_epi32(m128iData, 32 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const int iBitsShift = static_cast<int>(u32Oper & 31U);
+		case OPER_ROTR: {
+			const int iBitsShift = static_cast<int>(u32OperData & 31U);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_srli_epi32(m128iData, iBitsShift), _mm_slli_epi32(m128iData, 32 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m128iLUT = _mm_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m128iMask = _mm_set1_epi8(0x0F);
 			const auto m128iLoNib = _mm_and_si128(m128iData, m128iMask);
@@ -3187,32 +3167,31 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128iData = _mm_or_si128(_mm_slli_epi16(_mm_shuffle_epi8(m128iLUT, m128iLoNib), 4), _mm_shuffle_epi8(m128iLUT, m128iHiNib));
 			//Reverse byte order within each 32-bit lane.
 			m128iData = ByteSwapVec<std::uint32_t>(m128iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported uint32_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m128iData = ByteSwapVec<std::uint32_t>(m128iData);
 		}
 
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec128_i64(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::int64_t));
+	void OperVec128_i64(std::byte* pData, const HEXMODIFY& hm) {
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m128iData = ByteSwapVec<std::int64_t>(m128iData);
 		}
 
-		const auto i64Oper = *reinterpret_cast<const std::int64_t*>(hms.spnData.data());
+		const auto i64Oper = ut::LoadOperData<std::int64_t>(hm);
 		const auto m128iOper = _mm_set1_epi64x(i64Oper);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3221,8 +3200,7 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_SUB:
 			m128iData = _mm_sub_epi64(m128iData, m128iOper);
 			break;
-		case OPER_MUL:
-		{
+		case OPER_MUL: {
 			//Emulate _mm_mullo_epi64: (a_lo * b_lo) + (((a_hi * b_lo) + (a_lo * b_hi)) << 32).
 			const auto m128iDataHi = _mm_srli_epi64(m128iData, 32);
 			const auto m128iOperHi = _mm_srli_epi64(m128iOper, 32);
@@ -3231,28 +3209,25 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m128iCross2 = _mm_mullo_epi32(m128iData, m128iOperHi);
 			const auto m128iCross = _mm_slli_epi64(_mm_add_epi32(m128iCross1, m128iCross2), 32);
 			m128iData = _mm_add_epi64(m128iProdLo, m128iCross);
+			break;
 		}
-		break;
-		case OPER_DIV:
-		{
+		case OPER_DIV: {
 			if (i64Oper == 0) { return; }
 			alignas(16) std::int64_t i64Data[2];
 			_mm_store_si128(reinterpret_cast<__m128i*>(i64Data), m128iData);
 			m128iData = _mm_setr_epi64x(i64Data[0] / i64Oper, i64Data[1] / i64Oper);
+			break;
 		}
-		break;
-		case OPER_MIN:
-		{
+		case OPER_CLAMP_MIN: {
 			const auto m128iMask = _mm_cmpgt_epi64(m128iData, m128iOper);
 			m128iData = _mm_blendv_epi8(m128iOper, m128iData, m128iMask);
+			break;
 		}
-		break;
-		case OPER_MAX:
-		{
+		case OPER_CLAMP_MAX: {
 			const auto m128iMask = _mm_cmpgt_epi64(m128iOper, m128iData);
 			m128iData = _mm_blendv_epi8(m128iOper, m128iData, m128iMask);
+			break;
 		}
-		break;
 		case OPER_SWAP:
 			m128iData = ByteSwapVec<std::int64_t>(m128iData);
 			break;
@@ -3272,32 +3247,28 @@ namespace HEXCTRL::INTERNAL::simd {
 			if (i64Oper < 1) { return; }
 			m128iData = (i64Oper >= 64) ? _mm_setzero_si128() : _mm_slli_epi64(m128iData, static_cast<int>(i64Oper));
 			break;
-		case OPER_SHR:
-		{
+		case OPER_SHR: {
 			if (i64Oper < 1) { return; }
 			const int iBitsShift = (i64Oper >= 64) ? 63 : static_cast<int>(i64Oper);
 			const auto m128iSign = _mm_cmpgt_epi64(_mm_setzero_si128(), m128iData);
 			const auto m128iLogical = _mm_srli_epi64(m128iData, iBitsShift);
 			const auto m128iSignFill = _mm_slli_epi64(m128iSign, 64 - iBitsShift);
 			m128iData = _mm_or_si128(m128iLogical, m128iSignFill);
+			break;
 		}
-		break;
-		case OPER_ROTL:
-		{
+		case OPER_ROTL: {
 			const int iBitsShift = static_cast<int>(static_cast<std::uint64_t>(i64Oper) & 63ULL);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_slli_epi64(m128iData, iBitsShift), _mm_srli_epi64(m128iData, 64 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
+		case OPER_ROTR: {
 			const int iBitsShift = static_cast<int>(static_cast<std::uint64_t>(i64Oper) & 63ULL);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_srli_epi64(m128iData, iBitsShift), _mm_slli_epi64(m128iData, 64 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m128iLUT = _mm_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m128iMask = _mm_set1_epi8(0x0F);
 			const auto m128iLoNib = _mm_and_si128(m128iData, m128iMask);
@@ -3306,32 +3277,31 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128iData = _mm_or_si128(_mm_slli_epi16(_mm_shuffle_epi8(m128iLUT, m128iLoNib), 4), _mm_shuffle_epi8(m128iLUT, m128iHiNib));
 			//Reverse byte order within each 64-bit lane.
 			m128iData = ByteSwapVec<std::int64_t>(m128iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported int64_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m128iData = ByteSwapVec<std::int64_t>(m128iData);
 		}
 
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec128_u64(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::uint64_t));
+	void OperVec128_u64(std::byte* pData, const HEXMODIFY& hm) {
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m128iData = ByteSwapVec<std::uint64_t>(m128iData);
 		}
 
-		const auto u64Oper = *reinterpret_cast<const std::uint64_t*>(hms.spnData.data());
-		const auto m128iOper = _mm_set1_epi64x(static_cast<long long>(u64Oper));
+		const auto u64OperData = ut::LoadOperData<std::uint64_t>(hm);
+		const auto m128iOper = _mm_set1_epi64x(static_cast<long long>(u64OperData));
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3340,8 +3310,7 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_SUB:
 			m128iData = _mm_sub_epi64(m128iData, m128iOper);
 			break;
-		case OPER_MUL:
-		{
+		case OPER_MUL: {
 			//Emulate _mm_mullo_epi64: (a_lo * b_lo) + (((a_hi * b_lo) + (a_lo * b_hi)) << 32).
 			const auto m128iDataHi = _mm_srli_epi64(m128iData, 32);
 			const auto m128iOperHi = _mm_srli_epi64(m128iOper, 32);
@@ -3350,36 +3319,33 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m128iCross2 = _mm_mullo_epi32(m128iData, m128iOperHi);
 			const auto m128iCross = _mm_slli_epi64(_mm_add_epi32(m128iCross1, m128iCross2), 32);
 			m128iData = _mm_add_epi64(m128iProdLo, m128iCross);
+			break;
 		}
-		break;
-		case OPER_DIV:
-		{
-			if (u64Oper == 0) { return; }
+		case OPER_DIV: {
+			if (u64OperData == 0) { return; }
 			alignas(16) std::uint64_t u64Data[2];
 			_mm_store_si128(reinterpret_cast<__m128i*>(u64Data), m128iData);
 			m128iData = _mm_setr_epi64x(
-				static_cast<long long>(u64Data[0] / u64Oper),
-				static_cast<long long>(u64Data[1] / u64Oper));
+				static_cast<long long>(u64Data[0] / u64OperData),
+				static_cast<long long>(u64Data[1] / u64OperData));
+			break;
 		}
-		break;
-		case OPER_MIN:
-		{
+		case OPER_CLAMP_MIN: {
 			const auto m128iSignBit = _mm_set1_epi64x(static_cast<long long>(0x8000000000000000ULL));
 			const auto m128iDataFlip = _mm_xor_si128(m128iData, m128iSignBit);
 			const auto m128iOperFlip = _mm_xor_si128(m128iOper, m128iSignBit);
 			const auto m128iMask = _mm_cmpgt_epi64(m128iDataFlip, m128iOperFlip);
 			m128iData = _mm_blendv_epi8(m128iOper, m128iData, m128iMask);
+			break;
 		}
-		break;
-		case OPER_MAX:
-		{
+		case OPER_CLAMP_MAX: {
 			const auto m128iSignBit = _mm_set1_epi64x(static_cast<long long>(0x8000000000000000ULL));
 			const auto m128iDataFlip = _mm_xor_si128(m128iData, m128iSignBit);
 			const auto m128iOperFlip = _mm_xor_si128(m128iOper, m128iSignBit);
 			const auto m128iMask = _mm_cmpgt_epi64(m128iOperFlip, m128iDataFlip);
 			m128iData = _mm_blendv_epi8(m128iOper, m128iData, m128iMask);
+			break;
 		}
-		break;
 		case OPER_SWAP:
 			m128iData = ByteSwapVec<std::uint64_t>(m128iData);
 			break;
@@ -3396,29 +3362,26 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128iData = _mm_xor_si128(m128iData, _mm_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (u64Oper < 1) { return; }
-			m128iData = _mm_slli_epi64(m128iData, static_cast<int>(u64Oper));
+			if (u64OperData < 1) { return; }
+			m128iData = _mm_slli_epi64(m128iData, static_cast<int>(u64OperData));
 			break;
 		case OPER_SHR:
-			if (u64Oper < 1) { return; }
-			m128iData = _mm_srli_epi64(m128iData, static_cast<int>(u64Oper)); //Logical shift.
+			if (u64OperData < 1) { return; }
+			m128iData = _mm_srli_epi64(m128iData, static_cast<int>(u64OperData)); //Logical shift.
 			break;
-		case OPER_ROTL:
-		{
-			const int iBitsShift = static_cast<int>(u64Oper & 63ULL);
+		case OPER_ROTL: {
+			const int iBitsShift = static_cast<int>(u64OperData & 63ULL);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_slli_epi64(m128iData, iBitsShift), _mm_srli_epi64(m128iData, 64 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const int iBitsShift = static_cast<int>(u64Oper & 63ULL);
+		case OPER_ROTR: {
+			const int iBitsShift = static_cast<int>(u64OperData & 63ULL);
 			if (iBitsShift == 0) { return; }
 			m128iData = _mm_or_si128(_mm_srli_epi64(m128iData, iBitsShift), _mm_slli_epi64(m128iData, 64 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m128iLUT = _mm_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m128iMask = _mm_set1_epi8(0x0F);
 			const auto m128iLoNib = _mm_and_si128(m128iData, m128iMask);
@@ -3427,38 +3390,36 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128iData = _mm_or_si128(_mm_slli_epi16(_mm_shuffle_epi8(m128iLUT, m128iLoNib), 4), _mm_shuffle_epi8(m128iLUT, m128iHiNib));
 			//Reverse byte order within each 64-bit lane.
 			m128iData = ByteSwapVec<std::uint64_t>(m128iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported uint64_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m128iData = ByteSwapVec<std::uint64_t>(m128iData);
 		}
 
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec128_f(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(float));
-
+	void OperVec128_f(std::byte* pData, const HEXMODIFY& hm) {
 		//Loading with integrals to avoid strict aliasing and alignment UB for floats.
 		//Then casting to floats with the _mm_castsi128_ps, which is a no-op.
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m128iData = ByteSwapVec<std::uint32_t>(m128iData);
 		}
 		auto m128Data = _mm_castsi128_ps(m128iData);
 
-		const auto flOper = ut::LoadUnaligned<float>(hms.spnData.data());
-		if (!std::isfinite(flOper)) { return; }
+		const auto flOperData = ut::LoadOperData<float>(hm);
+		if (!std::isfinite(flOperData)) { return; }
 
-		const auto m128Oper = _mm_set_ps1(flOper);
+		const auto m128Oper = _mm_set_ps1(flOperData);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3471,13 +3432,13 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128Data = _mm_mul_ps(m128Data, m128Oper);
 			break;
 		case OPER_DIV:
-			if (flOper == 0.F) { return; }
+			if (flOperData == 0.F) { return; }
 			m128Data = _mm_div_ps(m128Data, m128Oper);
 			break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m128Data = _mm_max_ps(m128Data, m128Oper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m128Data = _mm_min_ps(m128Data, m128Oper);
 			break;
 		case OPER_SWAP:
@@ -3489,31 +3450,29 @@ namespace HEXCTRL::INTERNAL::simd {
 		}
 
 		m128iData = _mm_castps_si128(m128Data); //No-op.
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m128iData = ByteSwapVec<std::uint32_t>(m128iData);
 		}
 
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec128_d(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(double));
-
+	void OperVec128_d(std::byte* pData, const HEXMODIFY& hm) {
 		//Loading with integrals to avoid strict aliasing and alignment UB for doubles.
 		//Then casting to doubles with the _mm_castsi128_pd, which is a no-op.
 		auto m128iData = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m128iData = ByteSwapVec<std::uint64_t>(m128iData);
 		}
 		auto m128dData = _mm_castsi128_pd(m128iData);
 
-		const auto dblOper = ut::LoadUnaligned<double>(hms.spnData.data());
-		if (!std::isfinite(dblOper)) { return; }
+		const auto dblOperData = ut::LoadOperData<double>(hm);
+		if (!std::isfinite(dblOperData)) { return; }
 
-		const auto m128dOper = _mm_set1_pd(dblOper);
+		const auto m128dOper = _mm_set1_pd(dblOperData);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3526,13 +3485,13 @@ namespace HEXCTRL::INTERNAL::simd {
 			m128dData = _mm_mul_pd(m128dData, m128dOper);
 			break;
 		case OPER_DIV:
-			if (dblOper == 0.) { return; }
+			if (dblOperData == 0.) { return; }
 			m128dData = _mm_div_pd(m128dData, m128dOper);
 			break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m128dData = _mm_max_pd(m128dData, m128dOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m128dData = _mm_min_pd(m128dData, m128dOper);
 			break;
 		case OPER_SWAP:
@@ -3544,21 +3503,20 @@ namespace HEXCTRL::INTERNAL::simd {
 		}
 
 		m128iData = _mm_castpd_si128(m128dData); //No-op.
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m128iData = ByteSwapVec<std::uint64_t>(m128iData);
 		}
 
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(pData), m128iData);
 	}
 
-	void OperVec256_i8(std::byte* pData, const HEXMODIFY& hms) {
-		assert(!hms.spnData.empty());
+	void OperVec256_i8(std::byte* pData, const HEXMODIFY& hm) {
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		const auto i8Oper = *reinterpret_cast<const std::int8_t*>(hms.spnData.data());
-		const auto m256iOper = _mm256_set1_epi8(i8Oper);
+		const auto i8OperData = ut::LoadOperData<std::int8_t>(hm);
+		const auto m256iOper = _mm256_set1_epi8(i8OperData);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3567,31 +3525,29 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_SUB:
 			m256iData = _mm256_sub_epi8(m256iData, m256iOper);
 			break;
-		case OPER_MUL:
-		{
+		case OPER_MUL: {
 			const auto m256iEven = _mm256_mullo_epi16(m256iData, m256iOper);
 			const auto m256iOdd = _mm256_mullo_epi16(_mm256_srli_epi16(m256iData, 8), _mm256_srli_epi16(m256iOper, 8));
 			m256iData = _mm256_or_si256(_mm256_slli_epi16(m256iOdd, 8), _mm256_srli_epi16(_mm256_slli_epi16(m256iEven, 8), 8));
+			break;
 		}
-		break;
-		case OPER_DIV:
-		{
-			if (i8Oper == 0) { return; }
+		case OPER_DIV: {
+			if (i8OperData == 0) { return; }
 			alignas(32) std::int8_t i8Data[32];
 			_mm256_store_si256(reinterpret_cast<__m256i*>(i8Data), m256iData);
-			m256iData = _mm256_setr_epi8(i8Data[0] / i8Oper, i8Data[1] / i8Oper, i8Data[2] / i8Oper, i8Data[3] / i8Oper,
-				i8Data[4] / i8Oper, i8Data[5] / i8Oper, i8Data[6] / i8Oper, i8Data[7] / i8Oper, i8Data[8] / i8Oper,
-				i8Data[9] / i8Oper, i8Data[10] / i8Oper, i8Data[11] / i8Oper, i8Data[12] / i8Oper, i8Data[13] / i8Oper,
-				i8Data[14] / i8Oper, i8Data[15] / i8Oper, i8Data[16] / i8Oper, i8Data[17] / i8Oper, i8Data[18] / i8Oper,
-				i8Data[19] / i8Oper, i8Data[20] / i8Oper, i8Data[21] / i8Oper, i8Data[22] / i8Oper, i8Data[23] / i8Oper,
-				i8Data[24] / i8Oper, i8Data[25] / i8Oper, i8Data[26] / i8Oper, i8Data[27] / i8Oper, i8Data[28] / i8Oper,
-				i8Data[29] / i8Oper, i8Data[30] / i8Oper, i8Data[31] / i8Oper);
+			m256iData = _mm256_setr_epi8(i8Data[0] / i8OperData, i8Data[1] / i8OperData, i8Data[2] / i8OperData, i8Data[3] / i8OperData,
+				i8Data[4] / i8OperData, i8Data[5] / i8OperData, i8Data[6] / i8OperData, i8Data[7] / i8OperData, i8Data[8] / i8OperData,
+				i8Data[9] / i8OperData, i8Data[10] / i8OperData, i8Data[11] / i8OperData, i8Data[12] / i8OperData, i8Data[13] / i8OperData,
+				i8Data[14] / i8OperData, i8Data[15] / i8OperData, i8Data[16] / i8OperData, i8Data[17] / i8OperData, i8Data[18] / i8OperData,
+				i8Data[19] / i8OperData, i8Data[20] / i8OperData, i8Data[21] / i8OperData, i8Data[22] / i8OperData, i8Data[23] / i8OperData,
+				i8Data[24] / i8OperData, i8Data[25] / i8OperData, i8Data[26] / i8OperData, i8Data[27] / i8OperData, i8Data[28] / i8OperData,
+				i8Data[29] / i8OperData, i8Data[30] / i8OperData, i8Data[31] / i8OperData);
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m256iData = _mm256_max_epi8(m256iData, m256iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m256iData = _mm256_min_epi8(m256iData, m256iOper);
 			break;
 		case OPER_SWAP: //Not needed for the int8_t.
@@ -3609,14 +3565,13 @@ namespace HEXCTRL::INTERNAL::simd {
 			m256iData = _mm256_xor_si256(m256iData, _mm256_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (i8Oper < 1) { return; }
-			m256iData = (i8Oper >= 8) ? _mm256_setzero_si256()
-				: _mm256_and_si256(_mm256_slli_epi16(m256iData, i8Oper), _mm256_set1_epi8(static_cast<char>(0xFFU << i8Oper)));
+			if (i8OperData < 1) { return; }
+			m256iData = (i8OperData >= 8) ? _mm256_setzero_si256()
+				: _mm256_and_si256(_mm256_slli_epi16(m256iData, i8OperData), _mm256_set1_epi8(static_cast<char>(0xFFU << i8OperData)));
 			break;
-		case OPER_SHR:
-		{
-			if (i8Oper < 1) { return; }
-			const auto iBitsShift = (i8Oper >= 8) ? 7 : i8Oper;
+		case OPER_SHR: {
+			if (i8OperData < 1) { return; }
+			const auto iBitsShift = (i8OperData >= 8) ? 7 : i8OperData;
 			//High bytes of each 16-bit word: arithmetic shift right by s, keep high byte.
 			const auto m256iHi = _mm256_and_si256(_mm256_srai_epi16(m256iData, iBitsShift),
 				_mm256_set1_epi16(static_cast<short>(0xFF00)));
@@ -3624,32 +3579,29 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m256iLo = _mm256_and_si256(_mm256_srai_epi16(_mm256_slli_epi16(m256iData, 8), 8 + iBitsShift),
 				_mm256_set1_epi16(0x00FF));
 			m256iData = _mm256_or_si256(m256iHi, m256iLo);
+			break;
 		}
-		break;
-		case OPER_ROTL:
-		{
-			const auto iBitsShift = static_cast<int>(static_cast<std::uint8_t>(i8Oper) & 7U);
+		case OPER_ROTL: {
+			const auto iBitsShift = static_cast<int>(static_cast<std::uint8_t>(i8OperData) & 7U);
 			if (iBitsShift == 0) { return; }
 			const auto m256iLo = _mm256_and_si256(_mm256_slli_epi16(m256iData, iBitsShift),
 				_mm256_set1_epi8(static_cast<char>(0xFFU << iBitsShift)));
 			const auto m256iHi = _mm256_and_si256(_mm256_srli_epi16(m256iData, 8 - iBitsShift),
 				_mm256_set1_epi8(static_cast<char>(0xFFU >> (8 - iBitsShift))));
 			m256iData = _mm256_or_si256(m256iLo, m256iHi);
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const int iBitsShift = static_cast<int>(static_cast<std::uint8_t>(i8Oper) & 7U);
+		case OPER_ROTR: {
+			const int iBitsShift = static_cast<int>(static_cast<std::uint8_t>(i8OperData) & 7U);
 			if (iBitsShift == 0) { return; }
 			const auto m256iHi = _mm256_and_si256(_mm256_srli_epi16(m256iData, iBitsShift),
 				_mm256_set1_epi8(static_cast<char>(0xFFU >> iBitsShift)));
 			const auto m256iLo = _mm256_and_si256(_mm256_slli_epi16(m256iData, 8 - iBitsShift),
 				_mm256_set1_epi8(static_cast<char>(0xFFU << (8 - iBitsShift))));
 			m256iData = _mm256_or_si256(m256iHi, m256iLo);
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m256iLUT = _mm256_setr_epi8(
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF,
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
@@ -3658,8 +3610,8 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m256iHiNib = _mm256_and_si256(_mm256_srli_epi16(m256iData, 4), m256iMask);
 			m256iData = _mm256_or_si256(_mm256_slli_epi16(_mm256_shuffle_epi8(m256iLUT, m256iLoNib), 4),
 				_mm256_shuffle_epi8(m256iLUT, m256iHiNib));
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported int8_t operation.");
 			return;
@@ -3668,14 +3620,13 @@ namespace HEXCTRL::INTERNAL::simd {
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(pData), m256iData);
 	}
 
-	void OperVec256_u8(std::byte* pData, const HEXMODIFY& hms) {
-		assert(!hms.spnData.empty());
+	void OperVec256_u8(std::byte* pData, const HEXMODIFY& hm) {
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		const auto u8Oper = *reinterpret_cast<const std::uint8_t*>(hms.spnData.data());
+		const auto u8Oper = ut::LoadOperData<std::uint8_t>(hm);
 		const auto m256iOper = _mm256_set1_epi8(static_cast<char>(u8Oper));
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3684,15 +3635,13 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_SUB:
 			m256iData = _mm256_sub_epi8(m256iData, m256iOper);
 			break;
-		case OPER_MUL:
-		{
+		case OPER_MUL: {
 			const auto m256iEven = _mm256_mullo_epi16(m256iData, m256iOper);
 			const auto m256iOdd = _mm256_mullo_epi16(_mm256_srli_epi16(m256iData, 8), _mm256_srli_epi16(m256iOper, 8));
 			m256iData = _mm256_or_si256(_mm256_slli_epi16(m256iOdd, 8), _mm256_srli_epi16(_mm256_slli_epi16(m256iEven, 8), 8));
+			break;
 		}
-		break;
-		case OPER_DIV:
-		{
+		case OPER_DIV: {
 			if (u8Oper == 0) { return; }
 			alignas(32) std::uint8_t u8Data[32];
 			_mm256_store_si256(reinterpret_cast<__m256i*>(u8Data), m256iData);
@@ -3705,12 +3654,12 @@ namespace HEXCTRL::INTERNAL::simd {
 				u8Data[23] / u8Oper, u8Data[24] / u8Oper, u8Data[25] / u8Oper, u8Data[26] / u8Oper,
 				u8Data[27] / u8Oper, u8Data[28] / u8Oper, u8Data[29] / u8Oper, u8Data[30] / u8Oper,
 				u8Data[31] / u8Oper);
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m256iData = _mm256_max_epu8(m256iData, m256iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m256iData = _mm256_min_epu8(m256iData, m256iOper);
 			break;
 		case OPER_SWAP: //Not needed for the uint8_t.
@@ -3729,16 +3678,15 @@ namespace HEXCTRL::INTERNAL::simd {
 			break;
 		case OPER_SHL:
 			if (u8Oper < 1) { return; }
-			m256iData = _mm256_and_si256(_mm256_slli_epi16(m256iData, u8Oper),
-				_mm256_set1_epi8(static_cast<char>(0xFFU << u8Oper)));
+			m256iData = (u8Oper >= 8) ? _mm256_setzero_si256()
+				: _mm256_and_si256(_mm256_slli_epi16(m256iData, u8Oper), _mm256_set1_epi8(static_cast<char>(0xFFU << u8Oper)));
 			break;
 		case OPER_SHR:
 			if (u8Oper < 1) { return; }
 			m256iData = _mm256_and_si256(_mm256_srli_epi16(m256iData, u8Oper),
 				_mm256_set1_epi8(static_cast<char>(0xFFU >> u8Oper)));
 			break;
-		case OPER_ROTL:
-		{
+		case OPER_ROTL: {
 			const int iBitsShift = static_cast<int>(u8Oper & 7U);
 			if (iBitsShift == 0) { return; }
 			const auto m256iLo = _mm256_and_si256(_mm256_slli_epi16(m256iData, iBitsShift),
@@ -3746,10 +3694,9 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m256iHi = _mm256_and_si256(_mm256_srli_epi16(m256iData, 8 - iBitsShift),
 				_mm256_set1_epi8(static_cast<char>(0xFFU >> (8 - iBitsShift))));
 			m256iData = _mm256_or_si256(m256iLo, m256iHi);
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
+		case OPER_ROTR: {
 			const int iBitsShift = static_cast<int>(u8Oper & 7U);
 			if (iBitsShift == 0) { return; }
 			const auto m256iHi = _mm256_and_si256(_mm256_srli_epi16(m256iData, iBitsShift),
@@ -3757,10 +3704,9 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m256iLo = _mm256_and_si256(_mm256_slli_epi16(m256iData, 8 - iBitsShift),
 				_mm256_set1_epi8(static_cast<char>(0xFFU << (8 - iBitsShift))));
 			m256iData = _mm256_or_si256(m256iHi, m256iLo);
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m256iLUT = _mm256_setr_epi8(
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF,
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
@@ -3769,8 +3715,8 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m256iHiNib = _mm256_and_si256(_mm256_srli_epi16(m256iData, 4), m256iMask);
 			m256iData = _mm256_or_si256(_mm256_slli_epi16(_mm256_shuffle_epi8(m256iLUT, m256iLoNib), 4),
 				_mm256_shuffle_epi8(m256iLUT, m256iHiNib));
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported uint8_t operation.");
 			return;
@@ -3779,18 +3725,17 @@ namespace HEXCTRL::INTERNAL::simd {
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(pData), m256iData);
 	}
 
-	void OperVec256_i16(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::int16_t));
+	void OperVec256_i16(std::byte* pData, const HEXMODIFY& hm) {
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m256iData = ByteSwapVec<std::int16_t>(m256iData);
 		}
 
-		const auto i16Oper = *reinterpret_cast<const std::int16_t*>(hms.spnData.data());
-		const auto m256iOper = _mm256_set1_epi16(i16Oper);
+		const auto i16OperData = ut::LoadOperData<std::int16_t>(hm);
+		const auto m256iOper = _mm256_set1_epi16(i16OperData);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3802,22 +3747,21 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_MUL:
 			m256iData = _mm256_mullo_epi16(m256iData, m256iOper);
 			break;
-		case OPER_DIV:
-		{
-			if (i16Oper == 0) { return; }
+		case OPER_DIV: {
+			if (i16OperData == 0) { return; }
 			alignas(32) std::int16_t i16Data[16];
 			_mm256_store_si256(reinterpret_cast<__m256i*>(i16Data), m256iData);
-			m256iData = _mm256_setr_epi16(i16Data[0] / i16Oper, i16Data[1] / i16Oper, i16Data[2] / i16Oper,
-				i16Data[3] / i16Oper, i16Data[4] / i16Oper, i16Data[5] / i16Oper, i16Data[6] / i16Oper,
-				i16Data[7] / i16Oper, i16Data[8] / i16Oper, i16Data[9] / i16Oper, i16Data[10] / i16Oper,
-				i16Data[11] / i16Oper, i16Data[12] / i16Oper, i16Data[13] / i16Oper, i16Data[14] / i16Oper,
-				i16Data[15] / i16Oper);
+			m256iData = _mm256_setr_epi16(i16Data[0] / i16OperData, i16Data[1] / i16OperData, i16Data[2] / i16OperData,
+				i16Data[3] / i16OperData, i16Data[4] / i16OperData, i16Data[5] / i16OperData, i16Data[6] / i16OperData,
+				i16Data[7] / i16OperData, i16Data[8] / i16OperData, i16Data[9] / i16OperData, i16Data[10] / i16OperData,
+				i16Data[11] / i16OperData, i16Data[12] / i16OperData, i16Data[13] / i16OperData, i16Data[14] / i16OperData,
+				i16Data[15] / i16OperData);
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m256iData = _mm256_max_epi16(m256iData, m256iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m256iData = _mm256_min_epi16(m256iData, m256iOper);
 			break;
 		case OPER_SWAP:
@@ -3836,29 +3780,26 @@ namespace HEXCTRL::INTERNAL::simd {
 			m256iData = _mm256_xor_si256(m256iData, _mm256_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (i16Oper < 1) { return; }
-			m256iData = _mm256_slli_epi16(m256iData, i16Oper);
+			if (i16OperData < 1) { return; }
+			m256iData = _mm256_slli_epi16(m256iData, i16OperData);
 			break;
 		case OPER_SHR:
-			if (i16Oper < 1) { return; }
-			m256iData = _mm256_srai_epi16(m256iData, i16Oper); //Arithmetic shift.
+			if (i16OperData < 1) { return; }
+			m256iData = _mm256_srai_epi16(m256iData, i16OperData); //Arithmetic shift.
 			break;
-		case OPER_ROTL:
-		{
-			const int iBitsShift = static_cast<int>(static_cast<std::uint16_t>(i16Oper) & 15U);
+		case OPER_ROTL: {
+			const int iBitsShift = static_cast<int>(static_cast<std::uint16_t>(i16OperData) & 15U);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_slli_epi16(m256iData, iBitsShift), _mm256_srli_epi16(m256iData, 16 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const int iBitsShift = static_cast<int>(static_cast<std::uint16_t>(i16Oper) & 15U);
+		case OPER_ROTR: {
+			const int iBitsShift = static_cast<int>(static_cast<std::uint16_t>(i16OperData) & 15U);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_srli_epi16(m256iData, iBitsShift), _mm256_slli_epi16(m256iData, 16 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m256iLUT = _mm256_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF,
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m256iMask = _mm256_set1_epi8(0x0F);
@@ -3869,32 +3810,31 @@ namespace HEXCTRL::INTERNAL::simd {
 				_mm256_shuffle_epi8(m256iLUT, m256iHiNib));
 			//Reverse byte order within each 16-bit lane.
 			m256iData = ByteSwapVec<std::int16_t>(m256iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported int16_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m256iData = ByteSwapVec<std::int16_t>(m256iData);
 		}
 
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(pData), m256iData);
 	}
 
-	void OperVec256_u16(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::uint16_t));
+	void OperVec256_u16(std::byte* pData, const HEXMODIFY& hm) {
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m256iData = ByteSwapVec<std::uint16_t>(m256iData);
 		}
 
-		const auto u16Oper = *reinterpret_cast<const std::uint16_t*>(hms.spnData.data());
-		const auto m256iOper = _mm256_set1_epi16(static_cast<short>(u16Oper));
+		const auto u16OperData = ut::LoadOperData<std::uint16_t>(hm);
+		const auto m256iOper = _mm256_set1_epi16(static_cast<short>(u16OperData));
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -3906,22 +3846,21 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_MUL:
 			m256iData = _mm256_mullo_epi16(m256iData, m256iOper);
 			break;
-		case OPER_DIV:
-		{
-			if (u16Oper == 0) { return; }
+		case OPER_DIV: {
+			if (u16OperData == 0) { return; }
 			alignas(32) std::uint16_t u16Data[16];
 			_mm256_store_si256(reinterpret_cast<__m256i*>(u16Data), m256iData);
-			m256iData = _mm256_setr_epi16(u16Data[0] / u16Oper, u16Data[1] / u16Oper, u16Data[2] / u16Oper,
-				u16Data[3] / u16Oper, u16Data[4] / u16Oper, u16Data[5] / u16Oper, u16Data[6] / u16Oper,
-				u16Data[7] / u16Oper, u16Data[8] / u16Oper, u16Data[9] / u16Oper, u16Data[10] / u16Oper,
-				u16Data[11] / u16Oper, u16Data[12] / u16Oper, u16Data[13] / u16Oper, u16Data[14] / u16Oper,
-				u16Data[15] / u16Oper);
+			m256iData = _mm256_setr_epi16(u16Data[0] / u16OperData, u16Data[1] / u16OperData, u16Data[2] / u16OperData,
+				u16Data[3] / u16OperData, u16Data[4] / u16OperData, u16Data[5] / u16OperData, u16Data[6] / u16OperData,
+				u16Data[7] / u16OperData, u16Data[8] / u16OperData, u16Data[9] / u16OperData, u16Data[10] / u16OperData,
+				u16Data[11] / u16OperData, u16Data[12] / u16OperData, u16Data[13] / u16OperData, u16Data[14] / u16OperData,
+				u16Data[15] / u16OperData);
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m256iData = _mm256_max_epu16(m256iData, m256iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m256iData = _mm256_min_epu16(m256iData, m256iOper);
 			break;
 		case OPER_SWAP:
@@ -3940,29 +3879,26 @@ namespace HEXCTRL::INTERNAL::simd {
 			m256iData = _mm256_xor_si256(m256iData, _mm256_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (u16Oper < 1) { return; }
-			m256iData = _mm256_slli_epi16(m256iData, u16Oper);
+			if (u16OperData < 1) { return; }
+			m256iData = _mm256_slli_epi16(m256iData, u16OperData);
 			break;
 		case OPER_SHR:
-			if (u16Oper < 1) { return; }
-			m256iData = _mm256_srli_epi16(m256iData, u16Oper); //Logical shift.
+			if (u16OperData < 1) { return; }
+			m256iData = _mm256_srli_epi16(m256iData, u16OperData); //Logical shift.
 			break;
-		case OPER_ROTL:
-		{
-			const int iBitsShift = static_cast<int>(u16Oper & 15U);
+		case OPER_ROTL: {
+			const int iBitsShift = static_cast<int>(u16OperData & 15U);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_slli_epi16(m256iData, iBitsShift), _mm256_srli_epi16(m256iData, 16 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const int iBitsShift = static_cast<int>(u16Oper & 15U);
+		case OPER_ROTR: {
+			const int iBitsShift = static_cast<int>(u16OperData & 15U);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_srli_epi16(m256iData, iBitsShift), _mm256_slli_epi16(m256iData, 16 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m256iLUT = _mm256_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF,
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m256iMask = _mm256_set1_epi8(0x0F);
@@ -3973,32 +3909,31 @@ namespace HEXCTRL::INTERNAL::simd {
 				_mm256_shuffle_epi8(m256iLUT, m256iHiNib));
 			//Reverse byte order within each 16-bit lane.
 			m256iData = ByteSwapVec<std::uint16_t>(m256iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported uint16_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m256iData = ByteSwapVec<std::uint16_t>(m256iData);
 		}
 
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(pData), m256iData);
 	}
 
-	void OperVec256_i32(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::int32_t));
+	void OperVec256_i32(std::byte* pData, const HEXMODIFY& hm) {
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m256iData = ByteSwapVec<std::int32_t>(m256iData);
 		}
 
-		const auto i32Oper = *reinterpret_cast<const std::int32_t*>(hms.spnData.data());
-		const auto m256iOper = _mm256_set1_epi32(i32Oper);
+		const auto i32OperData = ut::LoadOperData<std::int32_t>(hm);
+		const auto m256iOper = _mm256_set1_epi32(i32OperData);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -4010,20 +3945,19 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_MUL:
 			m256iData = _mm256_mullo_epi32(m256iData, m256iOper);
 			break;
-		case OPER_DIV:
-		{
-			if (i32Oper == 0) { return; }
+		case OPER_DIV: {
+			if (i32OperData == 0) { return; }
 			alignas(32) std::int32_t i32Data[8];
 			_mm256_store_si256(reinterpret_cast<__m256i*>(i32Data), m256iData);
-			m256iData = _mm256_setr_epi32(i32Data[0] / i32Oper, i32Data[1] / i32Oper, i32Data[2] / i32Oper,
-				i32Data[3] / i32Oper, i32Data[4] / i32Oper, i32Data[5] / i32Oper, i32Data[6] / i32Oper,
-				i32Data[7] / i32Oper);
+			m256iData = _mm256_setr_epi32(i32Data[0] / i32OperData, i32Data[1] / i32OperData, i32Data[2] / i32OperData,
+				i32Data[3] / i32OperData, i32Data[4] / i32OperData, i32Data[5] / i32OperData, i32Data[6] / i32OperData,
+				i32Data[7] / i32OperData);
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m256iData = _mm256_max_epi32(m256iData, m256iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m256iData = _mm256_min_epi32(m256iData, m256iOper);
 			break;
 		case OPER_SWAP:
@@ -4042,29 +3976,26 @@ namespace HEXCTRL::INTERNAL::simd {
 			m256iData = _mm256_xor_si256(m256iData, _mm256_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (i32Oper < 1) { return; }
-			m256iData = _mm256_slli_epi32(m256iData, i32Oper);
+			if (i32OperData < 1) { return; }
+			m256iData = _mm256_slli_epi32(m256iData, i32OperData);
 			break;
 		case OPER_SHR:
-			if (i32Oper < 1) { return; }
-			m256iData = _mm256_srai_epi32(m256iData, i32Oper); //Arithmetic shift.
+			if (i32OperData < 1) { return; }
+			m256iData = _mm256_srai_epi32(m256iData, i32OperData); //Arithmetic shift.
 			break;
-		case OPER_ROTL:
-		{
-			const int iBitsShift = static_cast<int>(static_cast<std::uint32_t>(i32Oper) & 31U);
+		case OPER_ROTL: {
+			const int iBitsShift = static_cast<int>(static_cast<std::uint32_t>(i32OperData) & 31U);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_slli_epi32(m256iData, iBitsShift), _mm256_srli_epi32(m256iData, 32 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const int iBitsShift = static_cast<int>(static_cast<std::uint32_t>(i32Oper) & 31U);
+		case OPER_ROTR: {
+			const int iBitsShift = static_cast<int>(static_cast<std::uint32_t>(i32OperData) & 31U);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_srli_epi32(m256iData, iBitsShift), _mm256_slli_epi32(m256iData, 32 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m256iLUT = _mm256_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF,
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m256iMask = _mm256_set1_epi8(0x0F);
@@ -4075,32 +4006,31 @@ namespace HEXCTRL::INTERNAL::simd {
 				_mm256_shuffle_epi8(m256iLUT, m256iHiNib));
 			//Reverse byte order within each 32-bit lane.
 			m256iData = ByteSwapVec<std::int32_t>(m256iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported int32_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m256iData = ByteSwapVec<std::int32_t>(m256iData);
 		}
 
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(pData), m256iData);
 	}
 
-	void OperVec256_u32(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::uint32_t));
+	void OperVec256_u32(std::byte* pData, const HEXMODIFY& hm) {
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m256iData = ByteSwapVec<std::uint32_t>(m256iData);
 		}
 
-		const auto u32Oper = *reinterpret_cast<const std::uint32_t*>(hms.spnData.data());
-		const auto m256iOper = _mm256_set1_epi32(static_cast<int>(u32Oper));
+		const auto u32OperData = ut::LoadOperData<std::uint32_t>(hm);
+		const auto m256iOper = _mm256_set1_epi32(static_cast<int>(u32OperData));
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -4112,21 +4042,20 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_MUL:
 			m256iData = _mm256_mullo_epi32(m256iData, m256iOper);
 			break;
-		case OPER_DIV:
-		{
-			if (u32Oper == 0) { return; }
+		case OPER_DIV: {
+			if (u32OperData == 0) { return; }
 			alignas(32) std::uint32_t u32Data[8];
 			_mm256_store_si256(reinterpret_cast<__m256i*>(u32Data), m256iData);
-			m256iData = _mm256_setr_epi32(static_cast<int>(u32Data[0] / u32Oper), static_cast<int>(u32Data[1] / u32Oper),
-				static_cast<int>(u32Data[2] / u32Oper), static_cast<int>(u32Data[3] / u32Oper),
-				static_cast<int>(u32Data[4] / u32Oper), static_cast<int>(u32Data[5] / u32Oper),
-				static_cast<int>(u32Data[6] / u32Oper), static_cast<int>(u32Data[7] / u32Oper));
+			m256iData = _mm256_setr_epi32(static_cast<int>(u32Data[0] / u32OperData), static_cast<int>(u32Data[1] / u32OperData),
+				static_cast<int>(u32Data[2] / u32OperData), static_cast<int>(u32Data[3] / u32OperData),
+				static_cast<int>(u32Data[4] / u32OperData), static_cast<int>(u32Data[5] / u32OperData),
+				static_cast<int>(u32Data[6] / u32OperData), static_cast<int>(u32Data[7] / u32OperData));
+			break;
 		}
-		break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m256iData = _mm256_max_epu32(m256iData, m256iOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m256iData = _mm256_min_epu32(m256iData, m256iOper);
 			break;
 		case OPER_SWAP:
@@ -4145,29 +4074,26 @@ namespace HEXCTRL::INTERNAL::simd {
 			m256iData = _mm256_xor_si256(m256iData, _mm256_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (u32Oper < 1) { return; }
-			m256iData = _mm256_slli_epi32(m256iData, static_cast<int>(u32Oper));
+			if (u32OperData < 1) { return; }
+			m256iData = _mm256_slli_epi32(m256iData, static_cast<int>(u32OperData));
 			break;
 		case OPER_SHR:
-			if (u32Oper < 1) { return; }
-			m256iData = _mm256_srli_epi32(m256iData, static_cast<int>(u32Oper)); //Logical shift.
+			if (u32OperData < 1) { return; }
+			m256iData = _mm256_srli_epi32(m256iData, static_cast<int>(u32OperData)); //Logical shift.
 			break;
-		case OPER_ROTL:
-		{
-			const int iBitsShift = static_cast<int>(u32Oper & 31U);
+		case OPER_ROTL: {
+			const int iBitsShift = static_cast<int>(u32OperData & 31U);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_slli_epi32(m256iData, iBitsShift), _mm256_srli_epi32(m256iData, 32 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const int iBitsShift = static_cast<int>(u32Oper & 31U);
+		case OPER_ROTR: {
+			const int iBitsShift = static_cast<int>(u32OperData & 31U);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_srli_epi32(m256iData, iBitsShift), _mm256_slli_epi32(m256iData, 32 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m256iLUT = _mm256_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF,
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m256iMask = _mm256_set1_epi8(0x0F);
@@ -4178,32 +4104,31 @@ namespace HEXCTRL::INTERNAL::simd {
 				_mm256_shuffle_epi8(m256iLUT, m256iHiNib));
 			//Reverse byte order within each 32-bit lane.
 			m256iData = ByteSwapVec<std::uint32_t>(m256iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported uint32_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m256iData = ByteSwapVec<std::uint32_t>(m256iData);
 		}
 
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(pData), m256iData);
 	}
 
-	void OperVec256_i64(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::int64_t));
+	void OperVec256_i64(std::byte* pData, const HEXMODIFY& hm) {
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m256iData = ByteSwapVec<std::int64_t>(m256iData);
 		}
 
-		const auto i64Oper = *reinterpret_cast<const std::int64_t*>(hms.spnData.data());
-		const auto m256iOper = _mm256_set1_epi64x(i64Oper);
+		const auto i64OperData = ut::LoadOperData<std::int64_t>(hm);
+		const auto m256iOper = _mm256_set1_epi64x(i64OperData);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -4212,8 +4137,7 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_SUB:
 			m256iData = _mm256_sub_epi64(m256iData, m256iOper);
 			break;
-		case OPER_MUL:
-		{
+		case OPER_MUL: {
 			//Emulate _mm256_mullo_epi64: (a_lo * b_lo) + (((a_hi * b_lo) + (a_lo * b_hi)) << 32).
 			const auto m256iDataHi = _mm256_srli_epi64(m256iData, 32);
 			const auto m256iOperHi = _mm256_srli_epi64(m256iOper, 32);
@@ -4222,29 +4146,26 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m256iCross2 = _mm256_mullo_epi32(m256iData, m256iOperHi);
 			const auto m256iCross = _mm256_slli_epi64(_mm256_add_epi32(m256iCross1, m256iCross2), 32);
 			m256iData = _mm256_add_epi64(m256iProdLo, m256iCross);
+			break;
 		}
-		break;
-		case OPER_DIV:
-		{
-			if (i64Oper == 0) { return; }
+		case OPER_DIV: {
+			if (i64OperData == 0) { return; }
 			alignas(32) std::int64_t i64Data[4];
 			_mm256_store_si256(reinterpret_cast<__m256i*>(i64Data), m256iData);
-			m256iData = _mm256_setr_epi64x(i64Data[0] / i64Oper, i64Data[1] / i64Oper,
-				i64Data[2] / i64Oper, i64Data[3] / i64Oper);
+			m256iData = _mm256_setr_epi64x(i64Data[0] / i64OperData, i64Data[1] / i64OperData,
+				i64Data[2] / i64OperData, i64Data[3] / i64OperData);
+			break;
 		}
-		break;
-		case OPER_MIN:
-		{
+		case OPER_CLAMP_MIN: {
 			const auto m256iMask = _mm256_cmpgt_epi64(m256iData, m256iOper);
 			m256iData = _mm256_blendv_epi8(m256iOper, m256iData, m256iMask);
+			break;
 		}
-		break;
-		case OPER_MAX:
-		{
+		case OPER_CLAMP_MAX: {
 			const auto m256iMask = _mm256_cmpgt_epi64(m256iOper, m256iData);
 			m256iData = _mm256_blendv_epi8(m256iOper, m256iData, m256iMask);
+			break;
 		}
-		break;
 		case OPER_SWAP:
 			m256iData = ByteSwapVec<std::int64_t>(m256iData);
 			break;
@@ -4261,35 +4182,31 @@ namespace HEXCTRL::INTERNAL::simd {
 			m256iData = _mm256_xor_si256(m256iData, _mm256_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (i64Oper < 1) { return; }
-			m256iData = _mm256_slli_epi64(m256iData, static_cast<int>(i64Oper));
+			if (i64OperData < 1) { return; }
+			m256iData = _mm256_slli_epi64(m256iData, static_cast<int>(i64OperData));
 			break;
-		case OPER_SHR:
-		{
-			if (i64Oper < 1) { return; }
-			const int iBitsShift = static_cast<int>(i64Oper);
+		case OPER_SHR: {
+			if (i64OperData < 1) { return; }
+			const int iBitsShift = (i64OperData >= 64) ? 63 : static_cast<int>(i64OperData);
 			const auto m256iSign = _mm256_cmpgt_epi64(_mm256_setzero_si256(), m256iData);
 			const auto m256iLogical = _mm256_srli_epi64(m256iData, iBitsShift);
 			const auto m256iSignFill = _mm256_slli_epi64(m256iSign, 64 - iBitsShift);
 			m256iData = _mm256_or_si256(m256iLogical, m256iSignFill);
+			break;
 		}
-		break;
-		case OPER_ROTL:
-		{
-			const int iBitsShift = static_cast<int>(static_cast<std::uint64_t>(i64Oper) & 63ULL);
+		case OPER_ROTL: {
+			const int iBitsShift = static_cast<int>(static_cast<std::uint64_t>(i64OperData) & 63ULL);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_slli_epi64(m256iData, iBitsShift), _mm256_srli_epi64(m256iData, 64 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const int iBitsShift = static_cast<int>(static_cast<std::uint64_t>(i64Oper) & 63ULL);
+		case OPER_ROTR: {
+			const int iBitsShift = static_cast<int>(static_cast<std::uint64_t>(i64OperData) & 63ULL);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_srli_epi64(m256iData, iBitsShift), _mm256_slli_epi64(m256iData, 64 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m256iLUT = _mm256_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF,
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m256iMask = _mm256_set1_epi8(0x0F);
@@ -4300,32 +4217,31 @@ namespace HEXCTRL::INTERNAL::simd {
 				_mm256_shuffle_epi8(m256iLUT, m256iHiNib));
 			//Reverse byte order within each 64-bit lane.
 			m256iData = ByteSwapVec<std::int64_t>(m256iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported int64_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m256iData = ByteSwapVec<std::int64_t>(m256iData);
 		}
 
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(pData), m256iData);
 	}
 
-	void OperVec256_u64(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(std::uint64_t));
+	void OperVec256_u64(std::byte* pData, const HEXMODIFY& hm) {
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m256iData = ByteSwapVec<std::uint64_t>(m256iData);
 		}
 
-		const auto u64Oper = *reinterpret_cast<const std::uint64_t*>(hms.spnData.data());
-		const auto m256iOper = _mm256_set1_epi64x(static_cast<long long>(u64Oper));
+		const auto u64OperData = ut::LoadOperData<std::uint64_t>(hm);
+		const auto m256iOper = _mm256_set1_epi64x(static_cast<long long>(u64OperData));
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -4334,8 +4250,7 @@ namespace HEXCTRL::INTERNAL::simd {
 		case OPER_SUB:
 			m256iData = _mm256_sub_epi64(m256iData, m256iOper);
 			break;
-		case OPER_MUL:
-		{
+		case OPER_MUL: {
 			//Emulate _mm256_mullo_epi64: (a_lo * b_lo) + (((a_hi * b_lo) + (a_lo * b_hi)) << 32).
 			const auto m256iDataHi = _mm256_srli_epi64(m256iData, 32);
 			const auto m256iOperHi = _mm256_srli_epi64(m256iOper, 32);
@@ -4344,35 +4259,32 @@ namespace HEXCTRL::INTERNAL::simd {
 			const auto m256iCross2 = _mm256_mullo_epi32(m256iData, m256iOperHi);
 			const auto m256iCross = _mm256_slli_epi64(_mm256_add_epi32(m256iCross1, m256iCross2), 32);
 			m256iData = _mm256_add_epi64(m256iProdLo, m256iCross);
+			break;
 		}
-		break;
-		case OPER_DIV:
-		{
-			if (u64Oper == 0) { return; }
+		case OPER_DIV: {
+			if (u64OperData == 0) { return; }
 			alignas(32) std::uint64_t u64Data[4];
 			_mm256_store_si256(reinterpret_cast<__m256i*>(u64Data), m256iData);
-			m256iData = _mm256_setr_epi64x(static_cast<long long>(u64Data[0] / u64Oper), static_cast<long long>(u64Data[1] / u64Oper),
-				static_cast<long long>(u64Data[2] / u64Oper), static_cast<long long>(u64Data[3] / u64Oper));
+			m256iData = _mm256_setr_epi64x(static_cast<long long>(u64Data[0] / u64OperData), static_cast<long long>(u64Data[1] / u64OperData),
+				static_cast<long long>(u64Data[2] / u64OperData), static_cast<long long>(u64Data[3] / u64OperData));
+			break;
 		}
-		break;
-		case OPER_MIN:
-		{
+		case OPER_CLAMP_MIN: {
 			const auto m256iSignBit = _mm256_set1_epi64x(static_cast<long long>(0x8000000000000000ULL));
 			const auto m256iDataFlip = _mm256_xor_si256(m256iData, m256iSignBit);
 			const auto m256iOperFlip = _mm256_xor_si256(m256iOper, m256iSignBit);
 			const auto m256iMask = _mm256_cmpgt_epi64(m256iDataFlip, m256iOperFlip);
 			m256iData = _mm256_blendv_epi8(m256iOper, m256iData, m256iMask);
+			break;
 		}
-		break;
-		case OPER_MAX:
-		{
+		case OPER_CLAMP_MAX: {
 			const auto m256iSignBit = _mm256_set1_epi64x(static_cast<long long>(0x8000000000000000ULL));
 			const auto m256iDataFlip = _mm256_xor_si256(m256iData, m256iSignBit);
 			const auto m256iOperFlip = _mm256_xor_si256(m256iOper, m256iSignBit);
 			const auto m256iMask = _mm256_cmpgt_epi64(m256iOperFlip, m256iDataFlip);
 			m256iData = _mm256_blendv_epi8(m256iOper, m256iData, m256iMask);
+			break;
 		}
-		break;
 		case OPER_SWAP:
 			m256iData = ByteSwapVec<std::uint64_t>(m256iData);
 			break;
@@ -4389,29 +4301,26 @@ namespace HEXCTRL::INTERNAL::simd {
 			m256iData = _mm256_xor_si256(m256iData, _mm256_set1_epi8(-1));
 			break;
 		case OPER_SHL:
-			if (u64Oper < 1) { return; }
-			m256iData = _mm256_slli_epi64(m256iData, static_cast<int>(u64Oper));
+			if (u64OperData < 1) { return; }
+			m256iData = _mm256_slli_epi64(m256iData, static_cast<int>(u64OperData));
 			break;
 		case OPER_SHR:
-			if (u64Oper < 1) { return; }
-			m256iData = _mm256_srli_epi64(m256iData, static_cast<int>(u64Oper)); //Logical shift.
+			if (u64OperData < 1) { return; }
+			m256iData = _mm256_srli_epi64(m256iData, static_cast<int>(u64OperData)); //Logical shift.
 			break;
-		case OPER_ROTL:
-		{
-			const int iBitsShift = static_cast<int>(u64Oper & 63ULL);
+		case OPER_ROTL: {
+			const int iBitsShift = static_cast<int>(u64OperData & 63ULL);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_slli_epi64(m256iData, iBitsShift), _mm256_srli_epi64(m256iData, 64 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_ROTR:
-		{
-			const int iBitsShift = static_cast<int>(u64Oper & 63ULL);
+		case OPER_ROTR: {
+			const int iBitsShift = static_cast<int>(u64OperData & 63ULL);
 			if (iBitsShift == 0) { return; }
 			m256iData = _mm256_or_si256(_mm256_srli_epi64(m256iData, iBitsShift), _mm256_slli_epi64(m256iData, 64 - iBitsShift));
+			break;
 		}
-		break;
-		case OPER_BITREV:
-		{
+		case OPER_BITREV: {
 			const auto m256iLUT = _mm256_setr_epi8(0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF,
 				0x0, 0x8, 0x4, 0xC, 0x2, 0xA, 0x6, 0xE, 0x1, 0x9, 0x5, 0xD, 0x3, 0xB, 0x7, 0xF);
 			const auto m256iMask = _mm256_set1_epi8(0x0F);
@@ -4422,38 +4331,36 @@ namespace HEXCTRL::INTERNAL::simd {
 				_mm256_shuffle_epi8(m256iLUT, m256iHiNib));
 			//Reverse byte order within each 64-bit lane.
 			m256iData = ByteSwapVec<std::uint64_t>(m256iData);
+			break;
 		}
-		break;
 		default:
 			ut::DBG_REPORT(L"Unsupported uint64_t operation.");
 			return;
 		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m256iData = ByteSwapVec<std::uint64_t>(m256iData);
 		}
 
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(pData), m256iData);
 	}
 
-	void OperVec256_f(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(float));
-
+	void OperVec256_f(std::byte* pData, const HEXMODIFY& hm) {
 		//Loading with integrals to avoid strict aliasing and alignment UB for floats.
 		//Then casting to floats with _mm256_castsi256_ps, which is a no-op.
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m256iData = ByteSwapVec<std::uint32_t>(m256iData);
 		}
 		auto m256Data = _mm256_castsi256_ps(m256iData);
 
-		const auto flOper = ut::LoadUnaligned<float>(hms.spnData.data());
-		if (!std::isfinite(flOper)) { return; }
+		const auto flOperData = ut::LoadOperData<float>(hm);
+		if (!std::isfinite(flOperData)) { return; }
 
-		const auto m256Oper = _mm256_set1_ps(flOper);
+		const auto m256Oper = _mm256_set1_ps(flOperData);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -4466,13 +4373,13 @@ namespace HEXCTRL::INTERNAL::simd {
 			m256Data = _mm256_mul_ps(m256Data, m256Oper);
 			break;
 		case OPER_DIV:
-			if (flOper == 0.F) { return; }
+			if (flOperData == 0.F) { return; }
 			m256Data = _mm256_div_ps(m256Data, m256Oper);
 			break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m256Data = _mm256_max_ps(m256Data, m256Oper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m256Data = _mm256_min_ps(m256Data, m256Oper);
 			break;
 		case OPER_SWAP:
@@ -4484,31 +4391,29 @@ namespace HEXCTRL::INTERNAL::simd {
 		}
 
 		m256iData = _mm256_castps_si256(m256Data); //No-op.
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m256iData = ByteSwapVec<std::uint32_t>(m256iData);
 		}
 
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(pData), m256iData);
 	}
 
-	void OperVec256_d(std::byte* pData, const HEXMODIFY& hms) {
-		assert(hms.spnData.size() >= sizeof(double));
-
+	void OperVec256_d(std::byte* pData, const HEXMODIFY& hm) {
 		//Loading with integrals to avoid strict aliasing and alignment UB for doubles.
 		//Then casting to doubles with _mm256_castsi256_pd, which is a no-op.
 		auto m256iData = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(pData));
-		if (hms.fBigEndian) {
+		if (hm.fBigEndian) {
 			m256iData = ByteSwapVec<std::uint64_t>(m256iData);
 		}
 		auto m256dData = _mm256_castsi256_pd(m256iData);
 
-		const auto dblOper = ut::LoadUnaligned<double>(hms.spnData.data());
-		if (!std::isfinite(dblOper)) { return; }
+		const auto dblOperData = ut::LoadOperData<double>(hm);
+		if (!std::isfinite(dblOperData)) { return; }
 
-		const auto m256dOper = _mm256_set1_pd(dblOper);
+		const auto m256dOper = _mm256_set1_pd(dblOperData);
 
 		using enum EHexOperMode;
-		switch (hms.eOperMode) {
+		switch (hm.eOperMode) {
 		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
 			return;
 		case OPER_ADD:
@@ -4521,13 +4426,13 @@ namespace HEXCTRL::INTERNAL::simd {
 			m256dData = _mm256_mul_pd(m256dData, m256dOper);
 			break;
 		case OPER_DIV:
-			if (dblOper == 0.) { return; }
+			if (dblOperData == 0.) { return; }
 			m256dData = _mm256_div_pd(m256dData, m256dOper);
 			break;
-		case OPER_MIN:
+		case OPER_CLAMP_MIN:
 			m256dData = _mm256_max_pd(m256dData, m256dOper);
 			break;
-		case OPER_MAX:
+		case OPER_CLAMP_MAX:
 			m256dData = _mm256_min_pd(m256dData, m256dOper);
 			break;
 		case OPER_SWAP:
@@ -4539,7 +4444,7 @@ namespace HEXCTRL::INTERNAL::simd {
 		}
 
 		m256iData = _mm256_castpd_si256(m256dData); //No-op.
-		if (hms.fBigEndian) { //Swap bytes back.
+		if (hm.fBigEndian) { //Swap bytes back.
 			m256iData = ByteSwapVec<std::uint64_t>(m256iData);
 		}
 
@@ -4547,247 +4452,175 @@ namespace HEXCTRL::INTERNAL::simd {
 	}
 
 	template<EVecType eVecType>
-	void ModifyOperVec(std::byte* pData, const HEXMODIFY& hms, [[maybe_unused]] SpanCByte) {
+	void ModifyOperVec(std::byte* pData, const HEXMODIFY& hm, [[maybe_unused]] SpanCByte) {
 		assert(pData != nullptr);
 		using enum EHexDataType;
 
 		if constexpr (eVecType == EVecType::VECTOR_128) {
-			switch (hms.eDataType) {
-			case DATA_INT8:
-				OperVec128_i8(pData, hms);
-				break;
-			case DATA_UINT8:
-				OperVec128_u8(pData, hms);
-				break;
-			case DATA_INT16:
-				OperVec128_i16(pData, hms);
-				break;
-			case DATA_UINT16:
-				OperVec128_u16(pData, hms);
-				break;
-			case DATA_INT32:
-				OperVec128_i32(pData, hms);
-				break;
-			case DATA_UINT32:
-				OperVec128_u32(pData, hms);
-				break;
-			case DATA_INT64:
-				OperVec128_i64(pData, hms);
-				break;
-			case DATA_UINT64:
-				OperVec128_u64(pData, hms);
-				break;
-			case DATA_FLOAT:
-				OperVec128_f(pData, hms);
-				break;
-			case DATA_DOUBLE:
-				OperVec128_d(pData, hms);
-				break;
-			default:
-				break;
+			switch (hm.eDataType) {
+			case DATA_INT8:   OperVec128_i8(pData, hm); break;
+			case DATA_UINT8:  OperVec128_u8(pData, hm); break;
+			case DATA_INT16:  OperVec128_i16(pData, hm); break;
+			case DATA_UINT16: OperVec128_u16(pData, hm); break;
+			case DATA_INT32:  OperVec128_i32(pData, hm); break;
+			case DATA_UINT32: OperVec128_u32(pData, hm); break;
+			case DATA_INT64:  OperVec128_i64(pData, hm); break;
+			case DATA_UINT64: OperVec128_u64(pData, hm); break;
+			case DATA_FLOAT:  OperVec128_f(pData, hm); break;
+			case DATA_DOUBLE: OperVec128_d(pData, hm); break;
+			default: break;
 			}
 		}
 		else if constexpr (eVecType == EVecType::VECTOR_256) {
-			switch (hms.eDataType) {
-			case DATA_INT8:
-				OperVec256_i8(pData, hms);
-				break;
-			case DATA_UINT8:
-				OperVec256_u8(pData, hms);
-				break;
-			case DATA_INT16:
-				OperVec256_i16(pData, hms);
-				break;
-			case DATA_UINT16:
-				OperVec256_u16(pData, hms);
-				break;
-			case DATA_INT32:
-				OperVec256_i32(pData, hms);
-				break;
-			case DATA_UINT32:
-				OperVec256_u32(pData, hms);
-				break;
-			case DATA_INT64:
-				OperVec256_i64(pData, hms);
-				break;
-			case DATA_UINT64:
-				OperVec256_u64(pData, hms);
-				break;
-			case DATA_FLOAT:
-				OperVec256_f(pData, hms);
-				break;
-			case DATA_DOUBLE:
-				OperVec256_d(pData, hms);
-				break;
-			default:
-				break;
+			switch (hm.eDataType) {
+			case DATA_INT8:   OperVec256_i8(pData, hm); break;
+			case DATA_UINT8:  OperVec256_u8(pData, hm); break;
+			case DATA_INT16:  OperVec256_i16(pData, hm); break;
+			case DATA_UINT16: OperVec256_u16(pData, hm); break;
+			case DATA_INT32:  OperVec256_i32(pData, hm); break;
+			case DATA_UINT32: OperVec256_u32(pData, hm); break;
+			case DATA_INT64:  OperVec256_i64(pData, hm); break;
+			case DATA_UINT64: OperVec256_u64(pData, hm); break;
+			case DATA_FLOAT:  OperVec256_f(pData, hm); break;
+			case DATA_DOUBLE: OperVec256_d(pData, hm); break;
+			default: break;
 			}
 		}
 	}
 #elif defined(_M_ARM64) //^^^ _M_IX86 || _M_X64 / vvv _M_ARM64
 	template<typename T>
-	void OperScalarT(T* pData, const HEXMODIFY& hms) {
+	void OperScalarT(std::byte* pData, const HEXMODIFY& hm) {
 		constexpr auto uChunksData = 16U / sizeof(T);
-		if (hms.fBigEndian) {
-			for (auto i = 0U; i < uChunksData; ++i) {
-				pData[i] = ut::ByteSwap(pData[i]);
+		const T tOperData = ut::LoadOperData<T>(hm);
+
+		using enum EHexOperMode;
+		if constexpr (std::is_floating_point_v<T>) {
+			if (hm.eOperMode != OPER_SWAP && !std::isfinite(tOperData)) {
+				return;
 			}
 		}
 
-		assert(!hms.spnData.empty());
-		const T tOper = *reinterpret_cast<const T*>(hms.spnData.data());
+		for (auto i = 0U; i < uChunksData; ++i) {
+			auto* const pElem = pData + (i * sizeof(T));
+			auto tVal = ut::LoadUnaligned<T>(pElem);
+			if constexpr (sizeof(T) > 1) {
+				if (hm.fBigEndian) {
+					tVal = ut::ByteSwap(tVal);
+				}
+			}
 
-		using enum EHexOperMode;
-		if constexpr (std::is_integral_v<T>) { //Operations only for integral types.
-			switch (hms.eOperMode) {
-			case OPER_OR:
-				for (auto i = 0U; i < uChunksData; ++i) {
-					pData[i] |= tOper;
+			if constexpr (std::is_integral_v<T>) { //Operations only for integral types.
+				switch (hm.eOperMode) {
+				case OPER_OR:
+					tVal |= tOperData;
+					break;
+				case OPER_XOR:
+					tVal ^= tOperData;
+					break;
+				case OPER_AND:
+					tVal &= tOperData;
+					break;
+				case OPER_NOT:
+					tVal = ~tVal;
+					break;
+				case OPER_SHL:
+					if (tOperData < 1) { return; }
+					tVal = (static_cast<std::make_unsigned_t<T>>(tOperData) >= sizeof(T) * 8)
+						? T { 0 } : static_cast<T>(tVal << tOperData);
+					break;
+				case OPER_SHR:
+					if (tOperData < 1) { return; }
+					if constexpr (std::is_unsigned_v<T>) {
+						tVal = (tOperData >= sizeof(T) * 8) ? T { 0 } : static_cast<T>(tVal >> tOperData);
+					}
+					else {
+						const auto iShift = (std::min)(static_cast<std::make_unsigned_t<T>>(tOperData),
+							static_cast<std::make_unsigned_t<T>>(sizeof(T) * 8 - 1));
+						tVal = static_cast<T>(tVal >> iShift);
+					}
+					break;
+				case OPER_ROTL:
+					tVal = std::rotl(static_cast<std::make_unsigned_t<T>>(tVal), static_cast<int>(tOperData));
+					break;
+				case OPER_ROTR:
+					tVal = std::rotr(static_cast<std::make_unsigned_t<T>>(tVal), static_cast<int>(tOperData));
+					break;
+				case OPER_BITREV:
+					tVal = ut::BitReverse(tVal);
+					break;
+				default:
+					break;
+				}
+			}
+
+			switch (hm.eOperMode) { //Operations for integral and floating types.
+			case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
+				return;
+			case OPER_ADD:
+				tVal += tOperData;
+				break;
+			case OPER_SUB:
+				tVal -= tOperData;
+				break;
+			case OPER_MUL:
+				tVal *= tOperData;
+				break;
+			case OPER_DIV:
+				if (tOperData == T { 0 }) { return; }
+				tVal /= tOperData;
+				break;
+			case OPER_CLAMP_MIN:
+				if constexpr (std::is_floating_point_v<T>) {
+					tVal = std::fmax(tVal, tOperData);
+				}
+				else {
+					tVal = (std::max)(tVal, tOperData);
 				}
 				break;
-			case OPER_XOR:
-				for (auto i = 0U; i < uChunksData; ++i) {
-					pData[i] ^= tOper;
+			case OPER_CLAMP_MAX:
+				if constexpr (std::is_floating_point_v<T>) {
+					tVal = std::fmin(tVal, tOperData);
+				}
+				else {
+					tVal = (std::min)(tVal, tOperData);
 				}
 				break;
-			case OPER_AND:
-				for (auto i = 0U; i < uChunksData; ++i) {
-					pData[i] &= tOper;
-				}
-				break;
-			case OPER_NOT:
-				for (auto i = 0U; i < uChunksData; ++i) {
-					pData[i] = ~pData[i];
-				}
-				break;
-			case OPER_SHL:
-				for (auto i = 0U; i < uChunksData; ++i) {
-					pData[i] <<= tOper;
-				}
-				break;
-			case OPER_SHR:
-				for (auto i = 0U; i < uChunksData; ++i) {
-					pData[i] >>= tOper;
-				}
-				break;
-			case OPER_ROTL:
-				for (auto i = 0U; i < uChunksData; ++i) {
-					pData[i] = std::rotl(static_cast<std::make_unsigned_t<T>>(pData[i]), static_cast<const int>(tOper));
-				}
-				break;
-			case OPER_ROTR:
-				for (auto i = 0U; i < uChunksData; ++i) {
-					pData[i] = std::rotr(static_cast<std::make_unsigned_t<T>>(pData[i]), static_cast<const int>(tOper));
-				}
-				break;
-			case OPER_BITREV:
-				for (auto i = 0U; i < uChunksData; ++i) {
-					pData[i] = ut::BitReverse(pData[i]);
+			case OPER_SWAP:
+				if constexpr (sizeof(T) > 1) {
+					tVal = ut::ByteSwap(tVal);
 				}
 				break;
 			default:
 				break;
 			}
-		}
 
-		switch (hms.eOperMode) { //Operations for integral and floating types.
-		case OPER_ASSIGN: //Implemented as MODIFY_REPEAT.
-			break;
-		case OPER_ADD:
-			for (auto i = 0U; i < uChunksData; ++i) {
-				pData[i] += tOper;
-			}
-			break;
-		case OPER_SUB:
-			for (auto i = 0U; i < uChunksData; ++i) {
-				pData[i] -= tOper;
-			}
-			break;
-		case OPER_MUL:
-			for (auto i = 0U; i < uChunksData; ++i) {
-				pData[i] *= tOper;
-			}
-			break;
-		case OPER_DIV:
-			assert(tOper > 0);
-			for (auto i = 0U; i < uChunksData; ++i) {
-				pData[i] /= tOper;
-			}
-			break;
-		case OPER_MIN:
-			for (auto i = 0U; i < uChunksData; ++i) {
-				if constexpr (std::is_floating_point_v<T>) {
-					pData[i] = std::fmax(pData[i], tOper);
-				}
-				else {
-					pData[i] = (std::max)(pData[i], tOper);
+			if constexpr (sizeof(T) > 1) {
+				if (hm.fBigEndian) { //Swap bytes back.
+					tVal = ut::ByteSwap(tVal);
 				}
 			}
-			break;
-		case OPER_MAX:
-			for (auto i = 0U; i < uChunksData; ++i) {
-				if constexpr (std::is_floating_point_v<T>) {
-					pData[i] = std::fmin(pData[i], tOper);
-				}
-				else {
-					pData[i] = (std::min)(pData[i], tOper);
-				}
-			}
-			break;
-		case OPER_SWAP:
-			for (auto i = 0U; i < uChunksData; ++i) {
-				pData[i] = ut::ByteSwap(pData[i]);
-			}
-			break;
-		default:
-			break;
-		}
 
-		if (hms.fBigEndian) { //Swap bytes back.
-			for (auto i = 0U; i < uChunksData; ++i) {
-				pData[i] = ut::ByteSwap(pData[i]);
-			}
+			std::memcpy(pElem, &tVal, sizeof(T));
 		}
 	}
 
 	template<EVecType eVecType>
-	void ModifyOperVec(std::byte* pData, const HEXMODIFY& hms, [[maybe_unused]] SpanCByte) {
+	void ModifyOperVec(std::byte* pData, const HEXMODIFY& hm, [[maybe_unused]] SpanCByte) {
 		assert(pData != nullptr);
 		using enum EHexDataType;
 
-		switch (hms.eDataType) {
-		case DATA_INT8:
-			OperScalarT(reinterpret_cast<std::int8_t*>(pData), hms);
-			break;
-		case DATA_UINT8:
-			OperScalarT(reinterpret_cast<std::uint8_t*>(pData), hms);
-			break;
-		case DATA_INT16:
-			OperScalarT(reinterpret_cast<std::int16_t*>(pData), hms);
-			break;
-		case DATA_UINT16:
-			OperScalarT(reinterpret_cast<std::uint16_t*>(pData), hms);
-			break;
-		case DATA_INT32:
-			OperScalarT(reinterpret_cast<std::int32_t*>(pData), hms);
-			break;
-		case DATA_UINT32:
-			OperScalarT(reinterpret_cast<std::uint32_t*>(pData), hms);
-			break;
-		case DATA_INT64:
-			OperScalarT(reinterpret_cast<std::int64_t*>(pData), hms);
-			break;
-		case DATA_UINT64:
-			OperScalarT(reinterpret_cast<std::uint64_t*>(pData), hms);
-			break;
-		case DATA_FLOAT:
-			OperScalarT(reinterpret_cast<float*>(pData), hms);
-			break;
-		case DATA_DOUBLE:
-			OperScalarT(reinterpret_cast<double*>(pData), hms);
-			break;
-		default:
-			break;
+		switch (hm.eDataType) {
+		case DATA_INT8:   OperScalarT<std::int8_t>(pData, hm); break;
+		case DATA_UINT8:  OperScalarT<std::uint8_t>(pData, hm); break;
+		case DATA_INT16:  OperScalarT<std::int16_t>(pData, hm); break;
+		case DATA_UINT16: OperScalarT<std::uint16_t>(pData, hm); break;
+		case DATA_INT32:  OperScalarT<std::int32_t>(pData, hm); break;
+		case DATA_UINT32: OperScalarT<std::uint32_t>(pData, hm); break;
+		case DATA_INT64:  OperScalarT<std::int64_t>(pData, hm); break;
+		case DATA_UINT64: OperScalarT<std::uint64_t>(pData, hm); break;
+		case DATA_FLOAT:  OperScalarT<float>(pData, hm); break;
+		case DATA_DOUBLE: OperScalarT<double>(pData, hm); break;
+		default: break;
 		}
 	}
 #endif //^^^ _M_ARM64

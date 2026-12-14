@@ -1051,18 +1051,18 @@ using PHEXMENUINFO = HEXMENUINFO*;
 
 ### [](#)HEXMODIFY
 This struct is used to represent data modification parameters.  
-When eModifyMode is set to `MODIFY_ONCE`, bytes from `spnData.data()` just replace corresponding data bytes as is.
-If `eModifyMode` is equal to `MODIFY_REPEAT` then block by block replacement takes place within each span in `vecSpan`.
+When `eModifyMode` equals to `MODIFY_ONCE` bytes from the `spnOperData` just replace corresponding data bytes as is.
+If `eModifyMode` equals to `MODIFY_REPEAT` then block by block replacement takes place within each span in `vecSpan`.
 > [!NOTE]
-> If a span in the vecSpan has `ullSize` == 7, `spnData` is `030405`, and the original bytes are all zeros, then after the modification the bytes in that span will be `03040503040500`.
+> If a span in the vecSpan has `ullSize` == 7, `spnOperData` is `030405`, and the original bytes are all zeros, then after the modification the bytes in that span will be `03040503040500`.
 
-If `eModifyMode` is equal to `MODIFY_OPERATION`, then eOperMode shows what operation is performed on the data. 
+If `eModifyMode` equals to `MODIFY_OPERATION` then the `eOperMode` shows what operation is performed on the data. 
 ```cpp
 struct HEXMODIFY {
     EHexModifyMode eModifyMode { };      //Modify mode.
     EHexOperMode   eOperMode { };        //Operation mode, used if eModifyMode == MODIFY_OPERATION.
     EHexDataType   eDataType { };        //Data type of the underlying data, used if eModifyMode == MODIFY_OPERATION.
-    SpanCByte      spnData;              //Span of the data to modify with, operation data.
+    SpanCByte      spnOperData;          //Span of the data to modify with, operation data.
     VecHexSpan     vecSpan;              //Vector of data offsets and sizes to modify.
     bool           fBigEndian { false }; //Treat data as the big endian, used if eModifyMode == MODIFY_OPERATION.
 };
@@ -1354,7 +1354,7 @@ Enum of all **HexCtrl**'s menu items.
 Enum of the data modification modes, used in [`HEXMODIFY`](#hexmodify).
 
 ### [](#)EHexOperMode
-Enum of the data operation modes, used in [`HEXMODIFY`](#hexmodify) when the `HEXMODIFY::eModifyMode` is set to `MODIFY_OPERATION`.
+Enum of the data operation modes, used in [`HEXMODIFY`](#hexmodify) when the `HEXMODIFY::eModifyMode` equals to `MODIFY_OPERATION`.
 
 ### [](#)EHexWnd
 Enum of all **HexCtrl**'s internal windows, used in the [`GetWndHandle`](#getwndhandle) method. 

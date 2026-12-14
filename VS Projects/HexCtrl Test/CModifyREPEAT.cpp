@@ -13,7 +13,7 @@ private:
 			vecPattern[i] = static_cast<std::byte>((i * 13 + 0x37) & 0xFF);
 		}
 
-		GetHexCtrl()->ModifyData({ .eModifyMode { MODIFY_REPEAT }, .spnData { vecPattern }, .vecSpan { vecSpan } });
+		GetHexCtrl()->ModifyData({ .eModifyMode { MODIFY_REPEAT }, .spnOperData { vecPattern }, .vecSpan { vecSpan } });
 
 		for (const auto& hs : vecSpan) {
 			const auto u64Repeats = hs.ullSize / uzPatternSize;

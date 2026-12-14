@@ -246,10 +246,10 @@ namespace TestHexCtrl {
 	template<typename T>
 	void ModifyHexCtrlAndRefData(EHexOperMode eOperMode, const VecHexSpan& vecSpan, T tOperData = { }, bool fBigEndian = false) {
 		//Modify HexCtrl's data across all spans.
-		const HEXMODIFY hms { .eModifyMode { MODIFY_OPERATION }, .eOperMode { eOperMode },
-			.eDataType { TypeToEHexDataType<T>() }, .spnData { reinterpret_cast<const std::byte*>(&tOperData),
+		const HEXMODIFY hm { .eModifyMode { MODIFY_OPERATION }, .eOperMode { eOperMode },
+			.eDataType { TypeToEHexDataType<T>() }, .spnOperData { reinterpret_cast<const std::byte*>(&tOperData),
 			sizeof(tOperData) }, .vecSpan { vecSpan }, .fBigEndian { fBigEndian } };
-		GetHexCtrl()->ModifyData(hms);
+		GetHexCtrl()->ModifyData(hm);
 
 		using UIntT = std::conditional_t<sizeof(T) == 1, std::uint8_t,
 			std::conditional_t<sizeof(T) == 2, std::uint16_t,
@@ -289,11 +289,11 @@ namespace TestHexCtrl {
 				case OPER_SUB:    tData -= tOperData; break;
 				case OPER_MUL:    tData *= tOperData; break;
 				case OPER_DIV:    if (tOperData == 0) { return; } tData /= tOperData; break;
-				case OPER_MIN:
+				case OPER_CLAMP_MIN:
 					if constexpr (std::is_floating_point_v<T>) { tData = std::fmax(tData, tOperData); }
 					else { tData = (std::max)(tData, tOperData); }
 					break;
-				case OPER_MAX:
+				case OPER_CLAMP_MAX:
 					if constexpr (std::is_floating_point_v<T>) { tData = std::fmin(tData, tOperData); }
 					else { tData = (std::min)(tData, tOperData); }
 					break;

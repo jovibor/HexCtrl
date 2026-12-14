@@ -94,8 +94,6 @@ void CMFCDialogDlg::CreateIconsForHexCtrl() {
 	m_vecHexIcons.emplace_back(IDM_CLPBRD_PASTEHEX, hBitmap);
 	hBitmap = GDIUT::SVGToHBITMAP(IDSVG_MODIFY, iSizeIcon, iSizeIcon);
 	m_vecHexIcons.emplace_back(IDM_MODIFY_POPUP, hBitmap);
-	hBitmap = GDIUT::SVGToHBITMAP(IDSVG_MODIFY_FILLZEROS, iSizeIcon, iSizeIcon);
-	m_vecHexIcons.emplace_back(IDM_MODIFY_FILLZEROS, hBitmap);
 	hBitmap = GDIUT::SVGToHBITMAP(IDSVG_FONTCHOOSE, iSizeIcon, iSizeIcon);
 	m_vecHexIcons.emplace_back(IDM_APPEAR_CHOOSEFONT, hBitmap);
 }

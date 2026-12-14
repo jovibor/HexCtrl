@@ -18,7 +18,7 @@ public:
 		};
 
 		constexpr HEXSPAN hs { .ullOffset { 123 }, .ullSize { arrPattern.size() } };
-		GetHexCtrl()->ModifyData({ .eModifyMode { MODIFY_ONCE }, .spnData { arrPattern }, .vecSpan { { hs } } });
+		GetHexCtrl()->ModifyData({ .eModifyMode { MODIFY_ONCE }, .spnOperData { arrPattern }, .vecSpan { { hs } } });
 		std::memcpy(GetDataReference() + hs.ullOffset, arrPattern.data(), arrPattern.size());
 		CompareHexCtrlAndRefData<std::uint8_t>();
 	}
@@ -33,7 +33,7 @@ public:
 		}
 
 		const auto& vecSpan = GetTestMultiSpans();
-		GetHexCtrl()->ModifyData({ .eModifyMode { MODIFY_ONCE }, .spnData { arrPattern }, .vecSpan { vecSpan } });
+		GetHexCtrl()->ModifyData({ .eModifyMode { MODIFY_ONCE }, .spnOperData { arrPattern }, .vecSpan { vecSpan } });
 
 		for (const auto& hs : vecSpan) {
 			const auto u64ToCopy = (std::min)(hs.ullSize, static_cast<std::uint64_t>(arrPattern.size()));
@@ -54,7 +54,7 @@ public:
 		}
 
 		constexpr HEXSPAN hs { .ullOffset { 1'500 }, .ullSize { 67'000 } };
-		GetHexCtrl()->ModifyData({ .eModifyMode { MODIFY_ONCE }, .spnData { vecPattern }, .vecSpan { { hs } } });
+		GetHexCtrl()->ModifyData({ .eModifyMode { MODIFY_ONCE }, .spnOperData { vecPattern }, .vecSpan { { hs } } });
 		std::memcpy(GetDataReference() + hs.ullOffset, vecPattern.data(), vecPattern.size());
 		CompareHexCtrlAndRefData<std::uint8_t>();
 		SetVirtualMode(false);

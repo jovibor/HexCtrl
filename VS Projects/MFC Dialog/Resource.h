@@ -10,7 +10,6 @@
 #define IDSVG_FONTCHOOSE                136
 #define IDSVG_GROUP                     137
 #define IDSVG_MODIFY                    138
-#define IDSVG_MODIFY_FILLZEROS          139
 #define IDSVG_SEARCH                    140
 #define IDC_MY_HEX                      1001
 #define IDC_SETDATARND                  1002

@@ -64,8 +64,8 @@ namespace HEXCTRL::INTERNAL {
 		using enum EHexOperMode;
 		inline static const std::unordered_map<EHexOperMode, const wchar_t*> m_umapNames {
 			{ OPER_ASSIGN, L"Assign" }, { OPER_ADD, L"Add" }, { OPER_SUB, L"Subtract" },
-			{ OPER_MUL, L"Multiply" }, { OPER_DIV, L"Divide" }, { OPER_MIN, L"Minimum" },
-			{ OPER_MAX, L"Maximum" }, { OPER_OR, L"OR" }, { OPER_XOR, L"XOR" }, { OPER_AND, L"AND" },
+			{ OPER_MUL, L"Multiply" }, { OPER_DIV, L"Divide" }, { OPER_CLAMP_MIN, L"Clamp min" },
+			{ OPER_CLAMP_MAX, L"Clamp max" }, { OPER_OR, L"OR" }, { OPER_XOR, L"XOR" }, { OPER_AND, L"AND" },
 			{ OPER_NOT, L"NOT" }, { OPER_SHL, L"SHL" }, { OPER_SHR, L"SHR" }, { OPER_ROTL, L"ROTL" },
 			{ OPER_ROTR, L"ROTR" }, { OPER_SWAP, L"Swap Bytes" }, { OPER_BITREV, L"Reverse Bits" }
 		};
@@ -137,7 +137,7 @@ auto CHexDlgOpers::WMMouseActivate([[maybe_unused]] const MSG& msg)->INT_PTR {
 template<typename T> requires ut::TSize1248<T>
 bool CHexDlgOpers::FillVecOper(bool fCheckBE) {
 	//To make sure the vector will have the size of the data type.
-	//Even if operation doesn't need an operand (e.g. OPER_NOT), the spnData
+	//Even if operation doesn't need an operand (e.g. OPER_NOT), the spnOperData
 	//in the HEXMODIFY must have appropriate size, equal to the data type size.
 	m_vecOperData = ut::RangeToVecBytes(T { });
 	if (!m_WndEditOperand.IsWindowEnabled())
@@ -206,7 +206,7 @@ void CHexDlgOpers::OnComboOperSelChange() {
 	using enum EHexDataType;
 	switch (GetOperMode()) { //Operations that can be performed on floats.
 	case OPER_ASSIGN: case OPER_ADD: case OPER_SUB: case OPER_MUL:
-	case OPER_DIV: case OPER_MAX: case OPER_MIN: case OPER_SWAP:
+	case OPER_DIV: case OPER_CLAMP_MAX: case OPER_CLAMP_MIN: case OPER_SWAP:
 		fShouldHaveFloats = true;
 		break;
 	default:
@@ -254,10 +254,9 @@ void CHexDlgOpers::OnOK() {
 	const auto eDataType = GetDataType();
 	const auto fDataOneByte = eDataType == DATA_INT8 || eDataType == DATA_UINT8;
 	const auto fCheckBE = m_WndBtnBE.IsChecked();
-	//Should data be treated as Big-endian or there is no need in that.
-	const auto fSwapData = fCheckBE && !fDataOneByte && eOperMode != OPER_NOT && eOperMode != OPER_SWAP
-		&& eOperMode != OPER_BITREV && eOperMode != OPER_OR && eOperMode != OPER_XOR && eOperMode != OPER_AND
-		&& eOperMode != OPER_ASSIGN;
+	//Should data be treated as big-endian or no.
+	const auto fSwapData = fCheckBE && !fDataOneByte && !ut::IsUnaryOper(eOperMode) && eOperMode != OPER_OR
+		&& eOperMode != OPER_XOR && eOperMode != OPER_AND && eOperMode != OPER_ASSIGN;
 
 	bool fFillOk { false };
 	switch (eDataType) {
@@ -314,9 +313,9 @@ void CHexDlgOpers::OnOK() {
 		vecSpan.assign(spnSel.begin(), spnSel.end());
 	}
 
-	const HEXMODIFY hms { .eModifyMode { MODIFY_OPERATION }, .eOperMode { eOperMode }, .eDataType { eDataType },
-		.spnData { m_vecOperData }, .vecSpan { std::move(vecSpan) }, .fBigEndian { fSwapData } };
-	pHex->ModifyData(hms);
+	const HEXMODIFY hm { .eModifyMode { MODIFY_OPERATION }, .eOperMode { eOperMode }, .eDataType { eDataType },
+		.spnOperData { m_vecOperData }, .vecSpan { std::move(vecSpan) }, .fBigEndian { fSwapData } };
+	pHex->ModifyData(hm);
 	pHex->Redraw();
 }
 
@@ -370,11 +369,11 @@ void CHexDlgOpers::UpdateDescription() {
 	case OPER_DIV:
 		wstrDescr = L"Division:\r\nx /= " + wstrOper;
 		break;
-	case OPER_MIN:
-		wstrDescr = L"Minimum acceptable:\r\nx = max(x, " + wstrOper + L")";
+	case OPER_CLAMP_MIN:
+		wstrDescr = L"Clamp min:\r\nx = max(x, " + wstrOper + L")";
 		break;
-	case OPER_MAX:
-		wstrDescr = L"Maximum acceptable:\r\nx = min(x, " + wstrOper + L")";
+	case OPER_CLAMP_MAX:
+		wstrDescr = L"Clamp max:\r\nx = min(x, " + wstrOper + L")";
 		break;
 	case OPER_OR:
 		wstrDescr = L"Bitwise OR:\r\nx |= " + wstrOper;
@@ -503,10 +502,10 @@ auto CHexDlgOpers::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_WndCmbOper.SetItemData(iIndex, static_cast<DWORD_PTR>(OPER_MUL));
 	iIndex = m_WndCmbOper.AddString(m_umapNames.at(OPER_DIV));
 	m_WndCmbOper.SetItemData(iIndex, static_cast<DWORD_PTR>(OPER_DIV));
-	iIndex = m_WndCmbOper.AddString(m_umapNames.at(OPER_MIN));
-	m_WndCmbOper.SetItemData(iIndex, static_cast<DWORD_PTR>(OPER_MIN));
-	iIndex = m_WndCmbOper.AddString(m_umapNames.at(OPER_MAX));
-	m_WndCmbOper.SetItemData(iIndex, static_cast<DWORD_PTR>(OPER_MAX));
+	iIndex = m_WndCmbOper.AddString(m_umapNames.at(OPER_CLAMP_MIN));
+	m_WndCmbOper.SetItemData(iIndex, static_cast<DWORD_PTR>(OPER_CLAMP_MIN));
+	iIndex = m_WndCmbOper.AddString(m_umapNames.at(OPER_CLAMP_MAX));
+	m_WndCmbOper.SetItemData(iIndex, static_cast<DWORD_PTR>(OPER_CLAMP_MAX));
 	iIndex = m_WndCmbOper.AddString(m_umapNames.at(OPER_OR));
 	m_WndCmbOper.SetItemData(iIndex, static_cast<DWORD_PTR>(OPER_OR));
 	iIndex = m_WndCmbOper.AddString(m_umapNames.at(OPER_XOR));
@@ -776,8 +775,8 @@ void CHexDlgFillData::OnOK() {
 		return;
 	}
 
-	const HEXMODIFY hms { .eModifyMode { eModifyMode }, .spnData { m_vecFillData }, .vecSpan { std::move(vecSpan) } };
-	pHex->ModifyData(hms);
+	const HEXMODIFY hm { .eModifyMode { eModifyMode }, .spnOperData { m_vecFillData }, .vecSpan { std::move(vecSpan) } };
+	pHex->ModifyData(hm);
 	pHex->Redraw();
 }
 
@@ -1038,7 +1037,6 @@ auto CHexDlgModify::WMNotify(const MSG& msg)->INT_PTR {
 
 	return FALSE;
 }
-
 
 void CHexDlgModify::WMNotifyTabSelChanged([[maybe_unused]] NMHDR* pNMHDR) {
 	SetCurrentTab(m_WndTab.GetCurSel());

@@ -2170,7 +2170,7 @@ void CHexDlgSearch::WMNotifyTT(NMHDR* pNMHDR) {
 //Static functions.
 
 void CHexDlgSearch::Replace(IHexCtrl* pHexCtrl, ULONGLONG ullIndex, SpanCByte spnReplace) {
-	pHexCtrl->ModifyData({ .eModifyMode { EHexModifyMode::MODIFY_ONCE }, .spnData { spnReplace },
+	pHexCtrl->ModifyData({ .eModifyMode { EHexModifyMode::MODIFY_ONCE }, .spnOperData { spnReplace },
 		.vecSpan { { ullIndex, spnReplace.size() } } });
 }
 

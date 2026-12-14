@@ -75,8 +75,8 @@ public:
 	TEST_METHOD(OperSub) { RunAllTypesOperAllModes<OPER_SUB>(12, 12.8765432); }
 	TEST_METHOD(OperMul) { RunAllTypesOperAllModes<OPER_MUL>(3, 1.5); }
 	TEST_METHOD(OperDiv) { RunAllTypesOperAllModes<OPER_DIV>(3, 3.25); }
-	TEST_METHOD(OperMin) { RunAllTypesOperAllModes<OPER_MIN>(12, 123.8765432); }
-	TEST_METHOD(OperMax) { RunAllTypesOperAllModes<OPER_MAX>(12, 123.8765432); }
+	TEST_METHOD(OperMin) { RunAllTypesOperAllModes<OPER_CLAMP_MIN>(12, 123.8765432); }
+	TEST_METHOD(OperMax) { RunAllTypesOperAllModes<OPER_CLAMP_MAX>(12, 123.8765432); }
 
 	TEST_METHOD(OperOr) { RunIntOperAllModes<OPER_OR>(0x5A); }
 	TEST_METHOD(OperXor) { RunIntOperAllModes<OPER_XOR>(0x5A); }

@@ -347,9 +347,9 @@ namespace HEXCTRL {
 	* EHexOperMode: Data Operation mode, used in the EHexModifyMode::MODIFY_OPERATION mode.     *
 	********************************************************************************************/
 	enum class EHexOperMode : std::uint8_t {
-		OPER_ASSIGN, OPER_ADD, OPER_SUB, OPER_MUL, OPER_DIV, OPER_MIN, OPER_MAX, OPER_OR,
-		OPER_XOR, OPER_AND, OPER_NOT, OPER_SHL, OPER_SHR, OPER_ROTL, OPER_ROTR, OPER_SWAP,
-		OPER_BITREV
+		OPER_ASSIGN, OPER_ADD, OPER_SUB, OPER_MUL, OPER_DIV, OPER_CLAMP_MIN, OPER_CLAMP_MAX,
+		OPER_OR, OPER_XOR, OPER_AND, OPER_NOT, OPER_SHL, OPER_SHR, OPER_ROTL, OPER_ROTR,
+		OPER_SWAP, OPER_BITREV
 	};
 
 	/********************************************************************************************
@@ -362,21 +362,21 @@ namespace HEXCTRL {
 
 	/********************************************************************************************
 	* HEXMODIFY: Main struct to represent data modification parameters.                         *
-	* When eModifyMode is set to MODIFY_ONCE, bytes from spnData.data() just replace            *
+	* When eModifyMode equals to MODIFY_ONCE bytes from spnOperData just replace                *
 	* corresponding data bytes as is.                                                           *
-	* If eModifyMode is equal to MODIFY_REPEAT then block by block replacement takes place      *
+	* If eModifyMode equals to MODIFY_REPEAT then block by block replacement takes place        *
 	* within each span in vecSpan.                                                              *
-	*  For example: if a span in the vecSpan has ullSize == 7, spnData is `030405`, and the     *
+	*  For example: if a span in the vecSpan has ullSize == 7, spnOperData is `030405`, and the *
 	*  original bytes are all zeros, then after the modification the bytes in that span         *
 	*  will be `03040503040500`.                                                                *
-	* If eModifyMode is equal to MODIFY_OPERATION, then eOperMode shows what operation is       *
+	* If eModifyMode equals to MODIFY_OPERATION then eOperMode shows what operation is          *
 	* performed on the data.                                                                    *
 	********************************************************************************************/
 	struct HEXMODIFY {
 		EHexModifyMode eModifyMode { };      //Modify mode.
 		EHexOperMode   eOperMode { };        //Operation mode, used if eModifyMode == MODIFY_OPERATION.
 		EHexDataType   eDataType { };        //Data type of the underlying data, used if eModifyMode == MODIFY_OPERATION.
-		SpanCByte      spnData;              //Span of the data to modify with, operation data.
+		SpanCByte      spnOperData;          //Span of the data to modify with, operation data.
 		VecHexSpan     vecSpan;              //Vector of data offsets and sizes to modify.
 		bool           fBigEndian { false }; //Treat data as the big endian, used if eModifyMode == MODIFY_OPERATION.
 	};
