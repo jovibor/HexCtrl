@@ -19,11 +19,13 @@ private:
 	void FileClose();
 	bool IsRW()const;
 	bool IsResolveLNK()const;
+	bool IsAutoFitCapacity()const;
 	afx_msg void OnBnSetRndData();
 	afx_msg void OnBnFileOpen();
 	afx_msg void OnBnClearData();
 	afx_msg void OnBnPopup();
 	afx_msg void OnChkRW();
+	afx_msg void OnChkAutoFitCapacity();
 	afx_msg void OnClose();
 	auto OnDPIChanged(WPARAM wParam, LPARAM lParam) -> LRESULT;
 	afx_msg void OnDropFiles(HDROP hDropInfo);
@@ -63,6 +65,7 @@ private:
 	std::wstring m_wstrStartupFile;
 	CButton m_chkRW;
 	CButton m_chkDRLNK; //"Don't resolve lnk" check-box.
+	CButton m_chkAutoFitCapacity;
 	CEdit m_editDataSize;
 	std::vector<HEXMENUICON> m_vecHexIcons; //Icons for the HexCtrl's menu.
 };

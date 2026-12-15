@@ -173,6 +173,7 @@ namespace HEXCTRL::INTERNAL {
 		void GoToOffset(std::uint64_t u64Offset, int iPosAt = 0)override;
 		[[nodiscard]] bool HasSelection()const override;
 		[[nodiscard]] auto HitTest(POINT pt, bool fScreen)const -> std::optional<HEXHITTEST> override;
+		[[nodiscard]] bool IsAutoFitCapacity()const override;
 		[[nodiscard]] bool IsCmdAvail(EHexCmd eCmd)const override;
 		[[nodiscard]] bool IsCreated()const override;
 		[[nodiscard]] bool IsDataSet()const override;
@@ -188,6 +189,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg)override;
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> LRESULT;
 		void Redraw()override;
+		void SetAutoFitCapacity(bool fAutoFit) override;
 		void SetCapacity(std::uint32_t u32Capacity)override;
 		void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true)override;
 		void SetCharsExtraSpace(std::uint32_t u32Space)override;
@@ -218,6 +220,7 @@ namespace HEXCTRL::INTERNAL {
 		void BuildTextMultiByte(int iCodepage, SpanCByte spnData, SpanWchar spnTextOut)const;
 		void BuildTextStateful(int iCodepage, SpanCByte spnData, SpanWchar spnTextOut)const;
 		void BuildTextUTF16(SpanCByte spnData, SpanWchar spnTextOut)const;
+		auto CalcCapacityForWidth(int iClientWidth)const -> std::uint32_t;
 		auto CalcHexAreaPosX(std::uint64_t u64Offset)const -> int;  //X position for the offset in the hex-area.
 		auto CalcTextAreaPosX(std::uint64_t u64Offset)const -> int; //X position for the offset in the text-area.
 		void CaretMoveDown();  //Set caret one line down.
@@ -284,6 +287,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetScrollPageSize()const -> std::uint64_t;  //Get the "Page" size of the scroll.
 		[[nodiscard]] auto GetTopLine()const -> std::uint64_t;         //Returns current top line number in view.
 		[[nodiscard]] auto HitTest(POINT pt)const -> std::optional<HEXHITTEST>; //Is any hex chunk withing given point?
+		[[nodiscard]] bool IsAutoFitCapacityImpl()const;
 		[[nodiscard]] bool IsCurTextArea()const; //Whether last focus was set at Text or Hex chunks area.
 		[[nodiscard]] bool IsDataSetImpl()const; //Internal implementation of the interface IsDataSet method.
 		[[nodiscard]] bool IsDrawable()const;    //Should WM_PAINT be handled atm or not.
@@ -420,7 +424,7 @@ namespace HEXCTRL::INTERNAL {
 		SIZE m_sizeFontInfo { 1, 1 };         //Info window font letter's size (width, height).
 		POINT m_stMenuClickedPt { };          //RMouse coords when clicked.
 		std::uint32_t m_u32Capacity { };      //How many bytes are displayed in one row.
-		std::uint32_t m_u32GroupSize { };     //Current data grouping size.
+		std::uint32_t m_u32GroupSize { 1 };   //Current data grouping size.
 		std::uint32_t m_u32CapacityBlockSize { }; //Size of the block before a space delimiter.
 		std::uint32_t m_u32DigitsOffsetDec { 10UL }; //Amount of digits for "Offset" in Decimal mode, 10 is max for 32bit number.
 		std::uint32_t m_u32DigitsOffsetHex { 8UL }; //Amount of digits for "Offset" in Hex mode, 8 is max for 32bit number.
@@ -468,6 +472,7 @@ namespace HEXCTRL::INTERNAL {
 		bool m_fScrollLines { false };        //Page scroll in "Screen * m_flScrollRatio" or in lines.
 		bool m_fHexCharsUpper { true };       //Hex chars printed in UPPER or lower case.
 		bool m_fScrollCursor { false };       //Is scroll cursor active atm?
+		bool m_fAutoFitCapacity { false };
 	};
 }
 
@@ -584,6 +589,7 @@ bool CHexCtrl::Create(const HEXCREATE& hc) {
 	m_fScrollLines = hc.fScrollLines;
 	m_fInfoBar = hc.fInfoBar;
 	m_fOffsetHex = hc.fOffsetHex;
+	m_fAutoFitCapacity = hc.fAutoFitCapacity;
 
 	//Actual scroll sizes are set in the RecalcAll.
 	m_ScrollV.Create(m_Wnd, m_hInstRes, true, m_stColors.clrScrollBar, m_stColors.clrScrollThumb, m_stColors.clrScrollArrow);
@@ -835,9 +841,11 @@ void CHexCtrl::ExecuteCmd(EHexCmd eCmd) {
 		FontSizeIncDec(false);
 		break;
 	case CMD_APPEAR_CAPACINC:
+		m_fAutoFitCapacity = false;
 		SetCapacityImpl(GetCapacityImpl() + 1);
 		break;
 	case CMD_APPEAR_CAPACDEC:
+		m_fAutoFitCapacity = false;
 		SetCapacityImpl(GetCapacityImpl() - 1);
 		break;
 	case CMD_PRINT_DLG:
@@ -1166,6 +1174,12 @@ auto CHexCtrl::HitTest(POINT pt, bool fScreen)const->std::optional<HEXHITTEST> {
 	return HitTest(pt);
 }
 
+bool CHexCtrl::IsAutoFitCapacity()const {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
+
+	return IsAutoFitCapacityImpl();
+}
+
 bool CHexCtrl::IsCmdAvail(EHexCmd eCmd)const {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
 
@@ -1437,9 +1451,18 @@ void CHexCtrl::Redraw() {
 	RedrawImpl();
 }
 
+void CHexCtrl::SetAutoFitCapacity(bool fAutoFit) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+
+	if (m_fAutoFitCapacity = fAutoFit; m_fAutoFitCapacity) {
+		SetCapacityImpl(GetCapacityImpl());
+	}
+}
+
 void CHexCtrl::SetCapacity(std::uint32_t u32Capacity) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
+	m_fAutoFitCapacity = false;
 	SetCapacityImpl(u32Capacity);
 }
 
@@ -1455,7 +1478,14 @@ void CHexCtrl::SetCharsExtraSpace(std::uint32_t u32Space) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
 	m_u32CharsExtraSpace = (std::min)(u32Space, 10U);
-	RecalcAll();
+
+	if (IsAutoFitCapacityImpl()) {
+		SetCapacityImpl(GetCapacityImpl(), false, true);
+	}
+	else {
+		RecalcAll();
+	}
+
 	RedrawImpl();
 }
 
@@ -1536,7 +1566,14 @@ void CHexCtrl::SetData(const HEXDATA& hd) {
 	}
 
 	m_fDataSet = true;
-	RecalcAll();
+
+	if (IsAutoFitCapacityImpl()) {
+		SetCapacityImpl(GetCapacityImpl(), false, true);
+	}
+	else {
+		RecalcAll();
+	}
+
 	RedrawImpl();
 	m_DlgDataInterp.UpdateData(); //Update data if DI dialog is opened.
 }
@@ -1652,7 +1689,14 @@ void CHexCtrl::SetOffsetAsHex(bool fAsHex) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
 	m_fOffsetHex = fAsHex;
-	RecalcAll();
+
+	if (IsAutoFitCapacityImpl()) {
+		SetCapacityImpl(GetCapacityImpl(), false, true);
+	}
+	else {
+		RecalcAll();
+	}
+
 	RedrawImpl();
 	ParentNotify(HEXCTRL_MSG_SETOFFSETMODE);
 }
@@ -1935,6 +1979,31 @@ void CHexCtrl::BuildTextUTF16(SpanCByte spnData, SpanWchar spnTextOut)const {
 		spnTextOut[i * sizeof(wchar_t)] = fPrintable ? wch : m_wchUnprintable;
 		++i;
 	}
+}
+
+auto CHexCtrl::CalcCapacityForWidth(int iClientWidth)const->std::uint32_t {
+	const auto iCharWidth = GetCharWidthNative();
+	const auto iCharWidthExt = GetCharWidthExtras();
+	const auto iOffsetWidth = static_cast<int>(GetDigitsOffset()) * iCharWidth + iCharWidth * 2;
+	const auto iFixedChrome = iOffsetWidth + (iCharWidth * 3) + 1; //Margins + vertical border lines.
+	const auto iAvailable = iClientWidth - iFixedChrome;
+	if (iAvailable <= 0) {
+		return m_u32GroupSize;
+	}
+
+	//Cost per group of size G = m_u32GroupSize:
+	//Hex: (2 * G * iCharWidthExt + iCharWidthExt) + Text: (G * iCharWidthExt).
+	const auto iGroupBytes = static_cast<int>(m_u32GroupSize);
+	const auto iGroupWidthPx = (3 * iGroupBytes + 1) * iCharWidthExt;
+	const auto iExtraHalfSpace = (m_u32GroupSize == 1) ? (iCharWidthExt * 2) : 0;
+
+	auto u32Groups = static_cast<std::uint32_t>((std::max)(1, (iAvailable - iExtraHalfSpace) / iGroupWidthPx));
+	auto u32Cap = u32Groups * m_u32GroupSize;
+	if (u32Cap > 100U) {
+		u32Cap = 100U - (100U % m_u32GroupSize);
+	}
+
+	return (std::max)(u32Cap, m_u32GroupSize);
 }
 
 auto CHexCtrl::CalcHexAreaPosX(std::uint64_t u64Offset)const->int {
@@ -3795,6 +3864,10 @@ auto CHexCtrl::HitTest(POINT pt)const->std::optional<HEXHITTEST> {
 	return fHit ? std::optional<HEXHITTEST> { stHit } : std::nullopt;
 }
 
+bool CHexCtrl::IsAutoFitCapacityImpl()const {
+	return m_fAutoFitCapacity;
+}
+
 bool CHexCtrl::IsCurTextArea()const {
 	return m_fCursorTextArea;
 }
@@ -4482,19 +4555,19 @@ void CHexCtrl::RecalcAll(bool fPrinter, HDC hDCPrinter, LPCRECT pRCPrinter) {
 
 	const auto iCharWidth = GetCharWidthNative();
 	const auto iCharWidthExt = GetCharWidthExtras();
-	const auto dwCapacity = GetCapacityImpl();
+	const auto u32Capacity = GetCapacityImpl();
 
 	//Approximately "u32Capacity * 3 + 1" size array of char's width, to be enough for the Hex area chars.
-	m_vecCharsWidth.assign((dwCapacity * 3) + 1, iCharWidthExt);
+	m_vecCharsWidth.assign((u32Capacity * 3) + 1, iCharWidthExt);
 	m_iSecondVertLinePx = s_iFirstVertLinePx + GetDigitsOffset() * iCharWidth + iCharWidth * 2;
 	m_iSizeHexBytePx = iCharWidthExt * 2;
-	m_iSpaceBetweenBlocksPx = (m_u32GroupSize == 1 && dwCapacity > 1) ? iCharWidthExt * 2 : 0;
+	m_iSpaceBetweenBlocksPx = (m_u32GroupSize == 1 && u32Capacity > 1) ? iCharWidthExt * 2 : 0;
 	m_iDistanceGroupedHexChunkPx = m_iSizeHexBytePx * m_u32GroupSize + iCharWidthExt;
-	m_iThirdVertLinePx = m_iSecondVertLinePx + m_iDistanceGroupedHexChunkPx * (dwCapacity / m_u32GroupSize)
+	m_iThirdVertLinePx = m_iSecondVertLinePx + m_iDistanceGroupedHexChunkPx * (u32Capacity / m_u32GroupSize)
 		+ iCharWidth + m_iSpaceBetweenBlocksPx;
 	m_iIndentTextXPx = m_iThirdVertLinePx + iCharWidth;
 	m_iDistanceBetweenCharsPx = iCharWidthExt;
-	m_iFourthVertLinePx = m_iIndentTextXPx + (m_iDistanceBetweenCharsPx * dwCapacity) + iCharWidth;
+	m_iFourthVertLinePx = m_iIndentTextXPx + (m_iDistanceBetweenCharsPx * u32Capacity) + iCharWidth;
 	m_iIndentFirstHexChunkXPx = m_iSecondVertLinePx + iCharWidth;
 	m_iHeightTopRectPx = std::lround(m_sizeFontMain.cy * 1.5);
 	m_iStartWorkAreaYPx = s_iFirstHorzLinePx + m_iHeightTopRectPx;
@@ -4509,7 +4582,7 @@ void CHexCtrl::RecalcAll(bool fPrinter, HDC hDCPrinter, LPCRECT pRCPrinter) {
 		const auto ullDataSize = GetDataSizeImpl();
 		m_ScrollV.SetScrollSizes(m_sizeFontMain.cy, GetScrollPageSize(),
 			static_cast<std::uint64_t>(m_iStartWorkAreaYPx) + m_iHeightBottomOffAreaPx
-			+ (m_sizeFontMain.cy * (ullDataSize / dwCapacity + (ullDataSize % dwCapacity == 0 ? 1 : 2))));
+			+ (m_sizeFontMain.cy * (ullDataSize / u32Capacity + (ullDataSize % u32Capacity == 0 ? 1 : 2))));
 		m_ScrollH.SetScrollSizes(iCharWidthExt, rc.Width(), static_cast<std::uint64_t>(m_iFourthVertLinePx) + 1);
 		m_ScrollV.SetScrollPos(ullCurLineV * m_sizeFontMain.cy);
 		m_Wnd.ReleaseDC(dcCurr);
@@ -4865,10 +4938,15 @@ void CHexCtrl::SelAddUp() {
 }
 
 void CHexCtrl::SetCapacityImpl(std::uint32_t u32Capacity, bool fRedraw, bool fNotify) {
-	//SetCapacityImpl can be called with the current capacity size. This needs for the 
-	//SetGroupSizeImpl to recalc current capacity when group size has changed.
-	if (u32Capacity < 1UL || u32Capacity > 100UL) //Restrict capacity size in the [1-100] range.
+	if (IsAutoFitCapacityImpl()) {
+		if (const auto rcClient = m_Wnd.GetClientRect(); !rcClient.IsRectEmpty()) {
+			u32Capacity = CalcCapacityForWidth(rcClient.Width());
+		}
+	}
+
+	if (u32Capacity < 1UL || u32Capacity > 100UL) { //Restrict capacity size in the [1-100] range.
 		return;
+	}
 
 	const auto dwCurrCapacity = GetCapacityImpl();
 	const auto dwMod = u32Capacity % m_u32GroupSize; //Setting the capacity according to the current data grouping size.
@@ -4896,7 +4974,7 @@ void CHexCtrl::SetCapacityImpl(std::uint32_t u32Capacity, bool fRedraw, bool fNo
 		RedrawImpl();
 	}
 
-	if (fNotify) {
+	if (fNotify && m_u32Capacity != dwCurrCapacity) {
 		ParentNotify(HEXCTRL_MSG_SETCAPACITY);
 	}
 }
@@ -5224,8 +5302,12 @@ void CHexCtrl::SetFontImpl(const LOGFONTW& lf, bool fMain, bool fRedraw, bool fN
 		m_hFntInfoBar = ::CreateFontIndirectW(&lf);
 	}
 
+	RecalcAll();
+	if (IsAutoFitCapacityImpl()) {
+		SetCapacityImpl(GetCapacityImpl(), false, fNotify);
+	}
+
 	if (fRedraw) {
-		RecalcAll();
 		RedrawImpl();
 	}
 
@@ -5242,8 +5324,9 @@ void CHexCtrl::SetFontSizeInPoints(float flSizePoints, bool fMain) {
 }
 
 void CHexCtrl::SetGroupSizeImpl(std::uint32_t u32Size, bool fRedraw, bool fNotify) {
-	if (u32Size < 1U || u32Size > 64U || u32Size == m_u32GroupSize) //Restrict group size in the [1-64] range.
+	if (u32Size < 1U || u32Size > 64U) { //Restrict group size in the [1-64] range.
 		return;
+	}
 
 	m_u32GroupSize = u32Size;
 
@@ -6048,13 +6131,18 @@ auto CHexCtrl::WMSetFocus([[maybe_unused]] const MSG& msg)->LRESULT {
 }
 
 auto CHexCtrl::WMSize(const MSG& msg)->LRESULT {
-	if (!IsCreated())
+	if (!IsCreated()) {
 		return 0;
+	}
 
 	const auto wWidth = LOWORD(msg.lParam);
 	const auto wHeight = HIWORD(msg.lParam);
 	RecalcClientArea(wWidth, wHeight);
 	m_ScrollV.SetScrollPageSize(GetScrollPageSize());
+
+	if (IsAutoFitCapacityImpl()) {
+		SetCapacityImpl(GetCapacityImpl());
+	}
 
 	return 0;
 }

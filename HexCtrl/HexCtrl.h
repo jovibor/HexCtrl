@@ -299,6 +299,7 @@ namespace HEXCTRL {
 		bool            fScrollLines { false }; //Treat flScrollRatio as screen-ratio (false) or as amount of lines (true).
 		bool            fInfoBar { true };      //Show bottom Info bar or not.
 		bool            fOffsetHex { true };    //Show offset digits as Hex or Decimal.
+		bool            fAutoFitCapacity { false }; //Auto fit capacity on window resize.
 		bool            fCustom { false };      //If it's a custom control in a dialog.
 	};
 
@@ -436,6 +437,7 @@ namespace HEXCTRL {
 		virtual void GoToOffset(std::uint64_t u64Offset, int iPosAt = 0) = 0;  //Go to the given offset.
 		[[nodiscard]] virtual bool HasSelection()const = 0;    //Does currently have any selection or not.
 		[[nodiscard]] virtual auto HitTest(POINT pt, bool fScreen = true)const -> std::optional<HEXHITTEST> = 0; //HitTest given point.
+		[[nodiscard]] virtual bool IsAutoFitCapacity()const = 0;
 		[[nodiscard]] virtual bool IsCmdAvail(EHexCmd eCmd)const = 0; //Is given Cmd currently available (can be executed)?
 		[[nodiscard]] virtual bool IsCreated()const = 0;       //Shows whether HexCtrl is created or not.
 		[[nodiscard]] virtual bool IsDataSet()const = 0;       //Shows whether a data was set to HexCtrl or not.
@@ -450,6 +452,7 @@ namespace HEXCTRL {
 		virtual void ModifyData(const HEXMODIFY& hm) = 0;      //Main routine to modify data in IsMutable()==true mode.
 		[[nodiscard]] virtual bool PreTranslateMsg(MSG* pMsg) = 0;
 		virtual void Redraw() = 0;                             //Redraw HexCtrl's window.
+		virtual void SetAutoFitCapacity(bool fAutoFit) = 0;
 		virtual void SetCapacity(std::uint32_t u32Capacity) = 0; //Set current capacity.
 		virtual void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true) = 0; //Set the caret position.
 		virtual void SetCharsExtraSpace(std::uint32_t u32Space) = 0; //Extra space to add between chars, in pixels.

@@ -24,6 +24,7 @@ BEGIN_MESSAGE_MAP(CMFCDialogDlg, CDialogEx)
 	ON_BN_CLICKED(IDC_FILEOPEN, &CMFCDialogDlg::OnBnFileOpen)
 	ON_BN_CLICKED(IDC_HEXPOPUP, &CMFCDialogDlg::OnBnPopup)
 	ON_BN_CLICKED(IDC_CHK_RW, &CMFCDialogDlg::OnChkRW)
+	ON_BN_CLICKED(IDC_CHK_AUTOFITCAPACITY, &CMFCDialogDlg::OnChkAutoFitCapacity)
 	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_CONTEXTMENU, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexContextMenu)
 	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_TEMPL_LIMIT, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexTemplLimit)
 	ON_WM_DROPFILES()
@@ -102,6 +103,7 @@ void CMFCDialogDlg::DoDataExchange(CDataExchange* pDX) {
 	CDialogEx::DoDataExchange(pDX);
 	DDX_Control(pDX, IDC_CHK_RW, m_chkRW);
 	DDX_Control(pDX, IDC_CHK_LNK, m_chkDRLNK);
+	DDX_Control(pDX, IDC_CHK_AUTOFITCAPACITY, m_chkAutoFitCapacity);
 	DDX_Control(pDX, IDC_EDIT_DATASIZE, m_editDataSize);
 }
 
@@ -175,6 +177,10 @@ bool CMFCDialogDlg::IsFileOpen()const {
 
 bool CMFCDialogDlg::IsResolveLNK()const {
 	return m_chkDRLNK.GetCheck() == BST_UNCHECKED;
+}
+
+bool CMFCDialogDlg::IsAutoFitCapacity() const {
+	return m_chkAutoFitCapacity.GetCheck() == BST_CHECKED;
 }
 
 bool CMFCDialogDlg::IsRW()const {
@@ -298,6 +304,14 @@ void CMFCDialogDlg::OnChkRW() {
 				::SetWindowTextW(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), IsRW() ? WstrTextRW : WstrTextRO);
 			}
 		}
+	}
+}
+
+void CMFCDialogDlg::OnChkAutoFitCapacity() {
+	const auto fCheck = IsAutoFitCapacity();
+	m_pHexDlg->SetAutoFitCapacity(fCheck);
+	if (m_pHexPopup->IsCreated()) {
+		m_pHexPopup->SetAutoFitCapacity(fCheck);
 	}
 }
 

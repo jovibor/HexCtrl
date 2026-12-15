@@ -48,6 +48,7 @@
   * [GoToOffset](#gotooffset)
   * [HasSelection](#hasselection)
   * [HitTest](#hittest)
+  * [IsAutoFitCapacity](#isautofitcapacity)
   * [IsCmdAvail](#iscmdavail)
   * [IsCreated](#iscreated)
   * [IsDataSet](#isdataset)
@@ -62,6 +63,7 @@
   * [ModifyData](#modifydata)
   * [PreTranslateMsg](#pretranslatemsg)
   * [Redraw](#redraw)
+  * [SetAutoFitCapacity](#setautofitcapacity)
   * [SetCapacity](#setcapacity)
   * [SetCaretPos](#setcaretpos)
   * [SetCharsExtraSpace](#setcharsextraspace)
@@ -643,6 +645,12 @@ Returns `true` if **HexCtrl** has any area selected.
 ```
 Hit testing of given point in a screen `fScreen = true`, or client `fScreen = false` coordinates. In case of success returns [`HEXHITTEST`](#hexhittest) structure.
 
+### [](#)IsAutoFitCapacity
+```cpp
+[[nodiscard]] bool IsAutoFitCapacity()const;
+```
+Returns `true` if auto-fit capacity mode is enabled, `false` otherwise.
+
 ### [](#)IsCmdAvail
 ```cpp
 [[nodiscard]] bool IsCmdAvail(EHexCmd eCmd)const;
@@ -737,6 +745,12 @@ If this method returns `true` it means that no further message processing should
 void Redraw();
 ```
 Redraws main window.
+
+### [](#)SetAutoFitCapacity
+```cpp
+void SetAutoFitCapacity(bool fAutoFit);
+```
+Enables or disables auto-fit capacity mode, which automatically adjusts the row capacity to fit the **HexCtrl**'s client width. Calling [`SetCapacity`](#setcapacity) manually disables this mode.
 
 ### [](#)SetCapacity
 ```cpp
@@ -981,6 +995,7 @@ struct HEXCREATE {
     bool            fScrollLines { false }; //Treat flScrollRatio as screen-ratio (false) or as amount of lines (true).
     bool            fInfoBar { true };      //Show bottom Info bar or not.
     bool            fOffsetHex { true };    //Show offset digits as Hex or Decimal.
+    bool            fAutoFitCapacity { false }; //Automatically adjust capacity to fit window width.
     bool            fCustom { false };      //If it's a custom control in a dialog.
 };
 ```
