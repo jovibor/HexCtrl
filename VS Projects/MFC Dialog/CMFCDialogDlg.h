@@ -17,15 +17,17 @@ private:
 	void DoDataExchange(CDataExchange* pDX)override;
 	void FileOpen(std::wstring_view wsvPath, bool fResolveLnk = true);
 	void FileClose();
-	bool IsRW()const;
-	bool IsResolveLNK()const;
-	bool IsAutoFitCapacity()const;
+	[[nodiscard]] bool IsRW()const;
+	[[nodiscard]] bool IsResolveLNK()const;
+	[[nodiscard]] bool IsAutoFitCapacity()const;
+	[[nodiscard]] bool IsDarkMode()const;
 	afx_msg void OnBnSetRndData();
 	afx_msg void OnBnFileOpen();
 	afx_msg void OnBnClearData();
 	afx_msg void OnBnPopup();
 	afx_msg void OnChkRW();
 	afx_msg void OnChkAutoFitCapacity();
+	afx_msg void OnChkDarkMode();
 	afx_msg void OnClose();
 	auto OnDPIChanged(WPARAM wParam, LPARAM lParam) -> LRESULT;
 	afx_msg void OnDropFiles(HDROP hDropInfo);
@@ -66,6 +68,7 @@ private:
 	CButton m_chkRW;
 	CButton m_chkDRLNK; //"Don't resolve lnk" check-box.
 	CButton m_chkAutoFitCapacity;
+	CButton m_chkDarkMode;
 	CEdit m_editDataSize;
 	std::vector<HEXMENUICON> m_vecHexIcons; //Icons for the HexCtrl's menu.
 };

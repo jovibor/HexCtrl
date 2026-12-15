@@ -25,6 +25,7 @@ BEGIN_MESSAGE_MAP(CMFCDialogDlg, CDialogEx)
 	ON_BN_CLICKED(IDC_HEXPOPUP, &CMFCDialogDlg::OnBnPopup)
 	ON_BN_CLICKED(IDC_CHK_RW, &CMFCDialogDlg::OnChkRW)
 	ON_BN_CLICKED(IDC_CHK_AUTOFITCAPACITY, &CMFCDialogDlg::OnChkAutoFitCapacity)
+	ON_BN_CLICKED(IDC_CHK_DARKMODE, &CMFCDialogDlg::OnChkDarkMode)
 	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_CONTEXTMENU, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexContextMenu)
 	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_TEMPL_LIMIT, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexTemplLimit)
 	ON_WM_DROPFILES()
@@ -104,6 +105,7 @@ void CMFCDialogDlg::DoDataExchange(CDataExchange* pDX) {
 	DDX_Control(pDX, IDC_CHK_RW, m_chkRW);
 	DDX_Control(pDX, IDC_CHK_LNK, m_chkDRLNK);
 	DDX_Control(pDX, IDC_CHK_AUTOFITCAPACITY, m_chkAutoFitCapacity);
+	DDX_Control(pDX, IDC_CHK_DARKMODE, m_chkDarkMode);
 	DDX_Control(pDX, IDC_EDIT_DATASIZE, m_editDataSize);
 }
 
@@ -181,6 +183,10 @@ bool CMFCDialogDlg::IsResolveLNK()const {
 
 bool CMFCDialogDlg::IsAutoFitCapacity() const {
 	return m_chkAutoFitCapacity.GetCheck() == BST_CHECKED;
+}
+
+bool CMFCDialogDlg::IsDarkMode()const {
+	return m_chkDarkMode.GetCheck() == BST_CHECKED;
 }
 
 bool CMFCDialogDlg::IsRW()const {
@@ -312,6 +318,42 @@ void CMFCDialogDlg::OnChkAutoFitCapacity() {
 	m_pHexDlg->SetAutoFitCapacity(fCheck);
 	if (m_pHexPopup->IsCreated()) {
 		m_pHexPopup->SetAutoFitCapacity(fCheck);
+	}
+}
+
+void CMFCDialogDlg::OnChkDarkMode() {
+	const HEXCTRL::HEXCOLORS clrDefault;
+	const HEXCOLORS clrDark {
+		.clrFontCaption { RGB(150, 150, 150) },    //Caption font color.
+		.clrFontHex { RGB(212, 212, 212) },        //Hex-chunks font color.
+		.clrFontText { RGB(204, 204, 204) },       //Text font color.
+		.clrFontOffset { RGB(110, 180, 230) },     //Offset font color.
+		.clrFontSel { RGB(255, 255, 255) },        //Selected hex/text font color.
+		.clrFontBkm { RGB(255, 255, 255) },        //Bookmarks font color.
+		.clrFontDataInterp { RGB(255, 255, 255) }, //Data Interpreter text/hex font color.
+		.clrFontInfoParam { RGB(160, 160, 160) },  //Font color of the Info bar parameters.
+		.clrFontInfoData { RGB(230, 230, 230) },   //Font color of the Info bar data.
+		.clrFontCaret { RGB(30, 30, 30) },         //Caret font color.
+		.clrBk { RGB(30, 30, 30) },                //Whole client area background color.
+		.clrBkHex { RGB(30, 30, 30) },             //Hex area background color.
+		.clrBkText { RGB(37, 37, 38) },            //Text area background color.
+		.clrBkOffset { RGB(37, 37, 38) },          //Offset area background color.
+		.clrBkSel { RGB(38, 79, 120) },            //Background color of the selected Hex/Text.
+		.clrBkBkm { RGB(130, 50, 50) },            //Bookmarks background color.
+		.clrBkDataInterp { RGB(92, 62, 130) },     //Data Interpreter Bk color.
+		.clrBkInfoBar { RGB(37, 37, 38) },         //Background color of the bottom Info bar.
+		.clrBkCaret { RGB(220, 220, 220) },        //Caret background color.
+		.clrBkCaretSel { RGB(240, 190, 80) },      //Caret background color in selection.
+		.clrLinesMain { RGB(65, 65, 68) },         //Main window and pages lines color.
+		.clrLinesTempl { RGB(180, 130, 70) },      //Templates data confining lines color.
+		.clrScrollBar { RGB(37, 37, 38) },         //Scrollbar color.
+		.clrScrollThumb { RGB(90, 90, 95) },       //Scrollbar thumb color.
+		.clrScrollArrow { RGB(180, 180, 185) }     //Scrollbar arrow color.
+	};
+
+	m_pHexDlg->SetColors(IsDarkMode() ? clrDark : clrDefault);
+	if (m_pHexPopup->IsCreated()) {
+		m_pHexPopup->SetColors(IsDarkMode() ? clrDark : clrDefault);
 	}
 }
 

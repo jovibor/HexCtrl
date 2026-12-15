@@ -2894,7 +2894,6 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 	GDIUT::CDC dc(hDC);
 	if (rcInfoBar.right > rcInfoBar.left) {
 		dc.FillSolidRect(rcInfoBar, m_stColors.clrBkInfoBar); //Info bar rect.
-		dc.DrawEdge(rcInfoBar, BDR_RAISEDINNER, BF_TOP);
 	}
 	const auto fntOld = dc.SelectObject(m_hFntInfoBar);
 	const auto penOld = dc.SelectObject(m_hPenLinesMain);
@@ -2903,11 +2902,15 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 	//Fill full height [m_iThirdHorzLinePx .. m_iFourthHorzLinePx + 1] past the fourth vertical line
 	//so there are no 1px gaps at the top or bottom where DrawWindow's border lines stop.
 	const auto lmbExtendBk = [&](int iNewRight) {
-		const auto iClampedRight = (std::min)(iNewRight, iClientRight);
+		const auto iClampedRight = (std::min)(iNewRight, iClientRight - 1);
 		if (iClampedRight > rcInfoBar.right) {
 			GDIUT::CRect rcExt((std::max)(rcInfoBar.left, rcInfoBar.right), m_iThirdHorzLinePx,
 				iClampedRight, m_iFourthHorzLinePx + 1);
 			dc.FillSolidRect(rcExt, m_stColors.clrBkInfoBar);
+			dc.MoveTo(rcExt.left, m_iThirdHorzLinePx);
+			dc.LineTo(rcExt.right, m_iThirdHorzLinePx);
+			dc.MoveTo(rcExt.left, m_iFourthHorzLinePx);
+			dc.LineTo(rcExt.right, m_iFourthHorzLinePx);
 			rcInfoBar.right = iClampedRight;
 		}
 		};
@@ -3009,6 +3012,11 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 			RECT rcDS { iStartX, rcInfoBar.top, iEndX, rcInfoBar.bottom };
 			dc.DrawTextW(wstrInfoBarDS, &rcDS, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 		}
+	}
+
+	if (rcInfoBar.right > iFourthVertX) { //Right vertical line if rcInfoBar extends after iFourthVertX.
+		dc.MoveTo(rcInfoBar.right, m_iThirdHorzLinePx);
+		dc.LineTo(rcInfoBar.right, m_iFourthHorzLinePx + 1);
 	}
 
 	dc.SelectObject(penOld);
