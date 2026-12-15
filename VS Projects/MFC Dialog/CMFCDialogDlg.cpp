@@ -235,6 +235,7 @@ void CMFCDialogDlg::OnBnSetRndData() {
 	m_hds.spnData = { m_pData.get(), *optSize };
 	m_hds.fMutable = IsRW();
 	m_pHexDlg->SetData(m_hds);
+	//m_pHexDlg->SetBaseAddress(555);
 	SetWindowTextW(IsRW() ? WstrTextRW : WstrTextRO);
 
 	if (m_pHexPopup->IsCreated()) {

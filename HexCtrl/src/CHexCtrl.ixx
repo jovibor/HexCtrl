@@ -147,6 +147,7 @@ namespace HEXCTRL::INTERNAL {
 		void DestroyWindow()override;
 		void ExecuteCmd(EHexCmd eCmd)override;
 		[[nodiscard]] auto GetActualWidth()const -> int override;
+		[[nodiscard]] auto GetBaseAddress()const -> std::uint64_t override;
 		[[nodiscard]] auto GetBookmarks() -> IHexBookmarks* override;
 		[[nodiscard]] auto GetCacheSize()const -> std::uint32_t override;
 		[[nodiscard]] auto GetCapacity()const -> std::uint32_t override;
@@ -190,6 +191,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> LRESULT;
 		void Redraw()override;
 		void SetAutoFitCapacity(bool fAutoFit) override;
+		void SetBaseAddress(std::uint64_t u64BaseAddr)override;
 		void SetCapacity(std::uint32_t u32Capacity)override;
 		void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true)override;
 		void SetCharsExtraSpace(std::uint32_t u32Space)override;
@@ -317,6 +319,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto ReadSelectedBytes()const -> std::vector<std::uint8_t>;
 		void RecalcAll(bool fPrinter = false, HDC hDCPrinter = nullptr, LPCRECT pRCPrinter = nullptr); //Recalculates all sizes for window/printer DC.
 		void RecalcClientArea(int iWidth, int iHeight);
+		void RecalcOffsetDigits();
 		void Redo();
 		void RedrawImpl();  //Internal implementation of the interface Redraw method.
 		void ReplaceUnprintable(SpanWchar spnWstr, bool fASCII, bool fCRLF)const; //Substitute all unprintable wchar symbols with specified wchar.
@@ -905,6 +908,12 @@ auto CHexCtrl::GetActualWidth()const->int {
 	return m_iFourthVertLinePx + 1; //+1px is the Pen width the line was drawn with.
 }
 
+auto CHexCtrl::GetBaseAddress()const->std::uint64_t {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
+
+	return m_stData.u64BaseAddress;
+}
+
 auto CHexCtrl::GetBookmarks()->IHexBookmarks* {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
@@ -1340,8 +1349,16 @@ auto CHexCtrl::MapFlatToVirtual(std::uint64_t u64OffsetFlat)const->std::optional
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return std::nullopt; }
 	if (u64OffsetFlat >= m_stData.spnData.size()) { return std::nullopt; }
 
-	return IsVirtualImpl() ? m_stData.pHexVirtData->OnHexMapFlatToVirtual(m_Wnd, u64OffsetFlat)
-		: std::optional<std::uint64_t> { u64OffsetFlat };
+	if (IsVirtualImpl()) {
+		return m_stData.pHexVirtData->OnHexMapFlatToVirtual(m_Wnd, u64OffsetFlat);
+	}
+
+	//Guard against uint64 overflow when base address + offset exceeds UINT64_MAX.
+	if (u64OffsetFlat > (std::numeric_limits<std::uint64_t>::max)() - m_stData.u64BaseAddress) {
+		return std::nullopt;
+	}
+
+	return m_stData.u64BaseAddress + u64OffsetFlat;
 }
 
 auto CHexCtrl::MapVirtualToFlat(std::uint64_t u64OffsetVirt)const->std::optional<std::uint64_t> {
@@ -1349,7 +1366,12 @@ auto CHexCtrl::MapVirtualToFlat(std::uint64_t u64OffsetVirt)const->std::optional
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return std::nullopt; }
 
 	if (!IsVirtualImpl()) {
-		return u64OffsetVirt < m_stData.spnData.size() ? std::optional<std::uint64_t>{u64OffsetVirt} : std::nullopt;
+		if (u64OffsetVirt < m_stData.u64BaseAddress) {
+			return std::nullopt;
+		}
+
+		const auto u64Flat = u64OffsetVirt - m_stData.u64BaseAddress;
+		return u64Flat < m_stData.spnData.size() ? std::optional<std::uint64_t> { u64Flat } : std::nullopt;
 	}
 
 	const auto optFlat = m_stData.pHexVirtData->OnHexMapVirtualToFlat(m_Wnd, u64OffsetVirt);
@@ -1459,6 +1481,22 @@ void CHexCtrl::SetAutoFitCapacity(bool fAutoFit) {
 	}
 }
 
+void CHexCtrl::SetBaseAddress(std::uint64_t u64BaseAddr) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+
+	m_stData.u64BaseAddress = u64BaseAddr;
+	RecalcOffsetDigits();
+
+	if (IsAutoFitCapacityImpl()) {
+		SetCapacityImpl(GetCapacityImpl(), false, true);
+	}
+	else {
+		RecalcAll();
+	}
+
+	RedrawImpl();
+}
+
 void CHexCtrl::SetCapacity(std::uint32_t u32Capacity) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
@@ -1537,34 +1575,7 @@ void CHexCtrl::SetData(const HEXDATA& hd) {
 
 	m_stData = hd;
 	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, 1024U * 64U); //Minimum cache size for VirtualData mode.
-
-	std::uint64_t u64MaxDataSize = hd.spnData.size();
-	if (hd.pHexVirtData != nullptr) {
-		u64MaxDataSize = (std::max)(u64MaxDataSize,
-			hd.pHexVirtData->OnHexMapFlatToVirtual(m_Wnd, u64MaxDataSize - 1).value_or(u64MaxDataSize));
-	}
-
-	if (u64MaxDataSize <= 0xFFFFFFFFUL) {
-		m_u32DigitsOffsetDec = 10UL;
-		m_u32DigitsOffsetHex = 8UL;
-	}
-	else if (u64MaxDataSize <= 0xFFFFFFFFFFUL) {
-		m_u32DigitsOffsetDec = 13UL;
-		m_u32DigitsOffsetHex = 10UL;
-	}
-	else if (u64MaxDataSize <= 0xFFFFFFFFFFFFUL) {
-		m_u32DigitsOffsetDec = 15UL;
-		m_u32DigitsOffsetHex = 12UL;
-	}
-	else if (u64MaxDataSize <= 0xFFFFFFFFFFFFFFUL) {
-		m_u32DigitsOffsetDec = 17UL;
-		m_u32DigitsOffsetHex = 14UL;
-	}
-	else {
-		m_u32DigitsOffsetDec = 19UL;
-		m_u32DigitsOffsetHex = 16UL;
-	}
-
+	RecalcOffsetDigits();
 	m_fDataSet = true;
 
 	if (IsAutoFitCapacityImpl()) {
@@ -4605,6 +4616,38 @@ void CHexCtrl::RecalcClientArea(int iWidth, int iHeight) {
 	const auto iRawWorkHeight = (std::max)(0, m_iHeightClientAreaPx - m_iStartWorkAreaYPx - m_iHeightBottomOffAreaPx);
 	m_iEndWorkAreaPx = m_iStartWorkAreaYPx + iRawWorkHeight - (iRawWorkHeight % m_sizeFontMain.cy);
 	m_iHeightWorkAreaPx = m_iEndWorkAreaPx - m_iStartWorkAreaYPx;
+}
+
+void CHexCtrl::RecalcOffsetDigits() {
+	if (!IsDataSetImpl()) {
+		m_u32DigitsOffsetDec = 10UL;
+		m_u32DigitsOffsetHex = 8UL;
+		return;
+	}
+
+	const auto u64LastFlat = m_stData.spnData.size() - 1;
+	const auto u64MaxAddr = MapFlatToVirtual(u64LastFlat).value_or(u64LastFlat);
+
+	if (u64MaxAddr <= 0xFFFFFFFFUL) {
+		m_u32DigitsOffsetDec = 10UL;
+		m_u32DigitsOffsetHex = 8UL;
+	}
+	else if (u64MaxAddr <= 0xFFFFFFFFFFUL) {
+		m_u32DigitsOffsetDec = 13UL;
+		m_u32DigitsOffsetHex = 10UL;
+	}
+	else if (u64MaxAddr <= 0xFFFFFFFFFFFFUL) {
+		m_u32DigitsOffsetDec = 15UL;
+		m_u32DigitsOffsetHex = 12UL;
+	}
+	else if (u64MaxAddr <= 0xFFFFFFFFFFFFFFUL) {
+		m_u32DigitsOffsetDec = 17UL;
+		m_u32DigitsOffsetHex = 14UL;
+	}
+	else {
+		m_u32DigitsOffsetDec = 19UL;
+		m_u32DigitsOffsetHex = 16UL;
+	}
 }
 
 void CHexCtrl::Redo() {

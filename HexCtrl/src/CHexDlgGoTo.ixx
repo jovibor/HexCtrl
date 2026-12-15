@@ -55,7 +55,7 @@ namespace HEXCTRL::INTERNAL {
 using namespace HEXCTRL::INTERNAL;
 
 enum class CHexDlgGoTo::EGoMode : std::uint8_t {
-	MODE_OFFSET, MODE_OFFSETFWD, MODE_OFFSETBACK, MODE_OFFSETEND,
+	MODE_OFFSET_FLAT, MODE_OFFSET_VIRTUAL, MODE_OFFSETFWD, MODE_OFFSETBACK, MODE_OFFSETEND,
 	MODE_PAGE, MODE_PAGEFWD, MODE_PAGEBACK, MODE_PAGEEND
 };
 
@@ -134,12 +134,12 @@ auto CHexDlgGoTo::GetHexCtrl()const->IHexCtrl* {
 auto CHexDlgGoTo::GetGoMode()const->EGoMode {
 	const auto iCurSel = m_WndCmbMode.GetCurSel();
 	if (iCurSel == CB_ERR) {
-		return EGoMode::MODE_OFFSET;
+		return EGoMode::MODE_OFFSET_FLAT;
 	}
 
 	const auto dwData = m_WndCmbMode.GetItemData(iCurSel);
 	if (dwData == static_cast<DWORD_PTR>(CB_ERR)) {
-		return EGoMode::MODE_OFFSET;
+		return EGoMode::MODE_OFFSET_FLAT;
 	}
 
 	return static_cast<EGoMode>(dwData);
@@ -196,7 +196,7 @@ void CHexDlgGoTo::GoTo(bool fForward) {
 
 	using enum EGoMode;
 	switch (GetGoMode()) {
-	case MODE_OFFSET: {
+	case MODE_OFFSET_VIRTUAL: {
 		const auto optFlat = pHexCtrl->MapVirtualToFlat(u64GoTo); //Always use flat offset.
 		if (!optFlat || *optFlat >= u64DataSize) {
 			return;
@@ -204,6 +204,12 @@ void CHexDlgGoTo::GoTo(bool fForward) {
 		u64OffsetResult = *optFlat;
 		break;
 	}
+	case MODE_OFFSET_FLAT:
+		if (u64GoTo >= u64DataSize) {
+			return;
+		}
+		u64OffsetResult = u64GoTo;
+		break;
 	case MODE_OFFSETFWD:
 		if (!(fForward ? lmbAddOffset(u64GoTo) : lmbSubOffset(u64GoTo))) {
 			return;
@@ -284,38 +290,62 @@ void CHexDlgGoTo::OnOK() {
 }
 
 void CHexDlgGoTo::UpdateComboMode() {
-	constexpr auto iOffsetsTotal = 4; //Total amount of Offset's modes.
-	auto iCurrCount = m_WndCmbMode.GetCount();
-	const auto fHasPages = iCurrCount > iOffsetsTotal;
-	auto fShouldHavePages = GetHexCtrl()->GetPageSize() > 0;
-	using enum EGoMode;
+	const auto pHexCtrl = GetHexCtrl();
+	const bool fShowVirtual = pHexCtrl->IsVirtual() || pHexCtrl->GetBaseAddress() != 0;
+	const bool fShowPages = pHexCtrl->GetPageSize() > 0;
 
-	if (fShouldHavePages != fHasPages) {
-		m_WndCmbMode.SetRedraw(false);
-		if (fShouldHavePages) {
-			auto iIndex = m_WndCmbMode.AddString(L"Page");
-			m_WndCmbMode.SetItemData(iIndex, static_cast<DWORD_PTR>(MODE_PAGE));
-			iIndex = m_WndCmbMode.AddString(L"Page forward from the current");
-			m_WndCmbMode.SetItemData(iIndex, static_cast<DWORD_PTR>(MODE_PAGEFWD));
-			iIndex = m_WndCmbMode.AddString(L"Page back from the current");
-			m_WndCmbMode.SetItemData(iIndex, static_cast<DWORD_PTR>(MODE_PAGEBACK));
-			iIndex = m_WndCmbMode.AddString(L"Page from the end");
-			m_WndCmbMode.SetItemData(iIndex, static_cast<DWORD_PTR>(MODE_PAGEEND));
+	const auto ePrevMode = GetGoMode();
+	bool fHasVirtual { false };
+	bool fHasPages { false };
+	const auto iCount = m_WndCmbMode.GetCount();
+	for (int i = 0; i < iCount; ++i) {
+		const auto eMode = static_cast<EGoMode>(m_WndCmbMode.GetItemData(i));
+		if (eMode == EGoMode::MODE_OFFSET_VIRTUAL) {
+			fHasVirtual = true;
 		}
-		else {
-			const auto iCurrSel = m_WndCmbMode.GetCurSel();
-			for (auto iIndex = iCurrCount - 1; iIndex >= iOffsetsTotal; --iIndex) {
-				m_WndCmbMode.DeleteString(iIndex);
-			}
-
-			if (iCurrSel > (iOffsetsTotal - 1)) {
-				m_WndCmbMode.SetCurSel(iOffsetsTotal - 1);
-				m_fRepeat = false;
-			}
+		if (eMode == EGoMode::MODE_PAGE) {
+			fHasPages = true;
 		}
-		m_WndCmbMode.SetRedraw(true);
-		m_WndCmbMode.RedrawWindow();
 	}
+
+	if (iCount > 0 && fShowVirtual == fHasVirtual && fShowPages == fHasPages) {
+		return;
+	}
+
+	using enum EGoMode;
+	m_WndCmbMode.SetRedraw(false);
+	m_WndCmbMode.ResetContent();
+
+	const auto lmbAdd = [&](const wchar_t* pwszText, EGoMode eMode) {
+		const auto iIdx = m_WndCmbMode.AddString(pwszText);
+		m_WndCmbMode.SetItemData(iIdx, static_cast<DWORD_PTR>(eMode));
+		if (eMode == ePrevMode) {
+			m_WndCmbMode.SetCurSel(iIdx);
+		}
+		};
+
+	lmbAdd(fShowVirtual ? L"Offset flat" : L"Offset", MODE_OFFSET_FLAT);
+	if (fShowVirtual) {
+		lmbAdd(L"Offset virtual", MODE_OFFSET_VIRTUAL);
+	}
+	lmbAdd(L"Offset forward from the current", MODE_OFFSETFWD);
+	lmbAdd(L"Offset back from the current", MODE_OFFSETBACK);
+	lmbAdd(L"Offset from the end", MODE_OFFSETEND);
+
+	if (fShowPages) {
+		lmbAdd(L"Page", MODE_PAGE);
+		lmbAdd(L"Page forward from the current", MODE_PAGEFWD);
+		lmbAdd(L"Page back from the current", MODE_PAGEBACK);
+		lmbAdd(L"Page from the end", MODE_PAGEEND);
+	}
+
+	if (m_WndCmbMode.GetCurSel() == CB_ERR) {
+		m_WndCmbMode.SetCurSel(0);
+		m_fRepeat = false;
+	}
+
+	m_WndCmbMode.SetRedraw(true);
+	m_WndCmbMode.RedrawWindow();
 }
 
 auto CHexDlgGoTo::WMActivate(const MSG& msg)->INT_PTR {
@@ -359,15 +389,6 @@ auto CHexDlgGoTo::WMInitDialog(const MSG& msg)->INT_PTR {
 	using enum EGoMode;
 	m_Wnd.Attach(msg.hwnd);
 	m_WndCmbMode.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_GOTO_COMBO_MODE));
-	auto iIndex = m_WndCmbMode.AddString(L"Offset");
-	m_WndCmbMode.SetItemData(iIndex, static_cast<DWORD_PTR>(MODE_OFFSET));
-	m_WndCmbMode.SetCurSel(iIndex);
-	iIndex = m_WndCmbMode.AddString(L"Offset forward from the current");
-	m_WndCmbMode.SetItemData(iIndex, static_cast<DWORD_PTR>(MODE_OFFSETFWD));
-	iIndex = m_WndCmbMode.AddString(L"Offset back from the current");
-	m_WndCmbMode.SetItemData(iIndex, static_cast<DWORD_PTR>(MODE_OFFSETBACK));
-	iIndex = m_WndCmbMode.AddString(L"Offset from the end");
-	m_WndCmbMode.SetItemData(iIndex, static_cast<DWORD_PTR>(MODE_OFFSETEND));
 	UpdateComboMode();
 
 	return TRUE;

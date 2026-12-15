@@ -22,6 +22,7 @@
   * [DestroyWindow](#destroywindow)
   * [ExecuteCmd](#executecmd)
   * [GetActualWidth](#getactualwidth)
+  * [GetBaseAddress](#getbaseaddress)
   * [GetBookmarks](#getbookmarks)
   * [GetCacheSize](#getcachesize)
   * [GetCapacity](#getcapacity)
@@ -64,6 +65,7 @@
   * [PreTranslateMsg](#pretranslatemsg)
   * [Redraw](#redraw)
   * [SetAutoFitCapacity](#setautofitcapacity)
+  * [SetBaseAddress](#setbaseaddress)
   * [SetCapacity](#setcapacity)
   * [SetCaretPos](#setcaretpos)
   * [SetCharsExtraSpace](#setcharsextraspace)
@@ -481,6 +483,12 @@ Executes one of the predefined commands of the [`EHexCmd`](#ehexcmd) enum. All t
 ```
 Returns the width of the **HexCtrl** bounding rectangle, i.e. the width of the drawn working area.
 
+### [](#)GetBaseAddress
+```cpp
+[[nodiscard]] auto GetBaseAddress()const->std::uint64_t;
+```
+Returns the current base address offset added to flat offsets when not using [Virtual Data Mode](#virtual-data-mode).
+
 ### [](#)GetBookmarks
 ```cpp
 [[nodiscard]] auto GetBookmarks()->IHexBookmarks*;
@@ -709,13 +717,13 @@ Returns `true` if **HexCtrl** currently works in [Virtual Data Mode](#virtual-da
 ```cpp
 [[nodiscard]] auto MapFlatToVirtual(std::uint64_t u64OffsetFlat)const->std::optional<std::uint64_t>;
 ```
-Translates a zero-based flat byte offset (`u64OffsetFlat`) into its corresponding virtual address. Returns `std::nullopt` if `u64OffsetFlat` is out of bounds or cannot be mapped (see [`IHexVirtData`](#onhexmapflattovirtual--onhexmapvirtualtoflat)).
+Translates a zero-based flat byte offset into its corresponding virtual address via [`IHexVirtData`](#onhexmapflattovirtual--onhexmapvirtualtoflat) in [Virtual Data Mode](#virtual-data-mode), or `u64BaseAddress + u64OffsetFlat` otherwise. Returns `std::nullopt` if `u64OffsetFlat` is out of bounds or cannot be mapped.
 
 ### [](#)MapVirtualToFlat
 ```cpp
 [[nodiscard]] auto MapVirtualToFlat(std::uint64_t u64OffsetVirt)const->std::optional<std::uint64_t>;
 ```
-Maps a virtual address (`u64OffsetVirt`) back to its zero-based flat byte offset. Returns `std::nullopt` if the address is unmapped or out of bounds (see [`IHexVirtData`](#onhexmapflattovirtual--onhexmapvirtualtoflat)).
+Maps a virtual address back to its zero-based flat byte offset via [`IHexVirtData`](#onhexmapflattovirtual--onhexmapvirtualtoflat) in [Virtual Data Mode](#virtual-data-mode), or `u64OffsetVirt - u64BaseAddress` otherwise. Returns `std::nullopt` if the address is unmapped or out of bounds.
 
 ### [](#)ModifyData
 ```cpp
@@ -751,6 +759,12 @@ Redraws main window.
 void SetAutoFitCapacity(bool fAutoFit);
 ```
 Enables or disables auto-fit capacity mode, which automatically adjusts the row capacity to fit the **HexCtrl**'s client width. Calling [`SetCapacity`](#setcapacity) manually disables this mode.
+
+### [](#)SetBaseAddress
+```cpp
+void SetBaseAddress(std::uint64_t u64BaseAddr);
+```
+Sets a base address offset added to flat offsets for display and address mapping when not using [Virtual Data Mode](#virtual-data-mode).
 
 ### [](#)SetCapacity
 ```cpp
@@ -1016,13 +1030,14 @@ Standard [extended window style](https://docs.microsoft.com/en-us/windows/win32/
 The main struct to set a data to display in the **HexCtrl**.
 ```cpp
 struct HEXDATA {
-    SpanByte        spnData;                    //Data span to display.
-    IHexVirtData*   pHexVirtData { };           //Pointer for VirtualData mode.
-    IHexVirtColors* pHexVirtColors { };         //Pointer for Custom Colors class.
-    std::uint32_t   dwCacheSize { 0x800000U };  //Data cache size for VirtualData mode.
-    bool            fMutable { false };         //Is data mutable or read-only.
-    bool            fHighLatency { false };     //Do not redraw until scroll thumb is released.
-    bool            fAdjust { false };          //Adjust existing data without resetting view state.
+    SpanByte        spnData;                   //Data span to display.
+    IHexVirtData*   pHexVirtData { };          //Pointer for VirtualData mode.
+    IHexVirtColors* pHexVirtColors { };        //Pointer for Custom Colors class.
+    std::uint64_t   u64BaseAddress { 0 };      //Base address offset for non-virtual mode.
+    std::uint32_t   dwCacheSize { 0x800000U }; //Data cache size for VirtualData mode.
+    bool            fMutable { false };        //Is data mutable or read-only.
+    bool            fHighLatency { false };    //Do not redraw until scroll thumb is released.
+    bool            fAdjust { false };         //Adjust existing data without resetting view state.
 };
 ```
 #### Members:

@@ -1364,7 +1364,15 @@ auto CHexDlgSearch::PrepareParseOffsets()->std::optional<SEARCHOFFSETS> {
 				::MessageBoxW(m_Wnd, pwszErr, L"Incorrect offset", MB_ICONERROR);
 				return std::nullopt;
 			}
-			return pHexCtrl->MapVirtualToFlat(*optVal);
+
+			const auto optMapped = pHexCtrl->MapVirtualToFlat(*optVal);
+			if (!optMapped) {
+				edit.SetFocus();
+				::MessageBoxW(m_Wnd, L"Offset is out of mapped data range.", L"Incorrect offset", MB_ICONERROR);
+				return std::nullopt;
+			}
+
+			return optMapped;
 			};
 
 		const auto optStart = lmbParseEdit(m_WndEditRngBegin, 0ULL, L"Search range start offset is incorrect.");

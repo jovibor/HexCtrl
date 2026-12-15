@@ -307,13 +307,14 @@ namespace HEXCTRL {
 	* HEXDATA: Main struct for the HexCtrl SetData method.                                      *
 	********************************************************************************************/
 	struct HEXDATA {
-		SpanByte        spnData;                    //Data span to display.
-		IHexVirtData*   pHexVirtData { };           //Pointer for VirtualData mode.
-		IHexVirtColors* pHexVirtColors { };         //Pointer for Custom Colors class.
-		std::uint32_t   dwCacheSize { 0x800000U };  //Data cache size for VirtualData mode.
-		bool            fMutable { false };         //Is data mutable or read-only.
-		bool            fHighLatency { false };     //Do not redraw until scroll thumb is released.
-		bool            fAdjust { false };          //Adjust existing data without resetting view state.
+		SpanByte        spnData;                   //Data span to display.
+		IHexVirtData*   pHexVirtData { };          //Pointer for VirtualData mode.
+		IHexVirtColors* pHexVirtColors { };        //Pointer for Custom Colors class.
+		std::uint64_t   u64BaseAddress { 0 };      //Base address offset for non-virtual mode.
+		std::uint32_t   dwCacheSize { 0x800000U }; //Data cache size for VirtualData mode.
+		bool            fMutable { false };        //Is data mutable or read-only.
+		bool            fHighLatency { false };    //Do not redraw until scroll thumb is released.
+		bool            fAdjust { false };         //Adjust existing data without resetting view state.
 	};
 
 	/********************************************************************************************
@@ -411,6 +412,7 @@ namespace HEXCTRL {
 		virtual void DestroyWindow() = 0;                                      //Destroy HexCtrl window.
 		virtual void ExecuteCmd(EHexCmd eCmd) = 0;                             //Execute a command within HexCtrl.
 		[[nodiscard]] virtual auto GetActualWidth()const -> int = 0;           //Working area actual width.
+		[[nodiscard]] virtual auto GetBaseAddress()const -> std::uint64_t = 0;
 		[[nodiscard]] virtual auto GetBookmarks() -> IHexBookmarks* = 0;       //Get Bookmarks interface.
 		[[nodiscard]] virtual auto GetCacheSize()const -> std::uint32_t = 0;   //Returns VirtualData mode cache size.
 		[[nodiscard]] virtual auto GetCapacity()const -> std::uint32_t = 0;    //Current capacity.
@@ -453,6 +455,7 @@ namespace HEXCTRL {
 		[[nodiscard]] virtual bool PreTranslateMsg(MSG* pMsg) = 0;
 		virtual void Redraw() = 0;                             //Redraw HexCtrl's window.
 		virtual void SetAutoFitCapacity(bool fAutoFit) = 0;
+		virtual void SetBaseAddress(std::uint64_t u64BaseAddr) = 0;
 		virtual void SetCapacity(std::uint32_t u32Capacity) = 0; //Set current capacity.
 		virtual void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true) = 0; //Set the caret position.
 		virtual void SetCharsExtraSpace(std::uint32_t u32Space) = 0; //Extra space to add between chars, in pixels.

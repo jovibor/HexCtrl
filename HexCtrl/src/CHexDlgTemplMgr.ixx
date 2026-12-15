@@ -1636,7 +1636,13 @@ void CHexDlgTemplMgr::OnBnApply() {
 		return;
 	}
 
-	ApplyTemplate(GetComboCurrTemplateFilePath(), GetHexCtrl()->MapVirtualToFlat(*optOffset).value_or(*optOffset));
+	const auto optFlat = GetHexCtrl()->MapVirtualToFlat(*optOffset);
+	if (!optFlat) {
+		m_WndEditOffset.SetFocus();
+		return;
+	}
+
+	ApplyTemplate(GetComboCurrTemplateFilePath(), *optFlat);
 }
 
 void CHexDlgTemplMgr::OnCancel() {
@@ -2152,7 +2158,9 @@ void CHexDlgTemplMgr::UpdateDateTimeFormat() {
 
 void CHexDlgTemplMgr::UpdateEditBoxOffsetToCurrHexCaret() {
 	if (const auto pHex = GetHexCtrl(); pHex != nullptr && pHex->IsCreated() && pHex->IsDataSet()) {
-		const auto wstr = std::format(L"0x{:X}", GetHexCtrl()->GetCaretPos());
+		const auto u64Flat = pHex->GetCaretPos();
+		const auto u64Offset = pHex->MapFlatToVirtual(u64Flat).value_or(u64Flat);
+		const auto wstr = std::format(L"0x{:X}", u64Offset);
 		m_WndEditOffset.SetWndText(wstr);
 	}
 }

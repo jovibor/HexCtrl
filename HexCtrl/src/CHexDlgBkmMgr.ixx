@@ -748,7 +748,13 @@ void CHexDlgBkmMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 			return;
 		}
 
-		const auto u64Offset = GetHexCtrl()->MapVirtualToFlat(*optOffset).value_or(*optOffset); //Always use flat offset.
+		const auto optFlat = GetHexCtrl()->MapVirtualToFlat(*optOffset);
+		if (!optFlat) {
+			::MessageBoxW(m_Wnd, L"Offset is out of mapped data range.", L"Offset error", MB_ICONERROR);
+			return;
+		}
+
+		const auto u64Offset = *optFlat;
 		const auto u64OffsetCurr = bkmUpdated.vecSpan.front().ullOffset;
 		if (u64OffsetCurr == u64Offset) {
 			return;
