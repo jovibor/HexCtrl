@@ -314,7 +314,6 @@ namespace HEXCTRL {
 		std::uint32_t   dwCacheSize { 0x800000U }; //Data cache size for VirtualData mode.
 		bool            fMutable { false };        //Is data mutable or read-only.
 		bool            fHighLatency { false };    //Do not redraw until scroll thumb is released.
-		bool            fAdjust { false };         //Adjust existing data without resetting view state.
 	};
 
 	/********************************************************************************************
@@ -457,6 +456,7 @@ namespace HEXCTRL {
 		virtual void SetAutoFitCapacity(bool fAutoFit) = 0;
 		virtual void SetBaseAddress(std::uint64_t u64BaseAddr) = 0;
 		virtual void SetCapacity(std::uint32_t u32Capacity) = 0; //Set current capacity.
+		virtual void SetCacheSize(std::uint32_t u32Size) = 0; //Set cache size for virtual data mode.
 		virtual void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true) = 0; //Set the caret position.
 		virtual void SetCharsExtraSpace(std::uint32_t u32Space) = 0; //Extra space to add between chars, in pixels.
 		virtual void SetCodepage(int iCodepage) = 0;           //Codepage for text area.
@@ -477,6 +477,7 @@ namespace HEXCTRL {
 		virtual void SetSelection(SpanCHexSpan spnSel, bool fHighlight = false) = 0; //Set current selection.
 		virtual void SetUnprintableChar(wchar_t wch) = 0;      //Set unprintable replacement character.
 		virtual void SetVirtualColors(IHexVirtColors* pHexVirtColors) = 0; //Set virtual colors pointer, or nullptr to disable.
+		virtual void SetVirtualData(IHexVirtData* pHexVirtData) = 0; //Set virtual data pointer, or nullptr to disable.	
 		virtual void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags = SWP_NOACTIVATE | SWP_NOZORDER) = 0;
 		virtual void ShowInfoBar(bool fShow, HEXINFOBAR hib = { }) = 0; //Show/hide InfoBar, and set what data to show.
 	};

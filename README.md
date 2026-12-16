@@ -66,6 +66,7 @@
   * [Redraw](#redraw)
   * [SetAutoFitCapacity](#setautofitcapacity)
   * [SetBaseAddress](#setbaseaddress)
+  * [SetCacheSize](#setcachesize)
   * [SetCapacity](#setcapacity)
   * [SetCaretPos](#setcaretpos)
   * [SetCharsExtraSpace](#setcharsextraspace)
@@ -87,6 +88,7 @@
   * [SetSelection](#setselection)
   * [SetUnprintableChar](#setunprintablechar)
   * [SetVirtualColors](#setvirtualcolors)
+  * [SetVirtualData](#setvirtualdata)
   * [SetWindowPos](#setwindowpos)
   * [ShowInfoBar](#showinfobar)
    </details>
@@ -766,6 +768,12 @@ void SetBaseAddress(std::uint64_t u64BaseAddr);
 ```
 Sets a base address offset added to flat offsets for display and address mapping when not using [Virtual Data Mode](#virtual-data-mode).
 
+### [](#)SetCacheSize
+```cpp
+void SetCacheSize(std::uint32_t u32Size);
+```
+Sets the data cache size (in bytes, minimum 64 KB) used in [Virtual Data Mode](#virtual-data-mode).
+
 ### [](#)SetCapacity
 ```cpp
 void SetCapacity(std::uint32_t u32Capacity);
@@ -906,6 +914,12 @@ void SetVirtualColors(IHexVirtColors* pHexVirtColors);
 ```
 Sets a pointer to the [`IHexVirtColors`](#ihexvirtcolors) interface for custom cell coloring, or `nullptr` to disable it.
 
+### [](#)SetVirtualData
+```cpp
+void SetVirtualData(IHexVirtData* pHexVirtData);
+```
+Sets a pointer to the [`IHexVirtData`](#ihexvirtdata) interface to enable [Virtual Data Mode](#virtual-data-mode), or `nullptr` to disable it.
+
 ### [](#)SetWindowPos
 ```cpp
 void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags = SWP_NOACTIVATE | SWP_NOZORDER);
@@ -1037,13 +1051,8 @@ struct HEXDATA {
     std::uint32_t   dwCacheSize { 0x800000U }; //Data cache size for VirtualData mode.
     bool            fMutable { false };        //Is data mutable or read-only.
     bool            fHighLatency { false };    //Do not redraw until scroll thumb is released.
-    bool            fAdjust { false };         //Adjust existing data without resetting view state.
 };
 ```
-#### Members:
-**bool fAdjust**  
-
-When set to `true`, updates the active `HEXDATA` configuration while preserving the current caret position, scroll state, selection, and bookmarks (requires data of the same size to already be set).
 
 ### [](#)HEXHITTEST
 Structure is used in [`HitTest`](#hittest) method.

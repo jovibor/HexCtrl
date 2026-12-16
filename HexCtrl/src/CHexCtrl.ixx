@@ -192,6 +192,7 @@ namespace HEXCTRL::INTERNAL {
 		void Redraw()override;
 		void SetAutoFitCapacity(bool fAutoFit) override;
 		void SetBaseAddress(std::uint64_t u64BaseAddr)override;
+		void SetCacheSize(std::uint32_t u32Size)override;
 		void SetCapacity(std::uint32_t u32Capacity)override;
 		void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true)override;
 		void SetCharsExtraSpace(std::uint32_t u32Space)override;
@@ -213,6 +214,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetSelection(SpanCHexSpan spnSel, bool fHighlight = false)override;
 		void SetUnprintableChar(wchar_t wch)override;
 		void SetVirtualColors(IHexVirtColors* pHexVirtColors)override;
+		void SetVirtualData(IHexVirtData* pHexVirtData)override;
 		void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags)override;
 		void ShowInfoBar(bool fShow, HEXINFOBAR hib = { })override;
 	private:
@@ -319,6 +321,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto ReadSelectedBytes()const -> std::vector<std::uint8_t>;
 		void RecalcAll(bool fPrinter = false, HDC hDCPrinter = nullptr, LPCRECT pRCPrinter = nullptr); //Recalculates all sizes for window/printer DC.
 		void RecalcClientArea(int iWidth, int iHeight);
+		void RecalcLayout();
 		void RecalcOffsetDigits();
 		void Redo();
 		void RedrawImpl();  //Internal implementation of the interface Redraw method.
@@ -379,15 +382,16 @@ namespace HEXCTRL::INTERNAL {
 		static auto CALLBACK SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
 			UINT_PTR uIDSubclass, DWORD_PTR dwRefData)->LRESULT;
 	private:
-		using AlignedDeleter = decltype([](std::byte* pData) noexcept { ::_aligned_free(pData); });
+		using AlignedDeleter = decltype([](std::byte* pData)noexcept { ::_aligned_free(pData); });
 		static constexpr auto s_pwszClassName { L"HexCtrl_MainWnd" }; //HexCtrl unique Window Class name.
 		static constexpr auto s_uIDTTooltip { 0x01UL };               //Timer ID for the tooltip.
 		static constexpr auto s_uIDTScrollCursor { 0x02UL };          //Timer ID for the scroll cursor.
 		static constexpr auto s_iFirstHorzLinePx { 0 };               //First horizontal line indent.
 		static constexpr auto s_iFirstVertLinePx { 0 };               //First vertical line indent.
-		static constexpr auto s_dwVKMouseWheelUp { 0x0100UL };        //Artificial Virtual Key for a Mouse-Wheel Up event.
-		static constexpr auto s_dwVKMouseWheelDown { 0x0101UL };      //Artificial Virtual Key for a Mouse-Wheel Down event.
-		static constexpr auto s_dwVKMiddleButtonDown { 0x0102UL };    //Artificial Virtual Key for a Middle Button Down event.
+		static constexpr auto s_u32VKMouseWheelUp { 0x0100UL };       //Artificial Virtual Key for a Mouse-Wheel Up event.
+		static constexpr auto s_u32VKMouseWheelDown { 0x0101UL };     //Artificial Virtual Key for a Mouse-Wheel Down event.
+		static constexpr auto s_u32VKMiddleButtonDown { 0x0102UL };   //Artificial Virtual Key for a Middle Button Down event.
+		static constexpr auto s_u32CacheSizeMin { 0x10000U };         //64KB minimum cache size.
 		CHexDlgBkmMgr m_DlgBkmMgr;            //"Bookmark manager" dialog.
 		CHexDlgCodepage m_DlgCodepage;        //"Codepage" dialog.
 		CHexDlgDataInterp m_DlgDataInterp;    //"Data interpreter" dialog.
@@ -1486,15 +1490,18 @@ void CHexCtrl::SetBaseAddress(std::uint64_t u64BaseAddr) {
 
 	m_stData.u64BaseAddress = u64BaseAddr;
 	RecalcOffsetDigits();
-
-	if (IsAutoFitCapacityImpl()) {
-		SetCapacityImpl(GetCapacityImpl(), false, true);
-	}
-	else {
-		RecalcAll();
-	}
-
+	RecalcLayout();
 	RedrawImpl();
+}
+
+void CHexCtrl::SetCacheSize(std::uint32_t u32Size) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+
+	m_stData.dwCacheSize = (std::max)(u32Size, s_u32CacheSizeMin);
+
+	if (IsDataSetImpl() && IsVirtualImpl()) {
+		RedrawImpl();
+	}
 }
 
 void CHexCtrl::SetCapacity(std::uint32_t u32Capacity) {
@@ -1516,14 +1523,7 @@ void CHexCtrl::SetCharsExtraSpace(std::uint32_t u32Space) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
 	m_u32CharsExtraSpace = (std::min)(u32Space, 10U);
-
-	if (IsAutoFitCapacityImpl()) {
-		SetCapacityImpl(GetCapacityImpl(), false, true);
-	}
-	else {
-		RecalcAll();
-	}
-
+	RecalcLayout();
 	RedrawImpl();
 }
 
@@ -1553,38 +1553,13 @@ void CHexCtrl::SetData(const HEXDATA& hd) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (hd.spnData.empty()) { ut::DBG_REPORT(L"Data size can't be zero."); return; }
 
-	if (hd.fAdjust) {
-		if (!IsDataSetImpl()) {
-			ut::DBG_REPORT(L"Nothing to adjust, data must be set first.");
-			return;
-		}
-
-		if (hd.spnData.size() != GetDataSizeImpl()) {
-			ut::DBG_REPORT(L"Data size must be equal to the prior data size.");
-			return;
-		}
-
-		//In the fAdjust mode the bytes in Undo/Redo vectors are from previous data.
-		//So we clear them.
-		m_vecUndo.clear();
-		m_vecRedo.clear();
-	}
-	else { //Clear any previously set data before setting the new data.
-		ClearData();
-	}
+	ClearData();
 
 	m_stData = hd;
-	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, 1024U * 64U); //Minimum cache size for VirtualData mode.
+	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, s_u32CacheSizeMin); //Minimum cache size for VirtualData mode.
 	RecalcOffsetDigits();
 	m_fDataSet = true;
-
-	if (IsAutoFitCapacityImpl()) {
-		SetCapacityImpl(GetCapacityImpl(), false, true);
-	}
-	else {
-		RecalcAll();
-	}
-
+	RecalcLayout();
 	RedrawImpl();
 	m_DlgDataInterp.UpdateData(); //Update data if DI dialog is opened.
 }
@@ -1700,14 +1675,7 @@ void CHexCtrl::SetOffsetAsHex(bool fAsHex) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
 	m_fOffsetHex = fAsHex;
-
-	if (IsAutoFitCapacityImpl()) {
-		SetCapacityImpl(GetCapacityImpl(), false, true);
-	}
-	else {
-		RecalcAll();
-	}
-
+	RecalcLayout();
 	RedrawImpl();
 	ParentNotify(HEXCTRL_MSG_SETOFFSETMODE);
 }
@@ -1757,6 +1725,28 @@ void CHexCtrl::SetVirtualColors(IHexVirtColors* pHexVirtColors) {
 
 	m_stData.pHexVirtColors = pHexVirtColors;
 	if (IsDataSetImpl()) {
+		RedrawImpl();
+	}
+}
+
+void CHexCtrl::SetVirtualData(IHexVirtData* pHexVirtData) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+
+	if (m_stData.pHexVirtData == pHexVirtData) {
+		return;
+	}
+
+	m_stData.pHexVirtData = pHexVirtData;
+
+	//If switching out of virtual mode without a backing memory pointer, clear the view safely.
+	if (pHexVirtData == nullptr && m_stData.spnData.data() == nullptr && !m_stData.spnData.empty()) {
+		ClearData();
+		return;
+	}
+
+	if (IsDataSetImpl()) {
+		RecalcOffsetDigits();
+		RecalcLayout();
 		RedrawImpl();
 	}
 }
@@ -4618,6 +4608,15 @@ void CHexCtrl::RecalcClientArea(int iWidth, int iHeight) {
 	m_iHeightWorkAreaPx = m_iEndWorkAreaPx - m_iStartWorkAreaYPx;
 }
 
+void CHexCtrl::RecalcLayout() {
+	if (IsAutoFitCapacityImpl()) {
+		SetCapacityImpl(GetCapacityImpl(), false, true);
+	}
+	else {
+		RecalcAll();
+	}
+}
+
 void CHexCtrl::RecalcOffsetDigits() {
 	if (!IsDataSetImpl()) {
 		m_u32DigitsOffsetDec = 10UL;
@@ -5170,9 +5169,9 @@ bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 		{ { "minus" }, { VK_OEM_MINUS, L"Minus" } },
 		{ { "num_plus" }, { VK_ADD, L"Num Plus" } },
 		{ { "num_minus" }, { VK_SUBTRACT, L"Num Minus" } },
-		{ { "mouse_wheel_up" }, { s_dwVKMouseWheelUp, L"Mouse-Wheel Up" } },
-		{ { "mouse_wheel_down" }, { s_dwVKMouseWheelDown, L"Mouse-Wheel Down" } },
-		{ { "middle_button_down" }, { s_dwVKMiddleButtonDown, L"Middle Button Down" } }
+		{ { "mouse_wheel_up" }, { s_u32VKMouseWheelUp, L"Mouse-Wheel Up" } },
+		{ { "mouse_wheel_down" }, { s_u32VKMouseWheelDown, L"Mouse-Wheel Down" } },
+		{ { "middle_button_down" }, { s_u32VKMiddleButtonDown, L"Middle Button Down" } }
 	};
 
 	//Filling m_vecKeyBind with ALL available commands/menus.
@@ -5924,7 +5923,7 @@ auto CHexCtrl::WMMButtonDown(const MSG& msg)->LRESULT {
 	m_Wnd.SetFocus();
 	const auto wFlags = GET_KEYSTATE_WPARAM(msg.wParam);
 
-	if (const auto opt = GetCommandFromKey(s_dwVKMiddleButtonDown,
+	if (const auto opt = GetCommandFromKey(s_u32VKMiddleButtonDown,
 		wFlags & MK_CONTROL, wFlags & MK_SHIFT, false); opt) {
 		ExecuteCmd(*opt);
 	}
@@ -6063,7 +6062,7 @@ auto CHexCtrl::WMMouseWheel(const MSG& msg)->LRESULT {
 	const auto uwDelta = GET_WHEEL_DELTA_WPARAM(msg.wParam);
 	const auto wFlags = GET_KEYSTATE_WPARAM(msg.wParam);
 
-	if (const auto opt = GetCommandFromKey(uwDelta > 0 ? s_dwVKMouseWheelUp : s_dwVKMouseWheelDown,
+	if (const auto opt = GetCommandFromKey(uwDelta > 0 ? s_u32VKMouseWheelUp : s_u32VKMouseWheelDown,
 		wFlags & MK_CONTROL, wFlags & MK_SHIFT, false); opt) {
 		ExecuteCmd(*opt);
 	}
