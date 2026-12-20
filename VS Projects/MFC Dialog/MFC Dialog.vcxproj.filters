@@ -27,15 +27,6 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="CMFCDialogApp.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="CMFCDialogDlg.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="stdafx.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Resource.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -47,10 +38,10 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="CMFCDialogApp.cpp">
+    <ClCompile Include="CMFCDialogApp.ixx">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="CMFCDialogDlg.cpp">
+    <ClCompile Include="CMFCDialogDlg.ixx">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\HexCtrl\src\CHexCtrl.ixx">
@@ -64,9 +55,6 @@
     </ClCompile>
     <ClCompile Include="..\..\HexCtrl\src\CHexSelection.ixx">
       <Filter>HexCtrl\src</Filter>
-    </ClCompile>
-    <ClCompile Include="stdafx.cpp">
-      <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\HexCtrl\src\CHexDlgBkmMgr.ixx">
       <Filter>HexCtrl\src</Filter>

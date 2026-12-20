@@ -144,6 +144,7 @@ namespace HEXCTRL::INTERNAL {
 		bool Create(const HEXCREATE& hc)override;
 		bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent)override;
 		void Delete()override;
+		bool DeleteData(HEXSPAN hs)override;
 		void DestroyWindow()override;
 		void ExecuteCmd(EHexCmd eCmd)override;
 		[[nodiscard]] auto GetActualWidth()const -> int override;
@@ -174,15 +175,18 @@ namespace HEXCTRL::INTERNAL {
 		void GoToOffset(std::uint64_t u64Offset, int iPosAt = 0)override;
 		[[nodiscard]] bool HasSelection()const override;
 		[[nodiscard]] auto HitTest(POINT pt, bool fScreen)const -> std::optional<HEXHITTEST> override;
+		bool InsertData(std::uint64_t u64Offset, SpanCByte spnData)override;
 		[[nodiscard]] bool IsAutoFitCapacity()const override;
 		[[nodiscard]] bool IsCmdAvail(EHexCmd eCmd)const override;
 		[[nodiscard]] bool IsCreated()const override;
 		[[nodiscard]] bool IsDataSet()const override;
 		[[nodiscard]] bool IsHexCharsUpper()const override;
 		[[nodiscard]] bool IsInfoBarShown()const override;
+		[[nodiscard]] bool IsInsertMode()const override;
 		[[nodiscard]] bool IsMutable()const override;
 		[[nodiscard]] bool IsOffsetAsHex()const override;
 		[[nodiscard]] auto IsOffsetVisible(std::uint64_t u64Offset)const -> HEXVISION override;
+		[[nodiscard]] bool IsResizable()const override;
 		[[nodiscard]] bool IsVirtual()const override;
 		[[nodiscard]] auto MapFlatToVirtual(std::uint64_t u64OffsetFlat)const -> std::optional<std::uint64_t> override;
 		[[nodiscard]] auto MapVirtualToFlat(std::uint64_t u64OffsetVirt)const -> std::optional<std::uint64_t> override;
@@ -205,11 +209,13 @@ namespace HEXCTRL::INTERNAL {
 		void SetFont(const LOGFONTW& lf, bool fMain = true)override;
 		void SetGroupSize(std::uint32_t u32Size)override;
 		void SetHexCharsUpper(bool fUpper)override;
+		void SetInsertMode(bool fInsert)override;
 		void SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii)override;
 		void SetMutable(bool fMutable)override;
 		void SetOffsetAsHex(bool fAsHex)override;
 		void SetPageSize(std::uint32_t u32Size, std::wstring_view wsvName)override;
 		void SetRedraw(bool fRedraw)override;
+		void SetResizable(bool fResizable)override;
 		void SetScrollRatio(float flRatio, bool fLines)override;
 		void SetSelection(SpanCHexSpan spnSel, bool fHighlight = false)override;
 		void SetUnprintableChar(wchar_t wch)override;
@@ -220,6 +226,7 @@ namespace HEXCTRL::INTERNAL {
 	private:
 		struct KEYBIND; struct UNDO; struct MENUITEM; enum class EClipboard : std::uint8_t;
 		void AddHexSpaces(std::wstring& wstr, std::uint32_t u32Chunk)const;
+		void ApplyNewDataSize(std::uint64_t u64NewSize);
 		[[nodiscard]] auto BuildDataToDraw(std::uint64_t u64StartLine, int iLines) -> std::tuple<std::wstring_view, std::wstring_view>;
 		void BuildTextMultiByte(int iCodepage, SpanCByte spnData, SpanWchar spnTextOut)const;
 		void BuildTextStateful(int iCodepage, SpanCByte spnData, SpanWchar spnTextOut)const;
@@ -254,6 +261,8 @@ namespace HEXCTRL::INTERNAL {
 		void CreatePens();
 		[[nodiscard]] auto CreateTextAreaString()const -> std::wstring;
 		void DeleteGDIObjects();
+		bool DeleteDataImpl(HEXSPAN hs, bool fRecordUndo);
+		bool DeleteSelection();
 		void DrawWindow(HDC hDC)const;
 		void DrawInfoBar(HDC hDC)const;
 		void DrawOffsets(HDC hDC, std::uint64_t u64StartLine, int iLines)const;
@@ -291,16 +300,22 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetScrollPageSize()const -> std::uint64_t;  //Get the "Page" size of the scroll.
 		[[nodiscard]] auto GetTopLine()const -> std::uint64_t;         //Returns current top line number in view.
 		[[nodiscard]] auto HitTest(POINT pt)const -> std::optional<HEXHITTEST>; //Is any hex chunk withing given point?
+		[[nodiscard]] auto HitTestOrEnd(POINT pt, bool fAllowAppend, bool fClampTop)const -> std::optional<HEXHITTEST>;
+		bool InsertDataImpl(std::uint64_t u64Offset, SpanCByte spnData, bool fRecordUndo);
 		[[nodiscard]] bool IsAutoFitCapacityImpl()const;
 		[[nodiscard]] bool IsCurTextArea()const; //Whether last focus was set at Text or Hex chunks area.
 		[[nodiscard]] bool IsDataSetImpl()const; //Internal implementation of the interface IsDataSet method.
 		[[nodiscard]] bool IsDrawable()const;    //Should WM_PAINT be handled atm or not.
+		[[nodiscard]] bool IsInsertModeImpl()const;
 		[[nodiscard]] bool IsMutableImpl()const;
 		[[nodiscard]] bool IsOffsetAsHexImpl()const;
 		[[nodiscard]] bool IsPageVisible()const;
+		[[nodiscard]] bool IsResizableImpl()const;
 		[[nodiscard]] bool IsScrollCursor()const;
 		[[nodiscard]] bool IsVirtualImpl()const;
 		void MakeUndo(SpanCHexSpan spnHexSpan);
+		void MakeUndoDelete(HEXSPAN hs);
+		void MakeUndoInsert(std::uint64_t u64Offset, std::uint64_t u64Size);
 		void ModifyBlockAndRemainders(const HEXMODIFY& hm, const auto& FuncBlockWorker, SpanCByte spnBlockOper,
 			const auto& FuncRemWorker, std::uint64_t u64Stride)const;
 		bool ModifyDataChunked(HEXSPAN hs, const auto& FuncModify, std::uint64_t u64Stride)const;
@@ -474,12 +489,14 @@ namespace HEXCTRL::INTERNAL {
 		bool m_fCursorTextArea { false };     //Whether last focus was set at ASCII or Hex chunks area.
 		bool m_fLMousePressed { false };      //Is left mouse button pressed.
 		bool m_fClickWithAlt { false };       //Mouse click was with Alt pressed.
+		bool m_fClickBelowEnd { false };      //Mouse click at empty space before the data end.
 		bool m_fOffsetHex { false };          //Print offset numbers as Hex or as Decimals.
 		bool m_fRedraw { true };              //Should WM_PAINT be handled or not.
 		bool m_fScrollLines { false };        //Page scroll in "Screen * m_flScrollRatio" or in lines.
 		bool m_fHexCharsUpper { true };       //Hex chars printed in UPPER or lower case.
 		bool m_fScrollCursor { false };       //Is scroll cursor active atm?
-		bool m_fAutoFitCapacity { false };
+		bool m_fAutoFitCapacity { false };    //Auto fit capacity to current view width.
+		bool m_fInsertMode { false };         //Insert (true) vs Overwrite (false) mode.
 	};
 }
 
@@ -497,8 +514,11 @@ struct CHexCtrl::KEYBIND { //Key bindings.
 };
 
 struct CHexCtrl::UNDO {
-	std::uint64_t          u64Offset { }; //Start byte to apply Undo to.
-	std::vector<std::byte> vecData;       //Data for Undo.
+	enum class EType : std::uint8_t { UNDO_OVERWRITE, UNDO_INSERT, UNDO_DELETE };
+	EType                  eType { EType::UNDO_OVERWRITE };
+	std::uint64_t          u64Offset { }; //Start byte offset.
+	std::uint64_t          u64Size { };   //Byte count (used for INSERT undo, where vecData is empty).
+	std::vector<std::byte> vecData;       //Original bytes (used for OVERWRITE and DELETE undo).
 };
 
 struct CHexCtrl::MENUITEM {
@@ -543,6 +563,9 @@ void CHexCtrl::ClearData() {
 
 	m_stData = { };
 	m_fDataSet = false;
+	m_fLMousePressed = false;
+	m_fClickBelowEnd = false;
+	m_fInsertMode = false;
 	m_u64CursorPrev = 0;
 	m_u64CaretPos = 0;
 	m_u64CursorNow = 0;
@@ -654,6 +677,13 @@ void CHexCtrl::Delete() {
 	DestroyWindow();
 
 	delete this;
+}
+
+bool CHexCtrl::DeleteData(HEXSPAN hs) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
+	if (!IsResizableImpl()) { return false; }
+
+	return DeleteDataImpl(hs, true);
 }
 
 void CHexCtrl::DestroyWindow() {
@@ -858,12 +888,11 @@ void CHexCtrl::ExecuteCmd(EHexCmd eCmd) {
 	case CMD_PRINT_DLG:
 		Print();
 		break;
-	case CMD_ABOUT_DLG:
-	{
+	case CMD_ABOUT_DLG: {
 		CHexDlgAbout dlgAbout(m_hInstRes);
 		dlgAbout.DoModal(m_Wnd);
+		break;
 	}
-	break;
 	case CMD_CARET_LEFT:
 		CaretMoveLeft();
 		break;
@@ -875,6 +904,29 @@ void CHexCtrl::ExecuteCmd(EHexCmd eCmd) {
 		break;
 	case CMD_CARET_DOWN:
 		CaretMoveDown();
+		break;
+	case CMD_CARET_INSERT:
+		SetInsertMode(!IsInsertModeImpl());
+		break;
+	case CMD_CARET_DELETE:
+		if (HasSelection()) {
+			DeleteSelection();
+		}
+		else {
+			DeleteDataImpl({ GetCaretPosImpl(), 1 }, true);
+		}
+		m_fCaretHigh = true;
+		RedrawImpl();
+		break;
+	case CMD_CARET_BACKSPACE:
+		if (HasSelection()) {
+			DeleteSelection();
+		}
+		else if (const auto u64Caret = GetCaretPosImpl(); u64Caret > 0) {
+			DeleteDataImpl({ u64Caret - 1, 1 }, true);
+		}
+		m_fCaretHigh = true;
+		RedrawImpl();
 		break;
 	case CMD_SCROLL_CURSOR:
 		SetScrollCursor(!IsScrollCursor());
@@ -1139,7 +1191,18 @@ auto CHexCtrl::GetWndHandle(EHexWnd eWnd, bool fCreate)const->HWND {
 void CHexCtrl::GoToOffset(std::uint64_t u64Offset, int iPosAt) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
-	if (u64Offset >= GetDataSizeImpl()) { return; }
+
+	const auto u64DataSize = GetDataSizeImpl();
+	if (u64DataSize == 0) {
+		if (u64Offset == 0) {
+			m_ScrollV.SetScrollPos(0);
+			m_ScrollH.SetScrollPos(0);
+		}
+		return;
+	}
+
+	const auto u64MaxOffset = (IsInsertModeImpl() && IsResizableImpl()) ? u64DataSize : (u64DataSize - 1);
+	if (u64Offset > u64MaxOffset) { return; }
 
 	const auto dwCapacity = GetCapacityImpl() > 0 ? GetCapacityImpl() : 0xFFFFFFFFUL; //To suppress warning C4724.
 	const auto u64NewStartV = u64Offset / dwCapacity * m_sizeFontMain.cy;
@@ -1185,6 +1248,13 @@ auto CHexCtrl::HitTest(POINT pt, bool fScreen)const->std::optional<HEXHITTEST> {
 	}
 
 	return HitTest(pt);
+}
+
+bool CHexCtrl::InsertData(std::uint64_t u64Offset, SpanCByte spnData) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
+	if (!IsResizableImpl()) { return false; }
+
+	return InsertDataImpl(u64Offset, spnData, true);
 }
 
 bool CHexCtrl::IsAutoFitCapacity()const {
@@ -1258,6 +1328,15 @@ bool CHexCtrl::IsCmdAvail(EHexCmd eCmd)const {
 	case CMD_SEL_ALL:
 		fAvail = fDataSet;
 		break;
+	case CMD_CARET_INSERT:
+		fAvail = IsResizableImpl();
+		break;
+	case CMD_CARET_DELETE:
+		fAvail = IsInsertModeImpl() && IsResizableImpl() && (fSelection || GetCaretPosImpl() < GetDataSizeImpl());
+		break;
+	case CMD_CARET_BACKSPACE:
+		fAvail = IsInsertModeImpl() && IsResizableImpl() && (fSelection || GetCaretPosImpl() > 0);
+		break;
 	case CMD_SEARCH_NEXT:
 	case CMD_SEARCH_PREV:
 		fAvail = m_DlgSearch.IsSearchAvail();
@@ -1302,6 +1381,12 @@ bool CHexCtrl::IsHexCharsUpper()const {
 	return m_fHexCharsUpper;
 }
 
+bool CHexCtrl::IsInsertMode()const {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
+
+	return IsInsertModeImpl();
+}
+
 bool CHexCtrl::IsInfoBarShown()const {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
 
@@ -1332,13 +1417,18 @@ auto CHexCtrl::IsOffsetVisible(std::uint64_t u64Offset)const->HEXVISION {
 	const auto dwCapacity = GetCapacityImpl();
 	const auto u64First = GetTopLine() * dwCapacity;
 	const auto u64Last = (GetBottomLine() * dwCapacity) + dwCapacity;
-
 	const auto rcClient = m_Wnd.GetClientRect();
 	const auto iCx = CalcHexAreaPosX(u64Offset);
 	const auto iMaxClientX = rcClient.Width() - m_iSizeHexBytePx;
 
 	return { .i8Vert { static_cast<std::int8_t>(u64Offset < u64First ? -1 : (u64Offset >= u64Last ? 1 : 0)) },
 		.i8Horz { static_cast<std::int8_t>(iCx < 0 ? -1 : (iCx >= iMaxClientX ? 1 : 0)) } };
+}
+
+bool CHexCtrl::IsResizable()const {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
+
+	return IsResizableImpl();
 }
 
 bool CHexCtrl::IsVirtual()const {
@@ -1514,7 +1604,9 @@ void CHexCtrl::SetCapacity(std::uint32_t u32Capacity) {
 void CHexCtrl::SetCaretPos(std::uint64_t u64Offset, bool fHighLow) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
-	if (u64Offset >= GetDataSizeImpl()) { ut::DBG_REPORT(L"Offset is out of data range."); return; };
+
+	const auto u64MaxOffset = (IsInsertModeImpl() && IsResizableImpl()) ? GetDataSizeImpl() : (GetDataSizeImpl() - 1);
+	if (u64Offset > u64MaxOffset) { ut::DBG_REPORT(L"Offset is out of data range."); return; }
 
 	SetCaretPosImpl(u64Offset, fHighLow, true);
 }
@@ -1551,14 +1643,22 @@ bool CHexCtrl::SetConfig(std::wstring_view wsvPath) {
 
 void CHexCtrl::SetData(const HEXDATA& hd) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
-	if (hd.spnData.empty()) { ut::DBG_REPORT(L"Data size can't be zero."); return; }
+
+	const bool fResizableEmpty = hd.spnData.empty() && hd.pHexVirtData != nullptr && hd.fMutable && hd.fResizable;
+	if (hd.spnData.empty() && !fResizableEmpty) {
+		ut::DBG_REPORT(L"Data size can't be zero.");
+		return;
+	}
 
 	ClearData();
 
 	m_stData = hd;
 	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, s_u32CacheSizeMin); //Minimum cache size for VirtualData mode.
-	RecalcOffsetDigits();
 	m_fDataSet = true;
+	if (fResizableEmpty) {
+		m_fInsertMode = true;
+	}
+	RecalcOffsetDigits();
 	RecalcLayout();
 	RedrawImpl();
 	m_DlgDataInterp.UpdateData(); //Update data if DI dialog is opened.
@@ -1620,6 +1720,34 @@ void CHexCtrl::SetHexCharsUpper(bool fUpper) {
 	RedrawImpl();
 }
 
+void CHexCtrl::SetInsertMode(bool fInsert) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+
+	const bool fOldInsert = m_fInsertMode;
+	if (!IsResizableImpl()) {
+		m_fInsertMode = false;
+	}
+	else if (GetDataSizeImpl() == 0) {
+		m_fInsertMode = true;
+	}
+	else {
+		m_fInsertMode = fInsert;
+	}
+
+	if (IsDataSetImpl()) {
+		const auto u64DataSize = GetDataSizeImpl();
+		if (!m_fInsertMode && u64DataSize > 0 && m_u64CaretPos >= u64DataSize) {
+			m_u64CaretPos = u64DataSize - 1;
+			m_fCaretHigh = true;
+		}
+		if (fOldInsert != m_fInsertMode && (u64DataSize % GetCapacityImpl()) == 0) {
+			RecalcAll();
+		}
+	}
+
+	RedrawImpl();
+}
+
 void CHexCtrl::SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
@@ -1668,6 +1796,10 @@ void CHexCtrl::SetMutable(bool fMutable) {
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
 	m_stData.fMutable = fMutable;
+	if (!IsResizableImpl() && IsInsertModeImpl()) {
+		SetInsertMode(false);
+		return;
+	}
 	RedrawImpl();
 }
 
@@ -1697,6 +1829,18 @@ void CHexCtrl::SetRedraw(bool fRedraw) {
 	if (m_fRedraw) {
 		RedrawImpl();
 	}
+}
+
+void CHexCtrl::SetResizable(bool fResizable) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
+
+	m_stData.fResizable = fResizable;
+	if (!IsResizableImpl() && IsInsertModeImpl()) {
+		SetInsertMode(false);
+		return;
+	}
+	RedrawImpl();
 }
 
 void CHexCtrl::SetScrollRatio(float flRatio, bool fLines) {
@@ -1744,6 +1888,10 @@ void CHexCtrl::SetVirtualData(IHexVirtData* pHexVirtData) {
 		return;
 	}
 
+	if (!IsResizableImpl() && IsInsertModeImpl()) {
+		SetInsertMode(false);
+	}
+
 	if (IsDataSetImpl()) {
 		RecalcOffsetDigits();
 		RecalcLayout();
@@ -1781,6 +1929,46 @@ void CHexCtrl::AddHexSpaces(std::wstring& wstr, std::uint32_t u32Chunk)const {
 	if (GetGroupSize() == 1 && u32Chunk == m_u32CapacityBlockSize) {
 		wstr += L"  ";
 	}
+}
+
+void CHexCtrl::ApplyNewDataSize(std::uint64_t u64NewSize) {
+	//Update non-owning span size while preserving nullptr data pointer in virtual mode.
+	m_stData.spnData = { m_stData.spnData.data(), static_cast<std::size_t>(u64NewSize) };
+
+	if (u64NewSize == 0) {
+		m_fDataSet = IsResizableImpl();
+		if (m_fDataSet) {
+			m_fInsertMode = true;
+		}
+		m_u64CaretPos = 0;
+		m_u64CursorNow = 0;
+		m_u64CursorPrev = 0;
+		m_Selection.ClearAll();
+		m_DlgBkmMgr.RemoveAll();
+		m_DlgTemplMgr.DisapplyAll();
+		m_DlgDataInterp.ClearData();
+		m_ScrollV.SetScrollPos(0);
+		m_ScrollH.SetScrollPos(0);
+	}
+	else {
+		const auto u64MaxCaret = (IsInsertModeImpl() && IsResizableImpl()) ? u64NewSize : (u64NewSize - 1);
+		if (m_u64CaretPos > u64MaxCaret) {
+			m_u64CaretPos = u64MaxCaret;
+		}
+		if (m_u64CursorNow >= u64NewSize) {
+			m_u64CursorNow = u64NewSize - 1;
+		}
+		if (m_u64CursorPrev >= u64NewSize) {
+			m_u64CursorPrev = u64NewSize - 1;
+		}
+	}
+
+	RecalcOffsetDigits();
+	RecalcLayout();
+	ParentNotify(HEXCTRL_MSG_SETDATASIZE);
+	OnModifyData();
+	OnCaretPosChange(GetCaretPosImpl());
+	RedrawImpl();
 }
 
 auto CHexCtrl::BuildDataToDraw(std::uint64_t u64StartLine, int iLines)->std::tuple<std::wstring_view, std::wstring_view> {
@@ -2022,13 +2210,15 @@ auto CHexCtrl::CalcTextAreaPosX(std::uint64_t u64Offset)const->int {
 }
 
 void CHexCtrl::CaretMoveDown() {
-	const auto ullOldPos = m_u64CaretPos;
-	const auto ullNewPos = ullOldPos + GetCapacityImpl() >= GetDataSizeImpl() ? ullOldPos : ullOldPos + GetCapacityImpl();
-	SetCaretPosImpl(ullNewPos, m_fCaretHigh, false);
+	const auto u64OldPos = m_u64CaretPos;
+	const auto u64DataSize = GetDataSizeImpl();
+	const auto u64MaxPos = (IsInsertModeImpl() && IsResizableImpl()) ? u64DataSize : (u64DataSize - 1);
+	const auto u64NewPos = (u64OldPos + GetCapacityImpl() > u64MaxPos) ? u64OldPos : (u64OldPos + GetCapacityImpl());
+	SetCaretPosImpl(u64NewPos, m_fCaretHigh, false);
 
-	const auto stOld = IsOffsetVisible(ullOldPos);
-	const auto stNew = IsOffsetVisible(ullNewPos);
-	if (stOld.i8Vert == 0 && stNew.i8Vert != 0) {
+	const auto hvOld = IsOffsetVisible(u64OldPos);
+	const auto hvNew = IsOffsetVisible(u64NewPos);
+	if (hvOld.i8Vert == 0 && hvNew.i8Vert != 0) {
 		m_ScrollV.ScrollLineDown();
 	}
 
@@ -2036,36 +2226,42 @@ void CHexCtrl::CaretMoveDown() {
 }
 
 void CHexCtrl::CaretMoveLeft() {
-	const auto ullOldPos = m_u64CaretPos;
-	auto ullNewPos { 0ULL };
+	const auto u64OldPos = m_u64CaretPos;
+	auto u64NewPos { 0ULL };
 
 	if (IsCurTextArea() || !IsMutableImpl()) {
-		if (ullOldPos == 0) //To avoid underflow.
+		if (u64OldPos == 0) //To avoid underflow.
 			return;
-		ullNewPos = ullOldPos - 1;
+		u64NewPos = u64OldPos - 1;
 	}
 	else {
-		if (m_fCaretHigh) {
-			if (ullOldPos == 0) //To avoid underflow.
+		if (u64OldPos == GetDataSizeImpl()) {
+			if (u64OldPos == 0)
 				return;
-			ullNewPos = ullOldPos - 1;
+			u64NewPos = u64OldPos - 1;
+			m_fCaretHigh = false;
+		}
+		else if (m_fCaretHigh) {
+			if (u64OldPos == 0) //To avoid underflow.
+				return;
+			u64NewPos = u64OldPos - 1;
 			m_fCaretHigh = false;
 		}
 		else {
-			ullNewPos = ullOldPos;
+			u64NewPos = u64OldPos;
 			m_fCaretHigh = true;
 		}
 	}
 
-	SetCaretPosImpl(ullNewPos, m_fCaretHigh, false);
+	SetCaretPosImpl(u64NewPos, m_fCaretHigh, false);
 
-	const auto stOld = IsOffsetVisible(ullOldPos);
-	const auto stNew = IsOffsetVisible(ullNewPos);
-	if (stOld.i8Vert == 0 && stNew.i8Vert != 0) {
+	const auto hvOld = IsOffsetVisible(u64OldPos);
+	const auto hvNew = IsOffsetVisible(u64NewPos);
+	if (hvOld.i8Vert == 0 && hvNew.i8Vert != 0) {
 		m_ScrollV.ScrollLineUp();
 	}
-	else if (stNew.i8Horz != 0 && !IsCurTextArea()) { //Do not horz scroll when in text area.
-		ScrollOffsetH(ullNewPos);
+	else if (hvNew.i8Horz != 0 && !IsCurTextArea()) { //Do not horz scroll when in text area.
+		ScrollOffsetH(u64NewPos);
 	}
 
 	RedrawImpl();
@@ -2075,36 +2271,42 @@ void CHexCtrl::CaretMoveRight() {
 	if (!IsDataSetImpl())
 		return;
 
-	const auto ullOldPos = m_u64CaretPos;
-	auto ullNewPos { 0ULL };
+	const auto u64OldPos = m_u64CaretPos;
+	const auto u64DataSize = GetDataSizeImpl();
+	const bool fCanAppend = IsInsertModeImpl() && IsResizableImpl();
+	const auto u64MaxPos = fCanAppend ? u64DataSize : (u64DataSize - 1);
+	auto u64NewPos { 0ULL };
 
 	if (IsCurTextArea() || !IsMutableImpl()) {
-		ullNewPos = ullOldPos + 1;
+		u64NewPos = u64OldPos + 1;
 	}
 	else {
+		if (u64OldPos == u64DataSize) {
+			return; //Already at EOF append slot.
+		}
 		if (m_fCaretHigh) {
-			ullNewPos = ullOldPos;
+			u64NewPos = u64OldPos;
 			m_fCaretHigh = false;
 		}
 		else {
-			ullNewPos = ullOldPos + 1;
-			m_fCaretHigh = ullOldPos != GetDataSizeImpl() - 1; //Last byte case.
+			u64NewPos = u64OldPos + 1;
+			m_fCaretHigh = (u64OldPos != u64DataSize - 1) || fCanAppend;
 		}
 	}
 
-	if (const auto ullDataSize = GetDataSizeImpl(); ullNewPos >= ullDataSize) { //To avoid overflow.
-		ullNewPos = ullDataSize - 1;
+	if (u64NewPos > u64MaxPos) {
+		u64NewPos = u64MaxPos;
 	}
 
-	SetCaretPosImpl(ullNewPos, m_fCaretHigh, false);
+	SetCaretPosImpl(u64NewPos, m_fCaretHigh, false);
 
-	const auto stOld = IsOffsetVisible(ullOldPos);
-	const auto stNew = IsOffsetVisible(ullNewPos);
-	if (stOld.i8Vert == 0 && stNew.i8Vert != 0) {
+	const auto hvOld = IsOffsetVisible(u64OldPos);
+	const auto hvNew = IsOffsetVisible(u64NewPos);
+	if (hvOld.i8Vert == 0 && hvNew.i8Vert != 0) {
 		m_ScrollV.ScrollLineDown();
 	}
-	else if (stNew.i8Horz != 0 && !IsCurTextArea()) { //Do not horz scroll when in text area.
-		ScrollOffsetH(ullNewPos);
+	else if (hvNew.i8Horz != 0 && !IsCurTextArea()) { //Do not horz scroll when in text area.
+		ScrollOffsetH(u64NewPos);
 	}
 
 	RedrawImpl();
@@ -2130,7 +2332,14 @@ void CHexCtrl::CaretToDataBeg() {
 }
 
 void CHexCtrl::CaretToDataEnd() {
-	const auto u64Pos = GetDataSizeImpl() - 1;
+	const auto u64DataSize = GetDataSizeImpl();
+	if (u64DataSize == 0) {
+		SetCaretPosImpl(0ULL, true, false);
+		GoToOffset(0ULL);
+		return;
+	}
+
+	const auto u64Pos = (IsInsertModeImpl() && IsResizableImpl()) ? u64DataSize : (u64DataSize - 1);
 	SetCaretPosImpl(u64Pos, true, false);
 	GoToOffset(u64Pos);
 }
@@ -2145,13 +2354,19 @@ void CHexCtrl::CaretToLineBeg() {
 }
 
 void CHexCtrl::CaretToLineEnd() {
-	auto ullPos = GetCaretPosImpl() + (GetCapacityImpl() - (GetCaretPosImpl() % GetCapacityImpl())) - 1;
-	if (ullPos >= GetDataSizeImpl()) {
-		ullPos = GetDataSizeImpl() - 1;
+	const auto u64DataSize = GetDataSizeImpl();
+	if (u64DataSize == 0) {
+		return;
 	}
-	SetCaretPosImpl(ullPos);
-	if (!IsOffsetVisible(ullPos)) {
-		GoToOffset(ullPos);
+
+	const auto u64MaxPos = (IsInsertModeImpl() && IsResizableImpl()) ? u64DataSize : (u64DataSize - 1);
+	auto u64Pos = GetCaretPosImpl() + (GetCapacityImpl() - (GetCaretPosImpl() % GetCapacityImpl())) - 1;
+	if (u64Pos > u64MaxPos) {
+		u64Pos = u64MaxPos;
+	}
+	SetCaretPosImpl(u64Pos);
+	if (!IsOffsetVisible(u64Pos)) {
+		GoToOffset(u64Pos);
 	}
 }
 
@@ -2170,13 +2385,19 @@ void CHexCtrl::CaretToPageEnd() {
 	if (GetPageSizeImpl() == 0)
 		return;
 
-	auto ullPos = GetCaretPosImpl() + (GetPageSizeImpl() - (GetCaretPosImpl() % GetPageSizeImpl())) - 1;
-	if (ullPos >= GetDataSizeImpl()) {
-		ullPos = GetDataSizeImpl() - 1;
+	const auto u64DataSize = GetDataSizeImpl();
+	if (u64DataSize == 0) {
+		return;
 	}
-	SetCaretPosImpl(ullPos);
-	if (!IsOffsetVisible(ullPos)) {
-		GoToOffset(ullPos);
+
+	const auto u64MaxPos = (IsInsertModeImpl() && IsResizableImpl()) ? u64DataSize : (u64DataSize - 1);
+	auto u64Pos = GetCaretPosImpl() + (GetPageSizeImpl() - (GetCaretPosImpl() % GetPageSizeImpl())) - 1;
+	if (u64Pos > u64MaxPos) {
+		u64Pos = u64MaxPos;
+	}
+	SetCaretPosImpl(u64Pos);
+	if (!IsOffsetVisible(u64Pos)) {
+		GoToOffset(u64Pos);
 	}
 }
 
@@ -2586,6 +2807,7 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 
 	const auto u64DataSize = GetDataSizeImpl();
 	const auto u64CaretPos = GetCaretPosImpl();
+	const bool fInsert = IsInsertModeImpl() && IsResizableImpl();
 	HEXMODIFY hmd { .eModifyMode { EHexModifyMode::MODIFY_ONCE } };
 	std::uint64_t u64SizeToPaste { };
 	std::vector<std::byte> vecDataToPaste; //Actual data to paste, must outlive the hmd.
@@ -2593,7 +2815,7 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 	const auto wsvWstringClpbrd = std::wstring_view(pDataClpbrd, ::wcsnlen(pDataClpbrd, uzMaxChars));
 	const auto lmbPasteUTF16 = [&]() {
 		u64SizeToPaste = wsvWstringClpbrd.size() * sizeof(wchar_t);
-		if (u64CaretPos + u64SizeToPaste > u64DataSize) {
+		if (!fInsert && u64CaretPos + u64SizeToPaste > u64DataSize) {
 			u64SizeToPaste = u64DataSize - u64CaretPos;
 		}
 		hmd.spnOperData = { reinterpret_cast<const std::byte*>(pDataClpbrd), static_cast<std::size_t>(u64SizeToPaste) };
@@ -2616,7 +2838,7 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 
 		vecDataToPaste = ut::RangeToVecBytes(ut::WstrToStr(wsvWstringClpbrd, iCodepage));
 		u64SizeToPaste = vecDataToPaste.size();
-		if (u64CaretPos + u64SizeToPaste > u64DataSize) {
+		if (!fInsert && u64CaretPos + u64SizeToPaste > u64DataSize) {
 			u64SizeToPaste = u64DataSize - u64CaretPos;
 		}
 
@@ -2633,7 +2855,7 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 
 		vecDataToPaste = std::move(*optData);
 		u64SizeToPaste = vecDataToPaste.size();
-		if (u64CaretPos + u64SizeToPaste > u64DataSize) {
+		if (!fInsert && u64CaretPos + u64SizeToPaste > u64DataSize) {
 			u64SizeToPaste = u64DataSize - u64CaretPos;
 		}
 
@@ -2645,8 +2867,13 @@ void CHexCtrl::ClipboardPaste(EClipboard eType) {
 	}
 
 	if (u64SizeToPaste > 0) {
-		hmd.vecSpan.emplace_back(u64CaretPos, u64SizeToPaste);
-		ModifyData(hmd);
+		if (fInsert) {
+			InsertDataImpl(u64CaretPos, hmd.spnOperData, true);
+		}
+		else {
+			hmd.vecSpan.emplace_back(u64CaretPos, u64SizeToPaste);
+			ModifyData(hmd);
+		}
 		RedrawImpl();
 	}
 
@@ -2793,6 +3020,96 @@ auto CHexCtrl::CreateTextAreaString()const->std::wstring {
 	default:
 		return std::format(L"Codepage {}", iCP);
 	}
+}
+
+bool CHexCtrl::DeleteDataImpl(HEXSPAN hs, bool fRecordUndo) {
+	if (!IsDataSetImpl() || hs.ullSize == 0) {
+		return false;
+	}
+
+	const auto u64DataSize = GetDataSizeImpl();
+	if (hs.ullOffset >= u64DataSize || hs.ullSize > (u64DataSize - hs.ullOffset)) {
+		ut::DBG_REPORT(L"Delete span is out of data range.");
+		return false;
+	}
+
+	if (fRecordUndo) {
+		MakeUndoDelete(hs);
+	}
+
+	const auto optNewSize = m_stData.pHexVirtData->OnHexDeleteData(m_Wnd, hs);
+	if (!optNewSize) {
+		if (fRecordUndo && !m_vecUndo.empty()) {
+			m_vecUndo.pop_back(); //Rollback unapplied undo snapshot.
+		}
+		return false;
+	}
+
+	const auto u64NewSize = *optNewSize;
+	if (u64NewSize > 0) {
+		const auto u64DelBeg = hs.ullOffset;
+		const auto u64DelEnd = hs.ullOffset + hs.ullSize;
+		if (m_u64CaretPos >= u64DelEnd) {
+			m_u64CaretPos -= hs.ullSize;
+		}
+		else if (m_u64CaretPos >= u64DelBeg) {
+			const auto u64MaxCaret = (IsInsertModeImpl() && IsResizableImpl()) ? u64NewSize : (u64NewSize - 1);
+			m_u64CaretPos = (std::min)(u64DelBeg, u64MaxCaret);
+		}
+	}
+
+	ApplyNewDataSize(u64NewSize);
+
+	return true;
+}
+
+bool CHexCtrl::DeleteSelection() {
+	if (!IsResizableImpl() || !HasSelection()) {
+		return false;
+	}
+
+	const auto spnSel = GetSelection();
+	//Sort spans in descending order so deleting later offsets does not invalidate earlier ones.
+	VecHexSpan vecSorted(spnSel.begin(), spnSel.end());
+	std::ranges::sort(vecSorted, std::greater<> { }, &HEXSPAN::ullOffset);
+
+	//Record all spans in one compound UNDO entry before mutating data.
+	m_vecRedo.clear();
+	const auto u64TotalSize = std::accumulate(vecSorted.begin(), vecSorted.end(), std::uint64_t { 0 },
+		[](std::uint64_t u64Sum, const HEXSPAN& hs) { return u64Sum + hs.ullSize; });
+
+	const bool fRecordUndo = (u64TotalSize <= 1024ULL * 1024ULL * 10ULL);
+	if (fRecordUndo) {
+		if (m_vecUndo.size() >= 512U) {
+			m_vecUndo.erase(m_vecUndo.begin(), m_vecUndo.begin() + 64U);
+		}
+		auto& vecUndo = m_vecUndo.emplace_back();
+		try {
+			vecUndo.reserve(vecSorted.size());
+			for (const auto& hs : vecSorted) {
+				auto& undo = vecUndo.emplace_back(UNDO { .eType { UNDO::EType::UNDO_DELETE },
+					.u64Offset { hs.ullOffset }, .u64Size { hs.ullSize } });
+				undo.vecData.resize(static_cast<std::size_t>(hs.ullSize));
+				if (!ReadDataChunked(hs, undo.vecData)) {
+					m_vecUndo.clear();
+					break;
+				}
+			}
+		}
+		catch (const std::bad_alloc&) {
+			m_vecUndo.clear();
+			m_vecRedo.clear();
+		}
+	}
+
+	m_Selection.ClearAll();
+	for (const auto& hs : vecSorted) {
+		if (!DeleteDataImpl(hs, false)) {
+			return false;
+		}
+	}
+
+	return true;
 }
 
 void CHexCtrl::DeleteGDIObjects() {
@@ -2974,7 +3291,17 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 	}
 
 	if (m_hib.fMutable) {
-		lmbDraw(IsMutableImpl() ? L"RW" : L"RO"); //RW/RO mode.
+		if (IsMutableImpl()) {
+			if (IsResizableImpl() && m_hib.fInsertMode) {
+				lmbDraw(L"RW: ", IsInsertModeImpl() ? L"INS" : L"OVR");
+			}
+			else {
+				lmbDraw(L"RW");
+			}
+		}
+		else {
+			lmbDraw(L"RO");
+		}
 	}
 
 	if (m_hib.fDataSize && rcInfoBarText.left < iClientRight) { //Data size is drawn right side aligned.
@@ -3527,40 +3854,55 @@ void CHexCtrl::DrawSelHighlight(HDC hDC, std::uint64_t u64StartLine, int iLines,
 }
 
 void CHexCtrl::DrawCaret(HDC hDC, std::uint64_t u64StartLine, int iLines, std::wstring_view wsvHex, std::wstring_view wsvText)const {
-	if (wsvHex.empty())
+	const auto u64CaretPos = GetCaretPosImpl();
+	const auto u64DataSize = GetDataSizeImpl();
+	const bool fInsertCaret = IsInsertModeImpl() && IsResizableImpl();
+	if (wsvHex.empty() && !(fInsertCaret && u64CaretPos == u64DataSize))
 		return;
 
-	const auto u64CaretPos = GetCaretPosImpl();
 	const auto dwCapacity = GetCapacityImpl();
 	const auto u64FirstVisibleOffset = u64StartLine * dwCapacity;
-	const auto u64LastVisibleOffset = (std::min)((u64StartLine + iLines) * dwCapacity - 1, GetDataSizeImpl() - 1);
+	const auto u64MaxVisibleOffset = fInsertCaret ? u64DataSize : (u64DataSize - 1);
+	const auto u64LastVisibleOffset = (std::min)((u64StartLine + iLines) * dwCapacity - 1, u64MaxVisibleOffset);
 
 	//Check if caret is within the drawing range.
 	if (u64CaretPos < u64FirstVisibleOffset || u64CaretPos > u64LastVisibleOffset) {
 		return;
 	}
 
-	const auto uzIndexToPrint = static_cast<std::size_t>(u64CaretPos - u64FirstVisibleOffset);
 	auto iCaretHexPosX = CalcHexAreaPosX(u64CaretPos);
+	if (!m_fCaretHigh) {
+		iCaretHexPosX += GetCharWidthExtras();
+	}
 	const auto iCaretTextPosX = CalcTextAreaPosX(u64CaretPos);
 	const auto iCaretLine = static_cast<int>((u64CaretPos / dwCapacity) - u64StartLine);
 	const auto iCaretClientPosY = m_iStartWorkAreaYPx + (iCaretLine * m_sizeFontMain.cy);
-	wchar_t wchCaretHex { };
-	if (m_fCaretHigh) {
-		wchCaretHex = wsvHex[uzIndexToPrint * 2];
-	}
-	else {
-		wchCaretHex = wsvHex[(uzIndexToPrint * 2) + 1];
-		iCaretHexPosX += GetCharWidthExtras();
+	const auto clrBkCaret = m_Selection.HitTest(u64CaretPos) ? m_stColors.clrBkCaretSel : m_stColors.clrBkCaret;
+	const auto rcTextClip = GetRectTextClipArea();
+	GDIUT::CDC dc(hDC);
+
+	if (fInsertCaret) {
+		//In Insert (INS) mode, draw a vertical insertion bar on the left edge of the active nibble/char.
+		constexpr int iCaretBarWidth { 2 };
+		const GDIUT::CRect rcBarHex(iCaretHexPosX, iCaretClientPosY,
+			iCaretHexPosX + iCaretBarWidth, iCaretClientPosY + m_sizeFontMain.cy);
+		dc.FillSolidRect(rcBarHex, clrBkCaret);
+
+		if (iCaretTextPosX >= rcTextClip.left && iCaretTextPosX < rcTextClip.right) {
+			const GDIUT::CRect rcBarText(iCaretTextPosX, iCaretClientPosY,
+				(std::min)(static_cast<LONG>(iCaretTextPosX + iCaretBarWidth), rcTextClip.right),
+				iCaretClientPosY + m_sizeFontMain.cy);
+			dc.FillSolidRect(rcBarText, clrBkCaret);
+		}
+		return;
 	}
 
-	const auto clrBkCaret = m_Selection.HitTest(u64CaretPos) ? m_stColors.clrBkCaretSel : m_stColors.clrBkCaret;
+	const auto uzIndexToPrint = static_cast<std::size_t>(u64CaretPos - u64FirstVisibleOffset);
+	const auto wchCaretHex = m_fCaretHigh ? wsvHex[uzIndexToPrint * 2] : wsvHex[(uzIndexToPrint * 2) + 1];
 	const auto pCharsWidth = GetCharsWidthArray();
 	const auto iCharWidthExtras = GetCharWidthExtras();
-	const auto rcTextClip = GetRectTextClipArea();
 	const GDIUT::CRect rcRunClip(std::max<LONG>(rcTextClip.left, iCaretTextPosX), iCaretClientPosY,
 		std::min<LONG>(rcTextClip.right, iCaretTextPosX + iCharWidthExtras), iCaretClientPosY + m_sizeFontMain.cy);
-	GDIUT::CDC dc(hDC);
 	dc.SelectObject(m_hFntMain);
 	dc.SetTextColor(m_stColors.clrFontCaret);
 	dc.SetBkColor(clrBkCaret);
@@ -3693,8 +4035,13 @@ auto CHexCtrl::GetBottomLine()const->std::uint64_t {
 		return { };
 
 	const auto u64DataSize = GetDataSizeImpl();
-	const auto dwCapacity = GetCapacityImpl();
-	const auto u64LastDataLine = (u64DataSize / dwCapacity) - ((u64DataSize % dwCapacity) == 0 ? 1 : 0);
+	if (u64DataSize == 0) {
+		return 0;
+	}
+
+	const auto u32Capacity = GetCapacityImpl();
+	const bool fExtraAppendLine = IsInsertModeImpl() && IsResizableImpl() && ((u64DataSize % u32Capacity) == 0);
+	const auto u64LastDataLine = (u64DataSize / u32Capacity) - (((u64DataSize % u32Capacity) == 0 && !fExtraAppendLine) ? 1 : 0);
 
 	auto u64LineBottom = GetTopLine();
 	if (const auto iLines = m_iHeightWorkAreaPx / m_sizeFontMain.cy; iLines > 0) {
@@ -3865,12 +4212,92 @@ auto CHexCtrl::HitTest(POINT pt)const->std::optional<HEXHITTEST> {
 		fHit = true;
 	}
 
-	//If iX is out of end-bound of Hex chunks or Text chars.
-	if (stHit.ullOffset >= GetDataSizeImpl()) {
+	const auto u64DataSize = GetDataSizeImpl();
+	const bool fCanAppend = IsInsertModeImpl() && IsResizableImpl();
+	if (fCanAppend && stHit.ullOffset == u64DataSize) {
+		stHit.fIsHigh = true;
+	}
+	else if (stHit.ullOffset >= u64DataSize) {
 		fHit = false;
 	}
 
 	return fHit ? std::optional<HEXHITTEST> { stHit } : std::nullopt;
+}
+
+auto CHexCtrl::HitTestOrEnd(POINT pt, bool fAllowAppend, bool fClampTop)const->std::optional<HEXHITTEST> {
+	if (fClampTop && pt.y < m_iStartWorkAreaYPx) {
+		if (!m_fClickWithAlt && IsDataSetImpl() && GetDataSizeImpl() > 0) {
+			const auto u64TopOffset = GetTopLine() * GetCapacityImpl();
+			return HEXHITTEST { .ullOffset { u64TopOffset }, .fIsText { IsCurTextArea() }, .fIsHigh { true } };
+		}
+		pt.y = m_iStartWorkAreaYPx;
+	}
+
+	if (auto optHit = HitTest(pt); optHit) {
+		return optHit;
+	}
+
+	if (!IsDataSetImpl()) {
+		return std::nullopt;
+	}
+
+	const auto u64DataSize = GetDataSizeImpl();
+	if (u64DataSize == 0 && !fAllowAppend) {
+		return std::nullopt;
+	}
+
+	const auto iX = pt.x + static_cast<int>(m_ScrollH.GetScrollPos());
+	const bool fInHex = (iX >= m_iIndentFirstHexChunkXPx) && (iX < m_iThirdVertLinePx);
+	const bool fInText = (iX >= m_iIndentTextXPx)
+		&& (iX < (m_iIndentTextXPx + m_iDistanceBetweenCharsPx * static_cast<int>(GetCapacityImpl())));
+
+	if ((fInHex || fInText) && pt.y >= m_iStartWorkAreaYPx && pt.y < m_iThirdHorzLinePx) {
+		const bool fCanAppend = fAllowAppend && IsInsertModeImpl() && IsResizableImpl();
+		const auto u64EndOffset = (u64DataSize == 0) ? 0ULL : (fCanAppend ? u64DataSize : (u64DataSize - 1));
+		return HEXHITTEST { .ullOffset { u64EndOffset }, .fIsText { fInText }, .fIsHigh { fCanAppend } };
+	}
+
+	return std::nullopt;
+}
+
+bool CHexCtrl::InsertDataImpl(std::uint64_t u64Offset, SpanCByte spnData, bool fRecordUndo) {
+	if (spnData.empty()) {
+		return false;
+	}
+
+	const auto u64DataSize = IsDataSetImpl() ? GetDataSizeImpl() : 0ULL;
+	//Allow insertion at any valid offset [0 .. u64DataSize] (u64DataSize appends at the end).
+	if (u64Offset > u64DataSize) {
+		ut::DBG_REPORT(L"Insert offset is out of data range.");
+		return false;
+	}
+
+	const auto optNewSize = m_stData.pHexVirtData->OnHexInsertData(m_Wnd, u64Offset, spnData);
+	if (!optNewSize) {
+		return false;
+	}
+
+	const auto u64NewSize = *optNewSize;
+	const auto u64Inserted = (u64NewSize > u64DataSize) ? (u64NewSize - u64DataSize) : static_cast<std::uint64_t>(spnData.size());
+
+	if (fRecordUndo) {
+		MakeUndoInsert(u64Offset, u64Inserted);
+	}
+
+	m_fDataSet = (u64NewSize > 0);
+	if (u64NewSize > 0 && m_u64CaretPos >= u64Offset) {
+		const auto u64MaxCaret = (IsInsertModeImpl() && IsResizableImpl()) ? u64NewSize : (u64NewSize - 1);
+		m_u64CaretPos = (std::min)(m_u64CaretPos + u64Inserted, u64MaxCaret);
+	}
+
+	ApplyNewDataSize(u64NewSize);
+
+	if (const auto u64CaretNew = GetCaretPosImpl(); !IsOffsetVisible(u64CaretNew)) {
+		GoToOffset(u64CaretNew, 1);
+		RedrawImpl();
+	}
+
+	return true;
 }
 
 bool CHexCtrl::IsAutoFitCapacityImpl()const {
@@ -3889,6 +4316,10 @@ bool CHexCtrl::IsDrawable()const {
 	return m_fRedraw;
 }
 
+bool CHexCtrl::IsInsertModeImpl()const {
+	return m_fInsertMode;
+}
+
 bool CHexCtrl::IsMutableImpl()const {
 	return m_stData.fMutable;
 }
@@ -3903,6 +4334,10 @@ bool CHexCtrl::IsPageVisible()const {
 	return dwPageSize > 0 && dwCapacity > 0 && (dwPageSize % dwCapacity == 0);
 }
 
+bool CHexCtrl::IsResizableImpl()const {
+	return IsDataSetImpl() && IsMutableImpl() && IsVirtualImpl() && m_stData.fResizable;
+}
+
 bool CHexCtrl::IsScrollCursor()const {
 	return m_fScrollCursor;
 }
@@ -3914,6 +4349,39 @@ bool CHexCtrl::IsVirtualImpl()const {
 void CHexCtrl::MakeUndo(SpanCHexSpan spnHexSpan) {
 	m_vecRedo.clear(); //No Redo unless we make Undo.
 	SnapshotDataForUndo(spnHexSpan);
+}
+
+void CHexCtrl::MakeUndoDelete(HEXSPAN hs) {
+	m_vecRedo.clear();
+	if (hs.ullSize > 1024ULL * 1024ULL * 10ULL) {
+		m_vecUndo.clear();
+		return;
+	}
+	if (m_vecUndo.size() >= 512U) {
+		m_vecUndo.erase(m_vecUndo.begin(), m_vecUndo.begin() + 64U);
+	}
+	auto& vecUndo = m_vecUndo.emplace_back();
+	try {
+		auto& undo = vecUndo.emplace_back(UNDO { .eType { UNDO::EType::UNDO_DELETE },
+			.u64Offset { hs.ullOffset }, .u64Size { hs.ullSize } });
+		undo.vecData.resize(static_cast<std::size_t>(hs.ullSize));
+		if (!ReadDataChunked(hs, undo.vecData)) {
+			m_vecUndo.clear();
+		}
+	}
+	catch (const std::bad_alloc&) {
+		m_vecUndo.clear();
+		m_vecRedo.clear();
+	}
+}
+
+void CHexCtrl::MakeUndoInsert(std::uint64_t u64Offset, std::uint64_t u64Size) {
+	m_vecRedo.clear();
+	if (m_vecUndo.size() >= 512U) {
+		m_vecUndo.erase(m_vecUndo.begin(), m_vecUndo.begin() + 64U);
+	}
+	auto& vecUndo = m_vecUndo.emplace_back();
+	vecUndo.emplace_back(UNDO { .eType { UNDO::EType::UNDO_INSERT }, .u64Offset { u64Offset }, .u64Size { u64Size } });
 }
 
 void CHexCtrl::ModifyBlockAndRemainders(const HEXMODIFY& hm, const auto& FuncBlockWorker, SpanCByte spnBlockOper,
@@ -4548,7 +5016,7 @@ auto CHexCtrl::ReadSelectedBytes()const->std::vector<std::uint8_t> {
 
 void CHexCtrl::RecalcAll(bool fPrinter, HDC hDCPrinter, LPCRECT pRCPrinter) {
 	const GDIUT::CDC dcCurr = fPrinter ? hDCPrinter : m_Wnd.GetDC();
-	const auto ullCurLineV = GetTopLine();
+	const auto u64CurLineV = GetTopLine();
 	TEXTMETRICW tm;
 	dcCurr.SelectObject(m_hFntMain);
 	dcCurr.GetTextMetricsW(&tm);
@@ -4588,12 +5056,13 @@ void CHexCtrl::RecalcAll(bool fPrinter, HDC hDCPrinter, LPCRECT pRCPrinter) {
 
 	//Scrolls and ReleaseDC only for window DC, not for printer DC.
 	if (!fPrinter) {
-		const auto ullDataSize = GetDataSizeImpl();
+		const auto u64DataSize = GetDataSizeImpl();
+		const bool fExtraAppendLine = IsInsertModeImpl() && IsResizableImpl() && ((u64DataSize % u32Capacity) == 0);
 		m_ScrollV.SetScrollSizes(m_sizeFontMain.cy, GetScrollPageSize(),
 			static_cast<std::uint64_t>(m_iStartWorkAreaYPx) + m_iHeightBottomOffAreaPx
-			+ (m_sizeFontMain.cy * (ullDataSize / u32Capacity + (ullDataSize % u32Capacity == 0 ? 1 : 2))));
+			+ (m_sizeFontMain.cy * (u64DataSize / u32Capacity + ((u64DataSize % u32Capacity == 0 && !fExtraAppendLine) ? 1 : 2))));
 		m_ScrollH.SetScrollSizes(iCharWidthExt, rc.Width(), static_cast<std::uint64_t>(m_iFourthVertLinePx) + 1);
-		m_ScrollV.SetScrollPos(ullCurLineV * m_sizeFontMain.cy);
+		m_ScrollV.SetScrollPos(u64CurLineV * m_sizeFontMain.cy);
 		m_Wnd.ReleaseDC(dcCurr);
 	}
 }
@@ -4618,7 +5087,7 @@ void CHexCtrl::RecalcLayout() {
 }
 
 void CHexCtrl::RecalcOffsetDigits() {
-	if (!IsDataSetImpl()) {
+	if (!IsDataSetImpl() || m_stData.spnData.empty()) {
 		m_u32DigitsOffsetDec = 10UL;
 		m_u32DigitsOffsetHex = 8UL;
 		return;
@@ -4654,22 +5123,65 @@ void CHexCtrl::Redo() {
 		return;
 	}
 
-	const auto& vecRedo = m_vecRedo.back();
-	VecHexSpan vecSpan;
-	vecSpan.reserve(vecRedo.size());
-	std::transform(vecRedo.begin(), vecRedo.end(), std::back_inserter(vecSpan), [](const UNDO& undo) {
-		return HEXSPAN { undo.u64Offset, undo.vecData.size() }; });
-	SnapshotDataForUndo(vecSpan);
+	auto vecRedo = std::move(m_vecRedo.back());
+	m_vecRedo.pop_back();
+	const bool fWasOverwrite = (!vecRedo.empty() && vecRedo.front().eType == UNDO::EType::UNDO_OVERWRITE);
 
-	for (const auto& redo : vecRedo) {
-		if (!WriteDataChunked({ redo.u64Offset, redo.vecData.size() }, redo.vecData)) {
-			break;
+	if (fWasOverwrite) {
+		VecHexSpan vecSpan;
+		vecSpan.reserve(vecRedo.size());
+		std::transform(vecRedo.begin(), vecRedo.end(), std::back_inserter(vecSpan), [](const UNDO& undo) {
+			return HEXSPAN { undo.u64Offset, undo.vecData.size() }; });
+		SnapshotDataForUndo(vecSpan);
+
+		for (const auto& redo : vecRedo) {
+			if (!WriteDataChunked({ redo.u64Offset, redo.vecData.size() }, redo.vecData)) {
+				break;
+			}
 		}
+
+		OnModifyData();
+		RedrawImpl();
+		return;
 	}
 
-	m_vecRedo.pop_back();
-	OnModifyData();
-	RedrawImpl();
+	//Record compound UNDO entry without clearing m_vecRedo.
+	if (m_vecUndo.size() >= 512U) {
+		m_vecUndo.erase(m_vecUndo.begin(), m_vecUndo.begin() + 64U);
+	}
+	auto& vecUndoNew = m_vecUndo.emplace_back();
+
+	const bool fReverse = (!vecRedo.empty() && vecRedo.front().eType == UNDO::EType::UNDO_INSERT);
+	const auto lmbProcessRedo = [&](const UNDO& redo)->bool {
+		if (redo.eType == UNDO::EType::UNDO_DELETE) {
+			vecUndoNew.emplace_back(UNDO { .eType { UNDO::EType::UNDO_INSERT },
+				.u64Offset { redo.u64Offset }, .u64Size { redo.vecData.size() } });
+			return InsertDataImpl(redo.u64Offset, redo.vecData, false);
+		}
+		if (redo.eType == UNDO::EType::UNDO_INSERT) {
+			const HEXSPAN hs { .ullOffset { redo.u64Offset }, .ullSize { redo.u64Size } };
+			auto& undo = vecUndoNew.emplace_back(UNDO { .eType { UNDO::EType::UNDO_DELETE },
+				.u64Offset { redo.u64Offset }, .u64Size { redo.u64Size } });
+			undo.vecData.resize(static_cast<std::size_t>(redo.u64Size));
+			if (!ReadDataChunked(hs, undo.vecData)) {
+				m_vecUndo.pop_back();
+				return false;
+			}
+			return DeleteDataImpl(hs, false);
+		}
+		return true;
+		};
+
+	if (fReverse) {
+		for (const auto& redo : std::views::reverse(vecRedo)) {
+			if (!lmbProcessRedo(redo)) { break; }
+		}
+	}
+	else {
+		for (const auto& redo : vecRedo) {
+			if (!lmbProcessRedo(redo)) { break; }
+		}
+	}
 }
 
 void CHexCtrl::RedrawImpl() {
@@ -5090,6 +5602,9 @@ bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 		{ "CMD_BKM_PREV", { CMD_BKM_PREV, IDM_HEXCTRL_BKM_GOPREV } },
 		{ "CMD_BKM_REMOVEALL", { CMD_BKM_REMOVEALL, IDM_HEXCTRL_BKM_REMOVEALL } },
 		{ "CMD_BKM_DLG_MGR", { CMD_BKM_DLG_MGR, IDM_HEXCTRL_BKM_BKMMGR } },
+		{ "CMD_CARET_INSERT", { CMD_CARET_INSERT, 0 } },
+		{ "CMD_CARET_DELETE", { CMD_CARET_DELETE, 0 } },
+		{ "CMD_CARET_BACKSPACE", { CMD_CARET_BACKSPACE, 0 } },
 		{ "CMD_CLPBRD_COPY_HEX", { CMD_CLPBRD_COPY_HEX, IDM_HEXCTRL_CLPBRD_COPYHEX } },
 		{ "CMD_CLPBRD_COPY_HEXLE", { CMD_CLPBRD_COPY_HEXLE, IDM_HEXCTRL_CLPBRD_COPYHEXLE } },
 		{ "CMD_CLPBRD_COPY_HEXFMT", { CMD_CLPBRD_COPY_HEXFMT, IDM_HEXCTRL_CLPBRD_COPYHEXFMT } },
@@ -5481,7 +5996,7 @@ void CHexCtrl::SnapshotDataForUndo(SpanCHexSpan spnHexSpan) {
 	try {
 		vecUndo.reserve(spnHexSpan.size());
 		for (const auto& hs : spnHexSpan) {
-			auto& undo = vecUndo.emplace_back(UNDO { hs.ullOffset, { } });
+			auto& undo = vecUndo.emplace_back(UNDO { .u64Offset { hs.ullOffset } });
 			undo.vecData.resize(static_cast<std::size_t>(hs.ullSize));
 			if (!ReadDataChunked(hs, undo.vecData)) {
 				m_vecUndo.clear();
@@ -5532,14 +6047,53 @@ void CHexCtrl::Undo() {
 		auto& vecRedo = m_vecRedo.emplace_back();
 		vecRedo.reserve(m_vecUndo.back().size());
 
-		for (const auto& undo : m_vecUndo.back()) {
-			auto& redo = vecRedo.emplace_back(UNDO { undo.u64Offset, { } });
-			redo.vecData.resize(undo.vecData.size());
+		const auto& vecUndoLast = m_vecUndo.back();
+		const bool fReverse = (!vecUndoLast.empty() && vecUndoLast.front().eType == UNDO::EType::UNDO_DELETE);
+		const auto lmbProcessUndo = [&](const UNDO& undo)->bool {
+			switch (undo.eType) {
+			case UNDO::EType::UNDO_OVERWRITE: {
+				auto& redo = vecRedo.emplace_back(UNDO { .eType { UNDO::EType::UNDO_OVERWRITE },
+					.u64Offset { undo.u64Offset }, .u64Size { undo.vecData.size() } });
+				redo.vecData.resize(undo.vecData.size());
 
-			const HEXSPAN hs { .ullOffset { undo.u64Offset }, .ullSize { undo.vecData.size() } };
-			if (!ReadDataChunked(hs, redo.vecData) || !WriteDataChunked(hs, undo.vecData)) {
-				m_vecRedo.clear();
-				return;
+				const HEXSPAN hs { .ullOffset { undo.u64Offset }, .ullSize { undo.vecData.size() } };
+				if (!ReadDataChunked(hs, redo.vecData) || !WriteDataChunked(hs, undo.vecData)) {
+					return false;
+				}
+				break;
+			}
+			case UNDO::EType::UNDO_INSERT: {
+				auto& redo = vecRedo.emplace_back(UNDO { .eType { UNDO::EType::UNDO_DELETE },
+					.u64Offset { undo.u64Offset }, .u64Size { undo.u64Size } });
+				redo.vecData.resize(static_cast<std::size_t>(undo.u64Size));
+
+				const HEXSPAN hs { .ullOffset { undo.u64Offset }, .ullSize { undo.u64Size } };
+				if (!ReadDataChunked(hs, redo.vecData) || !DeleteDataImpl(hs, false)) {
+					return false;
+				}
+				break;
+			}
+			case UNDO::EType::UNDO_DELETE: {
+				vecRedo.emplace_back(UNDO { .eType { UNDO::EType::UNDO_INSERT },
+					.u64Offset { undo.u64Offset }, .u64Size { undo.vecData.size() } });
+
+				if (!InsertDataImpl(undo.u64Offset, undo.vecData, false)) {
+					return false;
+				}
+				break;
+			}
+			}
+			return true;
+			};
+
+		if (fReverse) {
+			for (const auto& undo : std::views::reverse(vecUndoLast)) {
+				if (!lmbProcessUndo(undo)) { m_vecRedo.clear(); return; }
+			}
+		}
+		else {
+			for (const auto& undo : vecUndoLast) {
+				if (!lmbProcessUndo(undo)) { m_vecRedo.clear(); return; }
 			}
 		}
 	}
@@ -5548,9 +6102,12 @@ void CHexCtrl::Undo() {
 		return;
 	}
 
+	const bool fWasOverwrite = (m_vecUndo.back().front().eType == UNDO::EType::UNDO_OVERWRITE);
 	m_vecUndo.pop_back();
-	OnModifyData();
-	RedrawImpl();
+	if (fWasOverwrite) {
+		OnModifyData();
+		RedrawImpl();
+	}
 }
 
 void CHexCtrl::UpdateDPIScale() {
@@ -5577,6 +6134,11 @@ auto CHexCtrl::WMChar(const MSG& msg)->LRESULT {
 
 	//Set converted char if conversion (wchar_t->ASCII_char) was made, or zero otherwise. 
 	const std::byte bByteToSet = static_cast<std::byte>(!strASCII.empty() ? strASCII[0] : 0);
+	if (IsInsertModeImpl() && IsResizableImpl()) {
+		InsertDataImpl(GetCaretPosImpl(), { &bByteToSet, sizeof(bByteToSet) }, true);
+		return 0;
+	}
+
 	ModifyData({ .spnOperData { &bByteToSet, sizeof(bByteToSet) }, .vecSpan { { GetCaretPosImpl(), 1 } } });
 	CaretMoveRight();
 
@@ -5796,6 +6358,16 @@ auto CHexCtrl::WMKeyDown(const MSG& msg)->LRESULT {
 		return 0;
 	}
 
+	const auto u64Caret = GetCaretPosImpl();
+	if (IsInsertModeImpl() && IsResizableImpl() && m_fCaretHigh) {
+		const auto bByteToInsert = static_cast<std::byte>(iByteInput << 4U);
+		if (InsertDataImpl(u64Caret, { &bByteToInsert, sizeof(bByteToInsert) }, true)) {
+			//AdjustMetadataOnInsert shifted m_u64CaretPos to u64Caret + 1; place caret on low nibble of inserted byte.
+			SetCaretPosImpl(u64Caret, false, true);
+		}
+		return 0;
+	}
+
 	const auto u8ByteCurr = ut::GetIHexTData<std::uint8_t>(*this, GetCaretPosImpl());
 	const auto bByteToSet = static_cast<std::byte>(m_fCaretHigh ? ((iByteInput << 4U) | (u8ByteCurr & 0x0FU))
 		: ((iByteInput & 0x0FU) | (u8ByteCurr & 0xF0U)));
@@ -5824,7 +6396,7 @@ auto CHexCtrl::WMLButtonDblClk(const MSG& msg)->LRESULT {
 	else if (GetRectTextCaption().PtInRect(pt) != FALSE) { //DblClick on codepage caption area.
 		ExecuteCmd(EHexCmd::CMD_CODEPAGE_DLG);
 	}
-	else if (const auto optHit = HitTest(pt); optHit) { //DblClick on hex/text area.
+	else if (const auto optHit = HitTest(pt); optHit && optHit->ullOffset < GetDataSizeImpl()) { //DblClick on hex/text area.
 		m_fLMousePressed = true;
 		m_u64CaretPos = optHit->ullOffset;
 		m_fCursorTextArea = optHit->fIsText;
@@ -5863,11 +6435,14 @@ auto CHexCtrl::WMLButtonDown(const MSG& msg)->LRESULT {
 		return 0;
 	}
 
-	const auto optHit = HitTest(pt);
-	if (!optHit)
+	const bool fHitActualByte = HitTest(pt).has_value();
+	const auto optHit = HitTestOrEnd(pt, true, false);
+	if (!optHit) {
 		return 0;
+	}
 
 	m_fLMousePressed = true;
+	m_fClickBelowEnd = !fHitActualByte;
 	m_u64CursorNow = m_u64CaretPos = optHit->ullOffset;
 	m_fCursorTextArea = optHit->fIsText;
 	if (!optHit->fIsText) {
@@ -5879,17 +6454,13 @@ auto CHexCtrl::WMLButtonDown(const MSG& msg)->LRESULT {
 
 	VecHexSpan vecSel;
 	if (msg.wParam & MK_SHIFT) {
-		std::uint64_t ullSelStart;
-		std::uint64_t ullSelEnd;
-		if (m_u64CursorNow <= m_u64CursorPrev) {
-			ullSelStart = m_u64CursorNow;
-			ullSelEnd = m_u64CursorPrev + 1;
+		if (const auto u64DataSize = GetDataSizeImpl(); u64DataSize > 0) {
+			const auto u64ClickClamped = (std::min)(m_u64CursorNow, u64DataSize - 1);
+			const auto u64PrevClamped = (std::min)(m_u64CursorPrev, u64DataSize - 1);
+			const auto u64SelStart = (std::min)(u64ClickClamped, u64PrevClamped);
+			const auto u64SelEnd = (std::max)(u64ClickClamped, u64PrevClamped) + 1;
+			vecSel.emplace_back(u64SelStart, u64SelEnd - u64SelStart);
 		}
-		else {
-			ullSelStart = m_u64CursorPrev;
-			ullSelEnd = m_u64CursorNow + 1;
-		}
-		vecSel.emplace_back(ullSelStart, ullSelEnd - ullSelStart);
 	}
 	else {
 		m_u64CursorPrev = m_u64CursorNow;
@@ -5909,6 +6480,7 @@ auto CHexCtrl::WMLButtonDown(const MSG& msg)->LRESULT {
 
 auto CHexCtrl::WMLButtonUp()->LRESULT {
 	m_fLMousePressed = false;
+	m_fClickBelowEnd = false;
 	m_ScrollV.WMLButtonUp();
 	m_ScrollH.WMLButtonUp();
 
@@ -5933,9 +6505,15 @@ auto CHexCtrl::WMMButtonDown(const MSG& msg)->LRESULT {
 
 auto CHexCtrl::WMMouseMove(const MSG& msg)->LRESULT {
 	const POINT pt { .x { ut::GetXLPARAM(msg.lParam) }, .y { ut::GetYLPARAM(msg.lParam) } };
-	const auto optHit = HitTest(pt);
 
 	if (m_fLMousePressed) {
+		if (m_fClickBelowEnd) {
+			if (!HitTest(pt)) {
+				return 0; //Still wiggling in empty space below the last line; do not select anything.
+			}
+			m_fClickBelowEnd = false; //Mouse entered actual data cells; allow normal drag-selection.
+		}
+
 		//If LMouse is pressed but cursor is outside of the client area (SetCapture() behavior).
 		const auto rcClient = m_Wnd.GetClientRect();
 		if (m_ScrollH.IsVisible()) { //Checking for scrollbars existence first.
@@ -5956,22 +6534,28 @@ auto CHexCtrl::WMMouseMove(const MSG& msg)->LRESULT {
 			}
 		}
 
+		const auto optHit = HitTestOrEnd(pt, false, true);
+		const auto u64DataSize = GetDataSizeImpl();
 		//Checking if the current cursor pos is at the same byte's half
 		//that it was at the previous WM_MOUSEMOVE event.
 		//Making selection of the byte only if the cursor has crossed byte's halves.
 		//Doesn't apply when moving in the Text area.
-		if (!optHit || (optHit->ullOffset == m_u64CursorNow && m_fCaretHigh == optHit->fIsHigh && !optHit->fIsText))
+		if (!optHit || u64DataSize == 0 || optHit->ullOffset >= u64DataSize
+			|| (optHit->ullOffset == m_u64CursorNow && m_fCaretHigh == optHit->fIsHigh && !optHit->fIsText)) {
 			return 0;
+		}
 
 		m_u64CursorNow = optHit->ullOffset;
 		const auto ullOffsetHit = optHit->ullOffset;
 		const auto dwCapacity = GetCapacityImpl();
+		const auto u64LastByte = u64DataSize - 1;
+		const auto u64PrevClamped = (std::min)(m_u64CursorPrev, u64LastByte);
 		std::uint64_t u64Click;
 		std::uint64_t u64Start;
 		std::uint64_t u64Size;
 		std::uint64_t u64Lines;
 		if (m_fClickWithAlt) { //Select block (with Alt).
-			u64Click = m_u64CursorPrev;
+			u64Click = u64PrevClamped;
 			const std::uint32_t u32ModOffset = ullOffsetHit % dwCapacity;
 			const std::uint32_t u32ModClick = u64Click % dwCapacity;
 			if (ullOffsetHit >= u64Click) {
@@ -6000,14 +6584,14 @@ auto CHexCtrl::WMMouseMove(const MSG& msg)->LRESULT {
 			}
 		}
 		else {
-			if (ullOffsetHit <= m_u64CursorPrev) {
-				u64Click = m_u64CursorPrev;
+			if (ullOffsetHit <= u64PrevClamped) {
+				u64Click = u64PrevClamped;
 				u64Start = ullOffsetHit;
 				u64Size = u64Click - u64Start + 1;
 			}
 			else {
-				u64Click = m_u64CursorPrev;
-				u64Start = m_u64CursorPrev;
+				u64Click = u64PrevClamped;
+				u64Start = u64PrevClamped;
 				u64Size = ullOffsetHit - u64Click + 1;
 			}
 			u64Lines = 1;
@@ -6023,7 +6607,8 @@ auto CHexCtrl::WMMouseMove(const MSG& msg)->LRESULT {
 		SetSelectionImpl(vecSel);
 	}
 	else {
-		if (optHit) {
+		const auto optHit = HitTest(pt);
+		if (optHit && optHit->ullOffset < GetDataSizeImpl()) {
 			if (const auto pBkm = m_DlgBkmMgr.HitTest(optHit->ullOffset);
 				pBkm != nullptr && m_DlgBkmMgr.IsShowTooltips()) {
 				const auto pwszBkmDesc = pBkm->wstrDesc.data();

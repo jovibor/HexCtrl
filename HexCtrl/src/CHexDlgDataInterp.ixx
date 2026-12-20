@@ -1163,8 +1163,8 @@ void CHexDlgDataInterp::UpdateListData() {
 	const auto u64Offset = m_u64Offset = pHex->GetCaretPos();
 	const auto u64DataSize = pHex->GetDataSize();
 	const auto u64Avail = u64Offset < u64DataSize ? (u64DataSize - u64Offset) : 0ULL;
-	const auto dwSizeToGet = static_cast<std::uint32_t>((std::min)(u64Avail, 16ULL));
-	const auto spnData = pHex->GetData({ .ullOffset { u64Offset }, .ullSize { dwSizeToGet } });
+	const auto u32SizeToGet = static_cast<std::uint32_t>((std::min)(u64Avail, 16ULL));
+	const auto spnData = u32SizeToGet > 0 ? pHex->GetData({ .ullOffset { u64Offset }, .ullSize { u32SizeToGet } }) : SpanByte { };
 
 	using enum EName;
 	ShowListDataNUMBER<std::int8_t>(NAME_INT8, spnData);
@@ -1387,7 +1387,7 @@ void CHexDlgDataInterp::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 	const auto u64DataSize = m_pHexCtrl->GetDataSize();
 	const auto u64Avail = m_u64Offset < u64DataSize ? (u64DataSize - m_u64Offset) : 0ULL;
 	const auto u32SizeToGet = static_cast<std::uint32_t>((std::min)(u64Avail, static_cast<std::uint64_t>(pField->u8Size)));
-	const auto spnData = m_pHexCtrl->GetData({ .ullOffset { m_u64Offset }, .ullSize { u32SizeToGet } });
+	const auto spnData = u32SizeToGet > 0 ? m_pHexCtrl->GetData({ .ullOffset { m_u64Offset }, .ullSize { u32SizeToGet } }) : SpanByte { };
 	SetHighlightSize(u32SizeToGet);
 	ShowListDataBinary(spnData);
 	m_ListEx.RedrawWindow();

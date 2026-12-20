@@ -1,8 +1,21 @@
-#include "stdafx.h"
-#include "CMFCDialogDlg.h"
+/****************************************************************************************
+* Copyright © 2018-present Jovibor https://github.com/jovibor/                          *
+* Hex Control for Windows applications.                                                 *
+* Official git repository: https://github.com/jovibor/HexCtrl/                          *
+* This software is available under "The HexCtrl License", see the LICENSE file.         *
+****************************************************************************************/
+module;
+#include <SDKDDKVer.h>
 #include "Resource.h"
+#include <afxcontrolbars.h>
+#include "../../HexCtrl/HexCtrl.h"
 #include <filesystem>
+#include <memory>
+#include <optional>
 #include <random>
+#include <vector>
+export module CMFCDialogDlg;
+
 import HexCtrl_StrToNum;
 import GDIUtility;
 
@@ -11,6 +24,150 @@ namespace stn = HEXCTRL::stn;
 #ifdef _DEBUG
 #define new DEBUG_NEW
 #endif
+
+using namespace HEXCTRL;
+
+class CHexVirtHandler : public HEXCTRL::IHexVirtColors, public HEXCTRL::IHexVirtData {
+public:
+	void ClearData();
+	[[nodiscard]] auto GetDataSize()const -> std::size_t;
+private:
+	[[nodiscard]] auto OnHexDeleteData([[maybe_unused]] HWND hWnd, HEXSPAN hs) -> std::optional<std::uint64_t> override;
+	[[nodiscard]] auto OnHexGetColor([[maybe_unused]] HWND hWnd, std::uint64_t u64Offset) -> std::optional<HEXCOLOR>override;
+	[[nodiscard]] auto OnHexGetData([[maybe_unused]] HWND hWnd, HEXSPAN hs) -> SpanByte override;
+	[[nodiscard]] auto OnHexInsertData([[maybe_unused]] HWND hWnd, std::uint64_t u64Offset, SpanCByte spnData) -> std::optional<std::uint64_t> override;
+private:
+	std::vector<std::byte> m_vecVirtData; //Data container for virtual resizable mode.
+};
+
+void CHexVirtHandler::ClearData() {
+	//Initialize with mocking bytes.
+	m_vecVirtData = { static_cast<std::byte>(0x00), static_cast<std::byte>(0x01), static_cast<std::byte>(0x02) };
+}
+
+auto CHexVirtHandler::GetDataSize()const->std::size_t {
+	return m_vecVirtData.size();
+}
+
+auto CHexVirtHandler::OnHexGetColor([[maybe_unused]] HWND hWnd, std::uint64_t u64Offset)->std::optional<HEXCOLOR> {
+	static const std::vector<HEXCOLOR> vec {
+		{ RGB(50, 0, 0), RGB(255, 255, 255) }, { RGB(0, 150, 0), RGB(255, 255, 255) },
+		{ RGB(0, 150, 0), RGB(255, 255, 255) }, { RGB(0, 150, 0), RGB(255, 255, 255) },
+		{ RGB(255, 255, 0), RGB(0, 0, 0) }, { RGB(0, 0, 50), RGB(255, 255, 255) },
+		{ RGB(50, 50, 110), RGB(255, 255, 255) }, { RGB(50, 250, 50), RGB(255, 255, 255) },
+		{ RGB(110, 0, 0), RGB(255, 255, 255) }, { RGB(0, 110, 0), RGB(255, 255, 255) },
+		{ RGB(0, 0, 110), RGB(255, 255, 255) }, { RGB(110, 110, 0), RGB(255, 255, 255) },
+		{ RGB(0, 110, 110), RGB(255, 255, 255) }, { RGB(110, 110, 110), RGB(255, 255, 255) },
+		{ RGB(220, 0, 0), RGB(255, 255, 255) }, { RGB(0, 220, 0), RGB(255, 255, 255) },
+		{ RGB(0, 0, 220), RGB(255, 255, 255) }, { RGB(220, 220, 0), RGB(255, 255, 255) },
+		{ RGB(0, 220, 220), RGB(255, 255, 255) }, { RGB(0, 250, 0), RGB(255, 255, 255) },
+		{ RGB(0, 250, 0), RGB(255, 255, 255) }, { RGB(0, 250, 0), RGB(255, 255, 255) } };
+
+	//Sample code for custom colors:
+	if (u64Offset < vec.size()) {
+		return vec[static_cast<std::size_t>(u64Offset)];
+	}
+
+	return std::nullopt;
+}
+
+auto CHexVirtHandler::OnHexGetData([[maybe_unused]] HWND hWnd, HEXSPAN hs)->SpanByte {
+	if (hs.ullOffset >= m_vecVirtData.size()) {
+		return { };
+	}
+
+	const auto uzSize = static_cast<std::size_t>((std::min)(hs.ullSize,
+		static_cast<std::uint64_t>(m_vecVirtData.size()) - hs.ullOffset));
+	return { m_vecVirtData.data() + static_cast<std::size_t>(hs.ullOffset), uzSize };
+}
+
+auto CHexVirtHandler::OnHexInsertData([[maybe_unused]] HWND hWnd, std::uint64_t u64Offset, SpanCByte spnData)
+->std::optional<std::uint64_t> {
+	if (u64Offset > m_vecVirtData.size()) {
+		return std::nullopt;
+	}
+
+	m_vecVirtData.insert(m_vecVirtData.begin() + static_cast<std::ptrdiff_t>(u64Offset), spnData.begin(), spnData.end());
+	return m_vecVirtData.size();
+}
+
+auto CHexVirtHandler::OnHexDeleteData([[maybe_unused]] HWND hWnd, HEXSPAN hs)->std::optional<std::uint64_t> {
+	if (hs.ullOffset >= m_vecVirtData.size() || hs.ullSize > (m_vecVirtData.size() - hs.ullOffset)) {
+		return std::nullopt;
+	}
+
+	const auto itBeg = m_vecVirtData.begin() + static_cast<std::ptrdiff_t>(hs.ullOffset);
+	m_vecVirtData.erase(itBeg, itBeg + static_cast<std::ptrdiff_t>(hs.ullSize));
+	return m_vecVirtData.size();
+}
+
+
+export class CMFCDialogDlg : public CDialogEx {
+public:
+	explicit CMFCDialogDlg(CWnd* pParent = nullptr);
+	void SetStartupFile(LPCWSTR pwszFile);
+private:
+	void CreateHexPopup();
+	void CreateIconsForHexCtrl();
+	void DoDataExchange(CDataExchange* pDX)override;
+	void FileOpen(std::wstring_view wsvPath, bool fResolveLnk = true);
+	void FileClose();
+	[[nodiscard]] bool IsRW()const;
+	[[nodiscard]] bool IsResolveLNK()const;
+	[[nodiscard]] bool IsAutoFitCapacity()const;
+	[[nodiscard]] bool IsDarkMode()const;
+	afx_msg void OnBnClearData();
+	afx_msg void OnBnFileOpen();
+	afx_msg void OnBnPopup();
+	afx_msg void OnBnVirtualResize();
+	afx_msg void OnBnSetRndData();
+	afx_msg void OnChkRW();
+	afx_msg void OnChkAutoFitCapacity();
+	afx_msg void OnChkDarkMode();
+	afx_msg void OnClose();
+	auto OnDPIChanged(WPARAM wParam, LPARAM lParam) -> LRESULT;
+	afx_msg void OnDropFiles(HDROP hDropInfo);
+	auto OnGetDPIScaledSize(WPARAM wParam, LPARAM lParam) -> LRESULT;
+	BOOL OnInitDialog()override;
+	BOOL OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult)override;
+	afx_msg void OnNotifyHexContextMenu(NMHDR* pNMHDR, LRESULT* pResult);
+	afx_msg void OnNotifyHexTemplLimit(NMHDR* pNMHDR, LRESULT* pResult);
+	[[nodiscard]] bool IsFileOpen()const;
+	BOOL PreTranslateMessage(MSG* pMsg)override;
+	void SetIconsForHexCtrl(IHexCtrl& HexCtrl); //Creates and sets icons for the HexCtrl's menu.
+	[[nodiscard]] static auto GetLastErrorWstr() -> std::wstring;
+	static void LoadTemplates(IHexCtrl* pHexCtrl);
+	[[nodiscard]] static auto ResolveLNK(const wchar_t* pwszPath) -> std::wstring;
+	DECLARE_MESSAGE_MAP();
+private:
+	struct HEXMENUICON {
+		EHexMenuItem eItem;
+		HBITMAP hBitmap { };
+		HEXMENUICON(EHexMenuItem eItem, HBITMAP hBitmap) : eItem(eItem), hBitmap(hBitmap) { }
+		HEXMENUICON(HEXMENUICON&& other) {
+			eItem = other.eItem;
+			hBitmap = other.hBitmap;
+			other.hBitmap = nullptr;
+		}
+		~HEXMENUICON() { if (hBitmap) { ::DeleteObject(hBitmap); } }
+	};
+	IHexCtrlPtr m_pHexDlg { CreateHexCtrl() };
+	IHexCtrlPtr m_pHexPopup { CreateHexCtrl() };
+	HEXDATA m_hds;
+	std::unique_ptr<std::byte[]> m_pData;
+	CHexVirtHandler m_HexVirtHandler;
+	HANDLE m_hFile { };
+	HANDLE m_hMapObject { };
+	LPVOID m_lpBase { };
+	std::wstring m_wstrStartupFile;
+	CButton m_chkRW;
+	CButton m_chkDRLNK; //"Don't resolve lnk" check-box.
+	CButton m_chkAutoFitCapacity;
+	CButton m_chkDarkMode;
+	CEdit m_editDataSize;
+	std::vector<HEXMENUICON> m_vecHexIcons; //Icons for the HexCtrl's menu.
+	bool m_fFileOpen { false };
+};
 
 constexpr const auto WstrTextRO { L"Random data: RO" };
 constexpr const auto WstrTextRW { L"Random data: RW" };
@@ -22,6 +179,7 @@ BEGIN_MESSAGE_MAP(CMFCDialogDlg, CDialogEx)
 	ON_BN_CLICKED(IDC_SETDATARND, &CMFCDialogDlg::OnBnSetRndData)
 	ON_BN_CLICKED(IDC_CLEARDATA, &CMFCDialogDlg::OnBnClearData)
 	ON_BN_CLICKED(IDC_FILEOPEN, &CMFCDialogDlg::OnBnFileOpen)
+	ON_BN_CLICKED(IDC_VIRTUALRESIZE, &CMFCDialogDlg::OnBnVirtualResize)
 	ON_BN_CLICKED(IDC_HEXPOPUP, &CMFCDialogDlg::OnBnPopup)
 	ON_BN_CLICKED(IDC_CHK_RW, &CMFCDialogDlg::OnChkRW)
 	ON_BN_CLICKED(IDC_CHK_AUTOFITCAPACITY, &CMFCDialogDlg::OnChkAutoFitCapacity)
@@ -49,7 +207,8 @@ void CMFCDialogDlg::CreateHexPopup() {
 
 	m_pHexPopup->Create({ .hWndParent { m_hWnd }, .dwStyle { dwStyle }, .dwExStyle { dwExStyle } });
 	m_hds.fMutable = IsRW();
-	if (!m_hds.spnData.empty()) {
+	if (m_pHexDlg->IsDataSet()) {
+		m_hds.spnData = { m_hds.spnData.data(), static_cast<std::size_t>(m_pHexDlg->GetDataSize()) };
 		m_pHexPopup->SetData(m_hds);
 	}
 
@@ -143,8 +302,11 @@ void CMFCDialogDlg::FileOpen(std::wstring_view wsvPath, bool fResolveLnk) {
 	LARGE_INTEGER fs;
 	::GetFileSizeEx(m_hFile, &fs);
 	m_hds.spnData = { static_cast<std::byte*>(m_lpBase), static_cast<std::size_t>(fs.QuadPart) };
+	m_hds.pHexVirtData = nullptr;
 	m_hds.fMutable = IsRW();
+	m_hds.fResizable = false;
 	m_pHexDlg->SetData(m_hds);
+
 	if (m_pHexPopup->IsCreated()) {
 		m_pHexPopup->SetData(m_hds);
 		::SetWindowTextW(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), wstrPath.data());
@@ -201,7 +363,7 @@ void CMFCDialogDlg::OnBnClearData() {
 		::SetWindowTextW(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), L"");
 	}
 
-	m_hds.spnData = { };
+	m_HexVirtHandler.ClearData();
 	SetWindowTextW(L"HexCtrl Sample Dialog");
 }
 
@@ -233,7 +395,10 @@ void CMFCDialogDlg::OnBnSetRndData() {
 	}
 
 	m_hds.spnData = { m_pData.get(), *optSize };
+	m_hds.pHexVirtData = nullptr;
 	m_hds.fMutable = IsRW();
+	m_hds.fResizable = false;
+
 	m_pHexDlg->SetData(m_hds);
 	//m_pHexDlg->SetBaseAddress(555);
 	SetWindowTextW(IsRW() ? WstrTextRW : WstrTextRO);
@@ -283,6 +448,31 @@ void CMFCDialogDlg::OnBnFileOpen() {
 		}
 
 		FileOpen((*optFile).front(), false);
+	}
+}
+
+void CMFCDialogDlg::OnBnVirtualResize() {
+	if (IsFileOpen()) {
+		FileClose();
+	}
+
+	m_HexVirtHandler.ClearData();
+	m_pData.reset();
+	m_hds.spnData = { static_cast<std::byte*>(nullptr), m_HexVirtHandler.GetDataSize() };
+	m_hds.pHexVirtData = &m_HexVirtHandler;
+	m_hds.fMutable = true;
+	m_hds.fResizable = true;
+
+	m_chkRW.SetCheck(BST_CHECKED);
+	m_pHexDlg->SetData(m_hds);
+	m_pHexDlg->SetInsertMode(true);
+	::SetFocus(m_pHexDlg->GetHWND());
+	SetWindowTextW(L"Virtual Resizable Data (Insert Mode)");
+
+	if (m_pHexPopup->IsCreated()) {
+		m_pHexPopup->SetData(m_hds);
+		m_pHexPopup->SetInsertMode(true);
+		::SetWindowTextW(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), L"Virtual Resizable Data (Insert Mode)");
 	}
 }
 
@@ -398,28 +588,6 @@ auto CMFCDialogDlg::OnGetDPIScaledSize(WPARAM /*wParam*/, LPARAM /*lParam*/)->LR
 	return CDialogEx::Default();
 }
 
-auto CMFCDialogDlg::OnHexGetColor(HWND hWnd, std::uint64_t u64Offset)->std::optional<HEXCOLOR> {
-	static const std::vector<HEXCOLOR> vec {
-		{ RGB(50, 0, 0), RGB(255, 255, 255) }, { RGB(0, 150, 0), RGB(255, 255, 255) },
-		{ RGB(0, 150, 0), RGB(255, 255, 255) }, { RGB(0, 150, 0), RGB(255, 255, 255) },
-		{ RGB(255, 255, 0), RGB(0, 0, 0) }, { RGB(0, 0, 50), RGB(255, 255, 255) },
-		{ RGB(50, 50, 110), RGB(255, 255, 255) }, { RGB(50, 250, 50), RGB(255, 255, 255) },
-		{ RGB(110, 0, 0), RGB(255, 255, 255) }, { RGB(0, 110, 0), RGB(255, 255, 255) },
-		{ RGB(0, 0, 110), RGB(255, 255, 255) }, { RGB(110, 110, 0), RGB(255, 255, 255) },
-		{ RGB(0, 110, 110), RGB(255, 255, 255) }, { RGB(110, 110, 110), RGB(255, 255, 255) },
-		{ RGB(220, 0, 0), RGB(255, 255, 255) }, { RGB(0, 220, 0), RGB(255, 255, 255) },
-		{ RGB(0, 0, 220), RGB(255, 255, 255) }, { RGB(220, 220, 0), RGB(255, 255, 255) },
-		{ RGB(0, 220, 220), RGB(255, 255, 255) }, { RGB(0, 250, 0), RGB(255, 255, 255) },
-		{ RGB(0, 250, 0), RGB(255, 255, 255) }, { RGB(0, 250, 0), RGB(255, 255, 255) } };
-
-	//Sample code for custom colors:
-	if (hWnd == m_pHexDlg->GetWndHandle(EHexWnd::WND_MAIN) && u64Offset < vec.size()) {
-		return { vec[static_cast<std::size_t>(u64Offset)] };
-	}
-
-	return std::nullopt;
-}
-
 BOOL CMFCDialogDlg::OnInitDialog() {
 	CDialogEx::OnInitDialog();
 
@@ -448,7 +616,7 @@ BOOL CMFCDialogDlg::OnInitDialog() {
 	//OnBnSetRndData();
 	//m_pHexDlg->ExecuteCmd(EHexCmd::CMD_BKM_DLG_MGR);
 
-	//m_hds.pHexVirtColors = this;
+	//m_hds.pHexVirtColors = &m_HexVirtHandler;
 	//m_hds.fHighLatency = true;
 
 	m_chkDRLNK.SetCheck(BST_UNCHECKED);

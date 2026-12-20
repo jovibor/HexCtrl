@@ -19,6 +19,7 @@
   * [Create](#create)
   * [CreateDialogCtrl](#createdialogctrl)
   * [Delete](#delete)
+  * [DeleteData](#deletedata)
   * [DestroyWindow](#destroywindow)
   * [ExecuteCmd](#executecmd)
   * [GetActualWidth](#getactualwidth)
@@ -49,15 +50,18 @@
   * [GoToOffset](#gotooffset)
   * [HasSelection](#hasselection)
   * [HitTest](#hittest)
+  * [InsertData](#insertdata)
   * [IsAutoFitCapacity](#isautofitcapacity)
   * [IsCmdAvail](#iscmdavail)
   * [IsCreated](#iscreated)
   * [IsDataSet](#isdataset)
   * [IsHexCharsUpper](#ishexcharsupper)
   * [IsInfoBarShown](#isinfobarshown)
+  * [IsInsertMode](#isinsertmode)
   * [IsMutable](#ismutable)
   * [IsOffsetAsHex](#isoffsetashex)
   * [IsOffsetVisible](#isoffsetvisible)
+  * [IsResizable](#isresizable)
   * [IsVirtual](#isvirtual)
   * [MapFlatToVirtual](#mapflattovirtual)
   * [MapVirtualToFlat](#mapvirtualtoflat)
@@ -79,11 +83,13 @@
   * [SetFont](#setfont)
   * [SetGroupSize](#setgroupsize)
   * [SetHexCharsUpper](#sethexcharsupper)
+  * [SetInsertMode](#setinsertmode)
   * [SetMenuItem](#setmenuitem)
   * [SetMutable](#setmutable)
   * [SetOffsetAsHex](#setoffsetashex)
   * [SetPageSize](#setpagesize)
   * [SetRedraw](#setredraw)
+  * [SetResizable](#setresizable)
   * [SetScrollRatio](#setscrollratio)
   * [SetSelection](#setselection)
   * [SetUnprintableChar](#setunprintablechar)
@@ -140,6 +146,7 @@
   * [HEXCTRL_MSG_SETCARET](#hexctrl_msg_setcaret)
   * [HEXCTRL_MSG_SETCODEPAGE](#hexctrl_msg_setcodepage)
   * [HEXCTRL_MSG_SETDATA](#hexctrl_msg_setdata)
+  * [HEXCTRL_MSG_SETDATASIZE](#hexctrl_msg_setdatasize)
   * [HEXCTRL_MSG_SETFONT](#hexctrl_msg_setfont)
   * [HEXCTRL_MSG_SETGROUPSIZE](#hexctrl_msg_setgroupsize)
   * [HEXCTRL_MSG_SETOFFSETMODE](#hexctrl_msg_setoffsetmode)
@@ -154,6 +161,7 @@
 ### The main features of the **HexCtrl**:
 * View and edit data up to **16EB** (exabyte)
 * Two working modes: **Memory** and [**Virtual Data Mode**](#virtual-data-mode)
+* Resizable virtual buffers with **Insert (`INS`) / Overwrite (`OVR`)** modes and full **Undo/Redo**
 * Fully-featured **Bookmarks Manager**
 * Fully-featured **Search and Replace**
 * Fully-featured **Data Interpreter**
@@ -467,6 +475,12 @@ Deletes the **HexCtrl** object. You only use this method if you want, for some r
 > [!IMPORTANT]
 You usually don't need to call this method unless you use the **HexCtrl** through a raw pointer. If you use **HexCtrl** in the standard way, through the `IHexCtrlPtr` pointer obtained by the [`CreateHexCtrl`](#createhexctrl) function, this method will be called automatically.
 
+### [](#)DeleteData
+```cpp
+bool DeleteData(HEXSPAN hs);
+```
+Deletes the specified byte range in resizable [Virtual Data Mode](#virtual-data-mode) via [`IHexVirtData::OnHexDeleteData`](#ihexvirtdata) and records an undo snapshot. Returns `true` on success.
+
 ### [](#)DestroyWindow
 ```cpp
 void DestroyWindow();
@@ -655,6 +669,12 @@ Returns `true` if **HexCtrl** has any area selected.
 ```
 Hit testing of given point in a screen `fScreen = true`, or client `fScreen = false` coordinates. In case of success returns [`HEXHITTEST`](#hexhittest) structure.
 
+### [](#)InsertData
+```cpp
+bool InsertData(std::uint64_t u64Offset, SpanCByte spnData);
+```
+Inserts `spnData` at `u64Offset` (including `u64Offset == GetDataSize()` to append at **EOF**) in resizable [Virtual Data Mode](#virtual-data-mode) via [`IHexVirtData::OnHexInsertData`](#ihexvirtdata) and records an undo snapshot. Returns `true` on success.
+
 ### [](#)IsAutoFitCapacity
 ```cpp
 [[nodiscard]] bool IsAutoFitCapacity()const;
@@ -691,6 +711,12 @@ Shows if hex chars printed in UPPER or lower case.
 ```
 Whether the bottom info bar is currently shown or not.
 
+### [](#)IsInsertMode
+```cpp
+[[nodiscard]] bool IsInsertMode()const;
+```
+Returns `true` if the caret is currently in Insert (`INS`) mode, or `false` if in Overwrite (`OVR`) mode.
+
 ### [](#)IsMutable
 ```cpp
 [[nodiscard]] bool IsMutable()const;
@@ -708,6 +734,12 @@ Is "Offset" currently represented as Hex or as Decimal. It can be changed by dou
 [[nodiscard]] auto IsOffsetVisible(std::uint64_t u64Offset)const->HEXVISION;
 ```
 Checks for offset visibility and returns [`HEXVISION`](#hexvision) as a result.
+
+### [](#)IsResizable
+```cpp
+[[nodiscard]] bool IsResizable()const;
+```
+Returns `true` if data resizing (inserting/deleting bytes) is currently enabled in [Virtual Data Mode](#virtual-data-mode).
 
 ### [](#)IsVirtual
 ```cpp
@@ -823,7 +855,6 @@ For default values see the [`IDR_HEXCTRL_JSON_KEYBIND.json`](https://github.com/
 void SetData(const HEXDATA& hd);
 ```
 Main method to set data for **HexCtrl**. It takes [`HEXDATA`](#hexdata) struct as an argument.  
-When `HEXDATA::fAdjust` is set to `true`, it adjusts already set data without resetting view state (such as caret position, scroll position, selection, and bookmarks)-for example, to switch between [virtual](#virtual-data-mode) and normal data modes.
 
 ### [](#)SetDateInfo
 ```cpp
@@ -859,6 +890,12 @@ void SetHexCharsUpper(bool fUpper);
 ```
 Sets printed hex chars to an UPPER or lower case.
 
+### [](#)SetInsertMode
+```cpp
+void SetInsertMode(bool fInsert);
+```
+Sets Insert (`true`) or Overwrite (`false`) mode when [`IsResizable`](#isresizable) is enabled.
+
 ### [](#)SetMenuItem
 ```cpp
 void SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii);
@@ -889,6 +926,12 @@ To remove the divider just set `u32Size` to 0.
 void SetRedraw(bool fRedraw);
 ```
 Enables or disables redrawing of the main **HexCtrl** window. Pass `false` to prevent repaints while performing multiple updates (such as modifying data or changing visual settings), and `true` to re-enable drawing and immediately redraw the control.
+
+### [](#)SetResizable
+```cpp
+void SetResizable(bool fResizable);
+```
+Enables or disables resizable mode when using a mutable [Virtual Data Mode](#virtual-data-mode) handler.
 
 ### [](#)SetScrollRatio
 ```cpp
@@ -1050,6 +1093,7 @@ struct HEXDATA {
     std::uint64_t   u64BaseAddress { 0 };      //Base address offset for non-virtual mode.
     std::uint32_t   dwCacheSize { 0x800000U }; //Data cache size for VirtualData mode.
     bool            fMutable { false };        //Is data mutable or read-only.
+    bool            fResizable { false };      //Is data resizable in virtual mode (insert/delete bytes).
     bool            fHighLatency { false };    //Do not redraw until scroll thumb is released.
 };
 ```
@@ -1072,6 +1116,7 @@ struct HEXINFOBAR {
     bool fPage : 1 {true};
     bool fSelection : 1 {true};
     bool fMutable : 1 {true};
+    bool fInsertMode : 1 {true};
     bool fDataSize : 1 {true};
 };
 ```
@@ -1362,18 +1407,57 @@ public:
 class IHexVirtData {
 public:
     virtual ~IHexVirtData() = default;
+    [[nodiscard]] virtual auto OnHexDeleteData(HWND hWnd, HEXSPAN hs) -> std::optional<std::uint64_t> { return std::nullopt; }
     [[nodiscard]] virtual auto OnHexGetData(HWND hWnd, HEXSPAN hs) -> SpanByte = 0;
-    [[nodiscard]] virtual auto OnHexMapFlatToVirtual(HWND, std::uint64_t u64OffsetFlat) -> std::optional<std::uint64_t> { return u64OffsetFlat; }
-    [[nodiscard]] virtual auto OnHexMapVirtualToFlat(HWND, std::uint64_t u64OffsetVirt) -> std::optional<std::uint64_t> { return u64OffsetVirt; }
-    virtual void OnHexSetData(HWND, HEXSPAN, SpanCByte) { };
+    [[nodiscard]] virtual auto OnHexInsertData(HWND hWnd, std::uint64_t u64Offset, SpanCByte spnData) -> std::optional<std::uint64_t> { return std::nullopt; }
+    [[nodiscard]] virtual auto OnHexMapFlatToVirtual(HWND hWnd, std::uint64_t u64OffsetFlat) -> std::optional<std::uint64_t> { return u64OffsetFlat; }
+    [[nodiscard]] virtual auto OnHexMapVirtualToFlat(HWND hWnd, std::uint64_t u64OffsetVirt) -> std::optional<std::uint64_t> { return u64OffsetVirt; }
+    virtual void OnHexSetData(HWND hWnd, HEXSPAN hs, SpanCByte spnData) { };
 };
 ```
 
-#### [](#)OnHexMapFlatToVirtual / OnHexMapVirtualToFlat
+#### [](#)IHexVirtData::OnHexGetData
+```cpp
+[[nodiscard]] virtual auto OnHexGetData(HWND hWnd, HEXSPAN hs) -> SpanByte = 0;
+```
+Called whenever **HexCtrl** needs to read a slice of bytes (for rendering, searching, copying, or undo snapshots) starting at `hs.ullOffset` of up to `hs.ullSize` bytes.  
+Return a writable `SpanByte` pointing to the backing buffer for that range, clamping the span size to the remaining available data if `hs.ullOffset + hs.ullSize` extends past the end (or returning an empty `SpanByte` if `hs.ullOffset` is out of bounds).  
+When `HEXDATA::fMutable` is `true`, **HexCtrl** may modify bytes directly through the returned `SpanByte` before invoking [`OnHexSetData`](#ihexvirtdataonhexsetdata).
 
+#### [](#)IHexVirtData::OnHexSetData
+```cpp
+virtual void OnHexSetData(HWND hWnd, HEXSPAN hs, SpanCByte spnData);
+```
+Called in mutable mode (`HEXDATA::fMutable == true`) after **HexCtrl** overwrites bytes in the range described by `hs`.  
+Use this notification to flush dirty cache pages back to disk, a remote target, or an underlying device. If your [`OnHexGetData`](#ihexvirtdataonhexgetdata) implementation returns a span directly into an in-memory container, the bytes are already updated in place and no extra work is required.
+
+#### [](#)IHexVirtData::OnHexInsertData
+```cpp
+[[nodiscard]] virtual auto OnHexInsertData(HWND hWnd, std::uint64_t u64Offset, SpanCByte spnData) -> std::optional<std::uint64_t>;
+```
+Called when bytes are inserted in resizable mode (`HEXDATA::fMutable == true` and `HEXDATA::fResizable == true`) - either via [`InsertData`](#insertdata), typing/pasting in `INS` mode, or undoing a deletion.  
+The `u64Offset` is the zero-based insertion point in the range `[0 .. DataSize]` (`u64Offset == DataSize` appends at **EOF**), and `spnData` contains the raw bytes to insert.  
+Return the **new total data size** in bytes on success, or `std::nullopt` to reject the insertion.
+
+#### [](#)IHexVirtData::OnHexDeleteData
+```cpp
+[[nodiscard]] virtual auto OnHexDeleteData(HWND hWnd, HEXSPAN hs) -> std::optional<std::uint64_t>;
+```
+Called when a byte range is deleted in resizable mode (`HEXDATA::fMutable == true` and `HEXDATA::fResizable == true`) - either via [`DeleteData`](#deletedata), pressing `Delete`/`Backspace` in `INS` mode, or undoing an insertion.  
+The `hs` specifies the starting offset (`hs.ullOffset`) and byte count (`hs.ullSize`) to remove.  
+Return the **new total data size** in bytes on success, or `std::nullopt` to reject the deletion.
+
+#### [](#)IHexVirtData::OnHexMapFlatToVirtual / OnHexMapVirtualToFlat
+```cpp
+[[nodiscard]] virtual auto OnHexMapFlatToVirtual(HWND hWnd, std::uint64_t u64OffsetFlat) -> std::optional<std::uint64_t>;
+[[nodiscard]] virtual auto OnHexMapVirtualToFlat(HWND hWnd, std::uint64_t u64OffsetVirt) -> std::optional<std::uint64_t>;
+```
 Internally, **HexCtrl** works with zero-based, flat byte offsets. For example, a 1 MB buffer always uses offsets in the `[0-1'048'575]` range inside the control.  
-However, the real addresses shown to the user may differ-such as process memory regions mapped by the OS to arbitrary 64-bit virtual addresses (e.g., **0x7FF96BA622C0**).  
+However, the real addresses shown to the user may differ—such as process memory regions mapped by the OS to arbitrary 64-bit virtual addresses (e.g., **0x7FF96BA622C0**).  
 `OnHexMapFlatToVirtual` translates a flat offset into its corresponding virtual address for display, while `OnHexMapVirtualToFlat` maps a virtual address back to a flat offset (or returns `std::nullopt` if the offset is unmapped). Both methods default to returning the input offset unchanged.
+
+> [!NOTE] 
+> Examples of all above methods and how they could be implemented can be found in the `CHexVirtHandler` class, inside the `HexCtrl\VS Projects\MFC Dialog\MFC Dialog.vcxproj` project.
 
 ## [](#)Enums
 
@@ -1446,6 +1530,9 @@ Sent when the codepage of the text area has changed, `LPARAM` contains a pointer
 
 ### [](#)HEXCTRL_MSG_SETDATA
 Sent to indicate that the data has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
+
+### [](#)HEXCTRL_MSG_SETDATASIZE
+Sent when the data size has changed due to a virtual insert or delete operation, `LPARAM` contains a pointer to the `NMHDR` struct.
 
 ### [](#)HEXCTRL_MSG_SETFONT
 Sent when font has changed, `LPARAM` contains a pointer to the `NMHDR` struct.

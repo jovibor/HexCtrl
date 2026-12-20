@@ -48,8 +48,8 @@ namespace HEXCTRL {
 		CMD_SEL_ADDUP, CMD_SEL_ADDDOWN, CMD_DATAINTERP_DLG, CMD_CODEPAGE_DLG, CMD_APPEAR_FONT_DLG,
 		CMD_APPEAR_FONTINC, CMD_APPEAR_FONTDEC, CMD_APPEAR_CAPACINC, CMD_APPEAR_CAPACDEC,
 		CMD_PRINT_DLG, CMD_ABOUT_DLG, CMD_CARET_LEFT, CMD_CARET_RIGHT, CMD_CARET_UP, CMD_CARET_DOWN,
-		CMD_SCROLL_CURSOR, CMD_SCROLL_PAGEUP, CMD_SCROLL_PAGEDOWN, CMD_TEMPL_APPLYCURR,
-		CMD_TEMPL_DISAPPLY, CMD_TEMPL_DISAPPALL, CMD_TEMPL_DLG_MGR
+		CMD_SCROLL_CURSOR, CMD_SCROLL_PAGEUP, CMD_SCROLL_PAGEDOWN, CMD_CARET_INSERT, CMD_CARET_DELETE,
+		CMD_CARET_BACKSPACE, CMD_TEMPL_APPLYCURR, CMD_TEMPL_DISAPPLY, CMD_TEMPL_DISAPPALL, CMD_TEMPL_DLG_MGR
 	};
 
 	/********************************************************************************************
@@ -119,14 +119,24 @@ namespace HEXCTRL {
 	class IHexVirtData {
 	public:
 		virtual ~IHexVirtData() = default;
+		[[nodiscard]] virtual auto OnHexDeleteData([[maybe_unused]] HWND hWnd, [[maybe_unused]] HEXSPAN hs)
+			-> std::optional<std::uint64_t> {
+			return std::nullopt;
+		}
 		[[nodiscard]] virtual auto OnHexGetData(HWND hWnd, HEXSPAN hs) -> SpanByte = 0;
-		[[nodiscard]] virtual auto OnHexMapFlatToVirtual(HWND, std::uint64_t u64OffsetFlat) -> std::optional<std::uint64_t> {
+		[[nodiscard]] virtual auto OnHexInsertData([[maybe_unused]] HWND hWnd, [[maybe_unused]] std::uint64_t u64Offset,
+			[[maybe_unused]] SpanCByte spnData) -> std::optional<std::uint64_t> {
+			return std::nullopt;
+		}
+		[[nodiscard]] virtual auto OnHexMapFlatToVirtual([[maybe_unused]] HWND hWnd, std::uint64_t u64OffsetFlat)
+			-> std::optional<std::uint64_t> {
 			return u64OffsetFlat;
 		}
-		[[nodiscard]] virtual auto OnHexMapVirtualToFlat(HWND, std::uint64_t u64OffsetVirt) -> std::optional<std::uint64_t> {
+		[[nodiscard]] virtual auto OnHexMapVirtualToFlat([[maybe_unused]] HWND hWnd, std::uint64_t u64OffsetVirt)
+			-> std::optional<std::uint64_t> {
 			return u64OffsetVirt;
 		}
-		virtual void OnHexSetData(HWND, HEXSPAN, SpanCByte) { };
+		virtual void OnHexSetData([[maybe_unused]] HWND hWnd, [[maybe_unused]] HEXSPAN hs, [[maybe_unused]] SpanCByte spnData) { };
 	};
 
 	/********************************************************************************************
@@ -313,6 +323,7 @@ namespace HEXCTRL {
 		std::uint64_t   u64BaseAddress { 0 };      //Base address offset for non-virtual mode.
 		std::uint32_t   dwCacheSize { 0x800000U }; //Data cache size for VirtualData mode.
 		bool            fMutable { false };        //Is data mutable or read-only.
+		bool            fResizable { false };      //Is data resizable in virtual mode (insert/delete bytes).
 		bool            fHighLatency { false };    //Do not redraw until scroll thumb is released.
 	};
 
@@ -390,6 +401,7 @@ namespace HEXCTRL {
 		bool fPage : 1 {true};
 		bool fSelection : 1 {true};
 		bool fMutable : 1 {true};
+		bool fInsertMode : 1 {true};
 		bool fDataSize : 1 {true};
 	};
 
@@ -408,6 +420,7 @@ namespace HEXCTRL {
 		virtual bool Create(const HEXCREATE& hc) = 0;                          //Main initialization method.
 		virtual bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent) = 0;      //Creates custom dialog control.
 		virtual void Delete() = 0;                                             //IHexCtrl object deleter.
+		virtual bool DeleteData(HEXSPAN hs) = 0;                               //Delete bytes in virtual resizable mode.
 		virtual void DestroyWindow() = 0;                                      //Destroy HexCtrl window.
 		virtual void ExecuteCmd(EHexCmd eCmd) = 0;                             //Execute a command within HexCtrl.
 		[[nodiscard]] virtual auto GetActualWidth()const -> int = 0;           //Working area actual width.
@@ -438,15 +451,18 @@ namespace HEXCTRL {
 		virtual void GoToOffset(std::uint64_t u64Offset, int iPosAt = 0) = 0;  //Go to the given offset.
 		[[nodiscard]] virtual bool HasSelection()const = 0;    //Does currently have any selection or not.
 		[[nodiscard]] virtual auto HitTest(POINT pt, bool fScreen = true)const -> std::optional<HEXHITTEST> = 0; //HitTest given point.
+		virtual bool InsertData(std::uint64_t u64Offset, SpanCByte spnData) = 0; //Insert bytes in virtual resizable mode.
 		[[nodiscard]] virtual bool IsAutoFitCapacity()const = 0;
 		[[nodiscard]] virtual bool IsCmdAvail(EHexCmd eCmd)const = 0; //Is given Cmd currently available (can be executed)?
 		[[nodiscard]] virtual bool IsCreated()const = 0;       //Shows whether HexCtrl is created or not.
 		[[nodiscard]] virtual bool IsDataSet()const = 0;       //Shows whether a data was set to HexCtrl or not.
 		[[nodiscard]] virtual bool IsHexCharsUpper()const = 0; //Is hex-chars printed in UPPER or lower case.
 		[[nodiscard]] virtual bool IsInfoBarShown()const = 0;  //Is InfoBar currently shown?
+		[[nodiscard]] virtual bool IsInsertMode()const = 0;    //Is caret in Insert (INS) or Overwrite (OVR) mode.
 		[[nodiscard]] virtual bool IsMutable()const = 0;       //Is data mutable or not.
 		[[nodiscard]] virtual bool IsOffsetAsHex()const = 0;   //Are offsets shown as Hex or as Decimal.
 		[[nodiscard]] virtual auto IsOffsetVisible(std::uint64_t u64Offset)const -> HEXVISION = 0; //Ensures that the given offset is visible.
+		[[nodiscard]] virtual bool IsResizable()const = 0;     //Is data resizable in virtual mode.
 		[[nodiscard]] virtual bool IsVirtual()const = 0;       //Is working in virtual or default mode.		
 		[[nodiscard]] virtual auto MapFlatToVirtual(std::uint64_t u64OffsetFlat)const -> std::optional<std::uint64_t> = 0;
 		[[nodiscard]] virtual auto MapVirtualToFlat(std::uint64_t u64OffsetVirt)const -> std::optional<std::uint64_t> = 0;
@@ -468,11 +484,13 @@ namespace HEXCTRL {
 		virtual void SetFont(const LOGFONTW& lf, bool fMain = true) = 0; //Set main/infobar font.
 		virtual void SetGroupSize(std::uint32_t dwSize) = 0;   //Set data grouping size.
 		virtual void SetHexCharsUpper(bool fUpper) = 0;        //Set printed hex-chars to an UPPER or lower case.
+		virtual void SetInsertMode(bool fInsert) = 0;          //Set Insert (true) or Overwrite (false) mode.
 		virtual void SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii) = 0; //Set MENUITEMINFOW to internal menu item.
 		virtual void SetMutable(bool fMutable) = 0;            //Enable or disable mutable/editable mode.
 		virtual void SetOffsetAsHex(bool fAsHex) = 0;          //Set offset being shown as Hex or as Decimal.
 		virtual void SetPageSize(std::uint32_t u32Size, std::wstring_view wsvName = L"Page") = 0; //Set page size and name to draw the lines in-between.
 		virtual void SetRedraw(bool fRedraw) = 0;              //Handle WM_PAINT message or not.
+		virtual void SetResizable(bool fResizable) = 0;        //Enable or disable resizable mode.
 		virtual void SetScrollRatio(float flRatio, bool fLines) = 0; //Set mouse-wheel scroll ratio in screens or in lines.
 		virtual void SetSelection(SpanCHexSpan spnSel, bool fHighlight = false) = 0; //Set current selection.
 		virtual void SetUnprintableChar(wchar_t wch) = 0;      //Set unprintable replacement character.
@@ -506,11 +524,12 @@ namespace HEXCTRL {
 	constexpr auto HEXCTRL_MSG_SETCARET { 0x010CU };      //Caret position has changed.
 	constexpr auto HEXCTRL_MSG_SETCODEPAGE { 0x010DU };   //Codepage has changed.
 	constexpr auto HEXCTRL_MSG_SETDATA { 0x010EU };       //Indicates that the data has changed.
-	constexpr auto HEXCTRL_MSG_SETFONT { 0x010FU };       //Font has changed.
-	constexpr auto HEXCTRL_MSG_SETGROUPSIZE { 0x0110U };  //Data grouping size has changed.
-	constexpr auto HEXCTRL_MSG_SETOFFSETMODE { 0x0111U }; //Offset display mode (Hex/Decimal) has changed.
-	constexpr auto HEXCTRL_MSG_SETSELECTION { 0x0112U };  //Selection has been made.
-	constexpr auto HEXCTRL_MSG_TEMPL_LIMIT { 0x0113U };   //Actual data is beyond limit, when applying a template.
+	constexpr auto HEXCTRL_MSG_SETDATASIZE { 0x010FU };   //Data size has changed (virtual insert/delete).
+	constexpr auto HEXCTRL_MSG_SETFONT { 0x0110U };       //Font has changed.
+	constexpr auto HEXCTRL_MSG_SETGROUPSIZE { 0x0111U };  //Data grouping size has changed.
+	constexpr auto HEXCTRL_MSG_SETOFFSETMODE { 0x0112U }; //Offset display mode (Hex/Decimal) has changed.
+	constexpr auto HEXCTRL_MSG_SETSELECTION { 0x0113U };  //Selection has been made.
+	constexpr auto HEXCTRL_MSG_TEMPL_LIMIT { 0x0114U };   //Actual data is beyond limit, when applying a template.
 
 	/**************************************************************************
 	* Flags for the internal dialogs, used with the SetDlgProperties method.  *
