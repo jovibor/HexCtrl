@@ -273,6 +273,7 @@ namespace HEXCTRL {
 		COLORREF clrFontInfoParam { ::GetSysColor(COLOR_WINDOWTEXT) }; //Font color of the Info bar parameters.
 		COLORREF clrFontInfoData { RGB(0, 0, 180) };                   //Font color of the Info bar data.
 		COLORREF clrFontCaret { ::GetSysColor(COLOR_HIGHLIGHTTEXT) };  //Caret font color.
+		COLORREF clrFontModified { RGB(230, 0, 0) };                   //Modified bytes font color (CLR_INVALID for default).
 		COLORREF clrBk { ::GetSysColor(COLOR_WINDOW) };                //Whole client area background color.
 		COLORREF clrBkHex { ::GetSysColor(COLOR_WINDOW) };             //Hex area background color.
 		COLORREF clrBkText { ::GetSysColor(COLOR_WINDOW) };            //Text area background color.
@@ -283,6 +284,7 @@ namespace HEXCTRL {
 		COLORREF clrBkInfoBar { ::GetSysColor(COLOR_3DFACE) };         //Background color of the bottom Info bar.
 		COLORREF clrBkCaret { RGB(0, 0, 255) };                        //Caret background color.
 		COLORREF clrBkCaretSel { RGB(0, 0, 200) };                     //Caret background color in selection.
+		COLORREF clrBkModified { RGB(240, 240, 240) };                 //Modified bytes background color (CLR_INVALID for default).
 		COLORREF clrLinesMain { ::GetSysColor(COLOR_SCROLLBAR) };      //Main window and pages lines color.
 		COLORREF clrLinesTempl { ::GetSysColor(COLOR_WINDOWTEXT) };    //Templates data confining lines color.
 		COLORREF clrScrollBar { ::GetSysColor(COLOR_3DFACE) };         //Scrollbar color.
@@ -309,7 +311,8 @@ namespace HEXCTRL {
 		bool            fScrollLines { false }; //Treat flScrollRatio as screen-ratio (false) or as amount of lines (true).
 		bool            fInfoBar { true };      //Show bottom Info bar or not.
 		bool            fOffsetHex { true };    //Show offset digits as Hex or Decimal.
-		bool            fAutoFitCapacity { false }; //Auto fit capacity on window resize.
+		bool            fAutoFitCapacity { false };  //Auto fit capacity on window resize.
+		bool            fHighlightModified { true }; //Highlight modified ("dirty") bytes or not.
 		bool            fCustom { false };      //If it's a custom control in a dialog.
 	};
 
@@ -416,7 +419,8 @@ namespace HEXCTRL {
 		IHexCtrl& operator=(const IHexCtrl&) = delete;
 		IHexCtrl& operator=(IHexCtrl&&) = delete;
 		virtual ~IHexCtrl() = default;
-		virtual void ClearData() = 0; //Clears all data from HexCtrl's view (not touching data itself).
+		virtual void ClearData() = 0;                                          //Clears data from the HexCtrl view, not touching the data itself.
+		virtual void ClearModified() = 0;                                      //Marks current data as clean (resets modified bytes tracking).
 		virtual bool Create(const HEXCREATE& hc) = 0;                          //Main initialization method.
 		virtual bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent) = 0;      //Creates custom dialog control.
 		virtual void Delete() = 0;                                             //IHexCtrl object deleter.
@@ -454,16 +458,18 @@ namespace HEXCTRL {
 		virtual bool InsertData(std::uint64_t u64Offset, SpanCByte spnData) = 0; //Insert bytes in virtual resizable mode.
 		[[nodiscard]] virtual bool IsAutoFitCapacity()const = 0;
 		[[nodiscard]] virtual bool IsCmdAvail(EHexCmd eCmd)const = 0; //Is given Cmd currently available (can be executed)?
-		[[nodiscard]] virtual bool IsCreated()const = 0;       //Shows whether HexCtrl is created or not.
-		[[nodiscard]] virtual bool IsDataSet()const = 0;       //Shows whether a data was set to HexCtrl or not.
-		[[nodiscard]] virtual bool IsHexCharsUpper()const = 0; //Is hex-chars printed in UPPER or lower case.
-		[[nodiscard]] virtual bool IsInfoBarShown()const = 0;  //Is InfoBar currently shown?
-		[[nodiscard]] virtual bool IsInsertMode()const = 0;    //Is caret in Insert (INS) or Overwrite (OVR) mode.
-		[[nodiscard]] virtual bool IsMutable()const = 0;       //Is data mutable or not.
-		[[nodiscard]] virtual bool IsOffsetAsHex()const = 0;   //Are offsets shown as Hex or as Decimal.
+		[[nodiscard]] virtual bool IsCreated()const = 0;           //Shows whether HexCtrl is created or not.
+		[[nodiscard]] virtual bool IsDataSet()const = 0;           //Shows whether a data was set to HexCtrl or not.
+		[[nodiscard]] virtual bool IsHexCharsUpper()const = 0;     //Are hex chars printed in UPPER or lower case?
+		[[nodiscard]] virtual bool IsHighlightModified()const = 0; //Is modified bytes highlighting enabled?
+		[[nodiscard]] virtual bool IsInfoBarShown()const = 0;      //Whether the bottom info bar is currently shown or not.
+		[[nodiscard]] virtual bool IsInsertMode()const = 0;        //Is caret in Insert (INS) or Overwrite (OVR) mode?
+		[[nodiscard]] virtual bool IsModified()const = 0;          //Has data been modified since SetData or ClearModified?
+		[[nodiscard]] virtual bool IsMutable()const = 0;           //Shows whether HexCtrl is currently in edit mode or not.
+		[[nodiscard]] virtual bool IsOffsetAsHex()const = 0;       //Are offsets shown as Hex or as Decimal.
 		[[nodiscard]] virtual auto IsOffsetVisible(std::uint64_t u64Offset)const -> HEXVISION = 0; //Ensures that the given offset is visible.
-		[[nodiscard]] virtual bool IsResizable()const = 0;     //Is data resizable in virtual mode.
-		[[nodiscard]] virtual bool IsVirtual()const = 0;       //Is working in virtual or default mode.		
+		[[nodiscard]] virtual bool IsResizable()const = 0;         //Is data resizable in virtual mode.
+		[[nodiscard]] virtual bool IsVirtual()const = 0;           //Is working in virtual or default mode.		
 		[[nodiscard]] virtual auto MapFlatToVirtual(std::uint64_t u64OffsetFlat)const -> std::optional<std::uint64_t> = 0;
 		[[nodiscard]] virtual auto MapVirtualToFlat(std::uint64_t u64OffsetVirt)const -> std::optional<std::uint64_t> = 0;
 		virtual void ModifyData(const HEXMODIFY& hm) = 0;      //Main routine to modify data in IsMutable()==true mode.
@@ -483,7 +489,8 @@ namespace HEXCTRL {
 		virtual void SetDlgProperties(EHexWnd eWnd, std::uint64_t u64Flags) = 0; //Properties for the internal dialogs.
 		virtual void SetFont(const LOGFONTW& lf, bool fMain = true) = 0; //Set main/infobar font.
 		virtual void SetGroupSize(std::uint32_t dwSize) = 0;   //Set data grouping size.
-		virtual void SetHexCharsUpper(bool fUpper) = 0;        //Set printed hex-chars to an UPPER or lower case.
+		virtual void SetHexCharsUpper(bool fUpper) = 0;         //Sets printed hex chars to UPPER or lower case.
+		virtual void SetHighlightModified(bool fHighlight) = 0; //Enable or disable modified bytes highlighting.
 		virtual void SetInsertMode(bool fInsert) = 0;          //Set Insert (true) or Overwrite (false) mode.
 		virtual void SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii) = 0; //Set MENUITEMINFOW to internal menu item.
 		virtual void SetMutable(bool fMutable) = 0;            //Enable or disable mutable/editable mode.

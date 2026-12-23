@@ -77,6 +77,9 @@
     <ClCompile Include="..\..\HexCtrl\src\dep\HexCtrl_StrToNum.ixx">
       <Filter>HexCtrl\src\dep</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\HexCtrl\src\CHexHistory.ixx">
+      <Filter>HexCtrl\src</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="..\..\HexCtrl\src\res\HexCtrl.rc">

@@ -19,9 +19,10 @@
 #define IDC_CHK_RW                      1006
 #define IDC_CHK_LNK                     1007
 #define IDC_CHK_AUTOFITCAPACITY         1008
-#define IDC_CHK_DARKMODE                1009
+#define IDC_CHK_DARKTHEME               1009
 #define IDC_EDIT_DATASIZE               1010
 #define IDC_VIRTUALRESIZE               1011
+#define IDC_CHK_HIGHLIGHTMODIFIED       1012
 
 // Next default values for new objects
 // 

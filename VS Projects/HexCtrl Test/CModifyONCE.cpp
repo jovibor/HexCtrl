@@ -6,7 +6,7 @@ namespace TestHexCtrl {
 	TEST_CLASS(CModifyONCE) {
 public:
 	TEST_METHOD(SingleSpan) {
-		SetVirtualMode(false);
+		SetVirtualStaticMode(false);
 		CreateRandomTestData();
 
 		constexpr std::array<std::byte, 17> arrPattern {
@@ -24,7 +24,7 @@ public:
 	}
 
 	TEST_METHOD(MultiSpanAndClamping) {
-		SetVirtualMode(false);
+		SetVirtualStaticMode(false);
 		CreateRandomTestData();
 
 		std::array<std::byte, 64> arrPattern { };
@@ -44,7 +44,7 @@ public:
 	}
 
 	TEST_METHOD(VirtualCrossCacheBoundary) {
-		SetVirtualMode(true);
+		SetVirtualStaticMode(true);
 		CreateRandomTestData();
 
 		//Pattern larger than 64 KB to cross virtual cache boundary in a single MODIFY_ONCE call.
@@ -57,7 +57,7 @@ public:
 		GetHexCtrl()->ModifyData({ .eModifyMode { MODIFY_ONCE }, .spnOperData { vecPattern }, .vecSpan { { hs } } });
 		std::memcpy(GetDataReference() + hs.ullOffset, vecPattern.data(), vecPattern.size());
 		CompareHexCtrlAndRefData<std::uint8_t>();
-		SetVirtualMode(false);
+		SetVirtualStaticMode(false);
 	}
 	};
 }

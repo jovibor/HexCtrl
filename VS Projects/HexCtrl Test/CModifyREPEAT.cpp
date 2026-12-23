@@ -29,13 +29,13 @@ private:
 		const VecHexSpan vecSingleSpan { { .ullOffset { 0 }, .ullSize { GetTestDataSize() } } };
 		const auto& vecMultiSpan = GetTestMultiSpans();
 
-		SetVirtualMode(false);
+		SetVirtualStaticMode(false);
 		for (const auto uzSize : listSizes) {
 			RunRepeatForSpans(uzSize, vecSingleSpan);
 			RunRepeatForSpans(uzSize, vecMultiSpan);
 		}
 
-		SetVirtualMode(true);
+		SetVirtualStaticMode(true);
 		for (const auto uzSize : listSizes) {
 			RunRepeatForSpans(uzSize, vecSingleSpan);
 			RunRepeatForSpans(uzSize, vecMultiSpan);

@@ -52,20 +52,20 @@ private:
 	//Runs an integral-only operation in both Standard and Virtual Data modes.
 	template<EHexOperMode eOperMode>
 	static void RunIntOperAllModes(std::uint64_t u64OperVal = 0) {
-		SetVirtualMode(false);
+		SetVirtualStaticMode(false);
 		RunIntTypesForCurrentMode<eOperMode>(u64OperVal);
 
-		SetVirtualMode(true);
+		SetVirtualStaticMode(true);
 		RunIntTypesForCurrentMode<eOperMode>(u64OperVal);
 	}
 
 	//Runs an arithmetic/assign/clamp operation across all 10 types in both Standard and Virtual Data modes.
 	template<EHexOperMode eOperMode>
 	static void RunAllTypesOperAllModes(std::uint64_t u64OperVal, double dOperVal) {
-		SetVirtualMode(false);
+		SetVirtualStaticMode(false);
 		RunAllTypesForCurrentMode<eOperMode>(u64OperVal, dOperVal);
 
-		SetVirtualMode(true);
+		SetVirtualStaticMode(true);
 		RunAllTypesForCurrentMode<eOperMode>(u64OperVal, dOperVal);
 	}
 
@@ -98,10 +98,10 @@ public:
 			RunOperBothSpans<std::uint64_t>(OPER_SWAP);
 			};
 
-		SetVirtualMode(false);
+		SetVirtualStaticMode(false);
 		lmbSwapTypes();
 
-		SetVirtualMode(true);
+		SetVirtualStaticMode(true);
 		lmbSwapTypes();
 	}
 	};

@@ -19,46 +19,19 @@ BEGIN_MESSAGE_MAP(CMFCDialogDLLDlg, CDialogEx)
 END_MESSAGE_MAP()
 
 CMFCDialogDLLDlg::CMFCDialogDLLDlg(CWnd* pParent /*=nullptr*/)
-	: CDialogEx(IDD_HEXCTRL_SAMPLEDLL, pParent)
-{
+	: CDialogEx(IDD_HEXCTRL_SAMPLEDLL, pParent) {
 	m_hIcon = AfxGetApp()->LoadIconW(IDR_MAINFRAME);
 }
 
-void CMFCDialogDLLDlg::DoDataExchange(CDataExchange* pDX)
-{
+void CMFCDialogDLLDlg::DoDataExchange(CDataExchange* pDX) {
 	CDialogEx::DoDataExchange(pDX);
 }
 
-bool CMFCDialogDLLDlg::IsRW()const
-{
+bool CMFCDialogDLLDlg::IsRW()const {
 	return true;
 }
 
-void CMFCDialogDLLDlg::LoadTemplates(IHexCtrl* pHexCtrl)
-{
-	wchar_t buff[MAX_PATH];
-	::GetModuleFileNameW(nullptr, buff, MAX_PATH);
-	std::wstring wstrPath = buff;
-	wstrPath = wstrPath.substr(0, wstrPath.find_last_of(L'\\'));
-	wstrPath += L"\\Templates\\";
-	if (const std::filesystem::path pathTemplates { wstrPath }; std::filesystem::exists(pathTemplates)) {
-		const auto pTempl = pHexCtrl->GetTemplates();
-		for (const auto& entry : std::filesystem::directory_iterator { pathTemplates }) {
-			const std::wstring_view wsvFile = entry.path().c_str();
-			if (const auto uzPos = wsvFile.find_last_of(L'.'); uzPos != std::wstring_view::npos) {
-				if (wsvFile.substr(uzPos + 1) == L"json") { //Check json extension of templates.
-					//Using exported LoadTemplateFromFile function here.
-					//To test its work within the DLL.
-					const auto p = HEXCTRL::IHexTemplates::LoadFromFile(wsvFile.data());
-					pTempl->AddTemplate(*p);
-				}
-			}
-		}
-	}
-}
-
-BOOL CMFCDialogDLLDlg::OnInitDialog()
-{
+BOOL CMFCDialogDLLDlg::OnInitDialog() {
 	CDialogEx::OnInitDialog();
 	::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
@@ -97,8 +70,7 @@ BOOL CMFCDialogDLLDlg::OnInitDialog()
 	return TRUE;
 }
 
-void CMFCDialogDLLDlg::OnPaint()
-{
+void CMFCDialogDLLDlg::OnPaint() {
 	if (IsIconic()) {
 		CPaintDC dc(this); // device context for painting
 
@@ -118,13 +90,11 @@ void CMFCDialogDLLDlg::OnPaint()
 	}
 }
 
-HCURSOR CMFCDialogDLLDlg::OnQueryDragIcon()
-{
+HCURSOR CMFCDialogDLLDlg::OnQueryDragIcon() {
 	return static_cast<HCURSOR>(m_hIcon);
 }
 
-void CMFCDialogDLLDlg::OnBnSetRndData()
-{
+void CMFCDialogDLLDlg::OnBnSetRndData() {
 	if (m_pHexDlg->IsDataSet()) {
 		m_pHexDlg->SetMutable(true);
 		SetWindowTextW(IsRW() ? WstrTextRW : WstrTextRO);
@@ -138,18 +108,38 @@ void CMFCDialogDLLDlg::OnBnSetRndData()
 	SetWindowTextW(IsRW() ? WstrTextRW : WstrTextRO);
 }
 
-void CMFCDialogDLLDlg::OnBnClearData()
-{
+void CMFCDialogDLLDlg::OnBnClearData() {
 	m_pHexDlg->ClearData();
 	m_hds.spnData = { };
 	SetWindowTextW(L"HexCtrl Sample Dialog DLL");
 }
 
-BOOL CMFCDialogDLLDlg::PreTranslateMessage(MSG* pMsg)
-{
+BOOL CMFCDialogDLLDlg::PreTranslateMessage(MSG* pMsg) {
 	if (m_pHexDlg->PreTranslateMsg(pMsg)) {
 		return TRUE;
 	}
 
 	return CDialogEx::PreTranslateMessage(pMsg);
+}
+
+void CMFCDialogDLLDlg::LoadTemplates(IHexCtrl* pHexCtrl) {
+	wchar_t buff[MAX_PATH];
+	::GetModuleFileNameW(nullptr, buff, MAX_PATH);
+	std::wstring wstrPath = buff;
+	wstrPath = wstrPath.substr(0, wstrPath.find_last_of(L'\\'));
+	wstrPath += L"\\Templates\\";
+	const std::filesystem::path pathTemplates { wstrPath };
+	if (!std::filesystem::exists(pathTemplates))
+		return;
+
+	for (const auto& entry : std::filesystem::directory_iterator { pathTemplates }) {
+		const auto& path = entry.path();
+		if (path.filename() == L"HexCtrl.Templates.Schema.json") { //Do not load json schema.
+			continue;
+		}
+
+		if (path.extension() == L".json") { //Add all *.json files.
+			pHexCtrl->GetTemplates()->AddTemplateFile(path.c_str());
+		}
+	}
 }

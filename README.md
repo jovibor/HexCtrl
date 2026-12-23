@@ -16,6 +16,7 @@
 * [Templates](#templates)
 * [Methods](#methods) <details><summary>_Expand_</summary>
   * [ClearData](#cleardata)
+  * [ClearModified](#clearmodified)
   * [Create](#create)
   * [CreateDialogCtrl](#createdialogctrl)
   * [Delete](#delete)
@@ -56,8 +57,10 @@
   * [IsCreated](#iscreated)
   * [IsDataSet](#isdataset)
   * [IsHexCharsUpper](#ishexcharsupper)
+  * [IsHighlightModified](#ishighlightmodified)
   * [IsInfoBarShown](#isinfobarshown)
   * [IsInsertMode](#isinsertmode)
+  * [IsModified](#ismodified)
   * [IsMutable](#ismutable)
   * [IsOffsetAsHex](#isoffsetashex)
   * [IsOffsetVisible](#isoffsetvisible)
@@ -83,6 +86,7 @@
   * [SetFont](#setfont)
   * [SetGroupSize](#setgroupsize)
   * [SetHexCharsUpper](#sethexcharsupper)
+  * [SetHighlightModified](#sethighlightmodified)
   * [SetInsertMode](#setinsertmode)
   * [SetMenuItem](#setmenuitem)
   * [SetMutable](#setmutable)
@@ -243,7 +247,7 @@ But there is another option:
     ```cpp
     HEXCTRL::IHexCtrlPtr m_myHex { HEXCTRL::CreateHexCtrl() };
     ```
-1. Call the [`CreateDialogCtrl`](#createdialogctrl ) method from dialog's `OnInitDialog` method.
+1. Call the [`CreateDialogCtrl`](#createdialogctrl) method from dialog's `OnInitDialog` method.
     ```cpp
     BOOL CMyDialog::OnInitDialog() {
         CDialogEx::OnInitDialog();
@@ -453,6 +457,12 @@ The **HexCtrl** has plenty of methods that you can use to manage its behavior.
 void ClearData();
 ```
 Clears data from the **HexCtrl** view, not touching the data itself.
+
+### [](#)ClearModified
+```cpp
+void ClearModified();
+```
+Marks current data as clean, resetting modified bytes tracking and establishing a new save point.
 
 ### [](#)Create
 ```cpp
@@ -705,6 +715,12 @@ Shows whether a data was set to **HexCtrl** or not.
 ```
 Shows if hex chars printed in UPPER or lower case.
 
+### [](#)IsHighlightModified
+```cpp
+[[nodiscard]] bool IsHighlightModified()const;
+```
+Returns `true` if modified ("dirty") bytes highlighting is enabled, `false` otherwise.
+
 ### [](#)IsInfoBarShown
 ```cpp
 [[nodiscard]] bool IsInfoBarShown()const;
@@ -722,6 +738,12 @@ Returns `true` if the caret is currently in Insert (`INS`) mode, or `false` if i
 [[nodiscard]] bool IsMutable()const;
 ```
 Shows whether **HexCtrl** is currently in edit mode or not.
+
+### [](#)IsModified
+```cpp
+[[nodiscard]] bool IsModified()const;
+```
+Returns `true` if data has been modified since [`SetData`](#setdata) or [`ClearModified`](#clearmodified), `false` otherwise.
 
 ### [](#)IsOffsetAsHex
 ```cpp
@@ -751,13 +773,13 @@ Returns `true` if **HexCtrl** currently works in [Virtual Data Mode](#virtual-da
 ```cpp
 [[nodiscard]] auto MapFlatToVirtual(std::uint64_t u64OffsetFlat)const->std::optional<std::uint64_t>;
 ```
-Translates a zero-based flat byte offset into its corresponding virtual address via [`IHexVirtData`](#onhexmapflattovirtual--onhexmapvirtualtoflat) in [Virtual Data Mode](#virtual-data-mode), or `u64BaseAddress + u64OffsetFlat` otherwise. Returns `std::nullopt` if `u64OffsetFlat` is out of bounds or cannot be mapped.
+Translates a zero-based flat byte offset into its corresponding virtual address via [`IHexVirtData`](#ihexvirtdataonhexmapflattovirtual--onhexmapvirtualtoflat) in [Virtual Data Mode](#virtual-data-mode), or `u64BaseAddress + u64OffsetFlat` otherwise. Returns `std::nullopt` if `u64OffsetFlat` is out of bounds or cannot be mapped.
 
 ### [](#)MapVirtualToFlat
 ```cpp
 [[nodiscard]] auto MapVirtualToFlat(std::uint64_t u64OffsetVirt)const->std::optional<std::uint64_t>;
 ```
-Maps a virtual address back to its zero-based flat byte offset via [`IHexVirtData`](#onhexmapflattovirtual--onhexmapvirtualtoflat) in [Virtual Data Mode](#virtual-data-mode), or `u64OffsetVirt - u64BaseAddress` otherwise. Returns `std::nullopt` if the address is unmapped or out of bounds.
+Maps a virtual address back to its zero-based flat byte offset via [`IHexVirtData`](#ihexvirtdataonhexmapflattovirtual--onhexmapvirtualtoflat) in [Virtual Data Mode](#virtual-data-mode), or `u64OffsetVirt - u64BaseAddress` otherwise. Returns `std::nullopt` if the address is unmapped or out of bounds.
 
 ### [](#)ModifyData
 ```cpp
@@ -890,6 +912,12 @@ void SetHexCharsUpper(bool fUpper);
 ```
 Sets printed hex chars to an UPPER or lower case.
 
+### [](#)SetHighlightModified
+```cpp
+void SetHighlightModified(bool fHighlight);
+```
+Enables or disables highlighting of modified ("dirty") bytes.
+
 ### [](#)SetInsertMode
 ```cpp
 void SetInsertMode(bool fInsert);
@@ -1016,37 +1044,7 @@ using PHEXCOLOR = HEXCOLOR*;
 ```
 
 ### [](#)HEXCOLORS
-This structure contains all colors for fonts, background, and all other visual stuff. All these colors have their default values, so you don't have to set them all during **HexCtrl** creation, if you don't want to.
-```cpp
-struct HEXCOLORS {
-    COLORREF clrFontCaption { RGB(0, 0, 180) };                    //Caption font color
-    COLORREF clrFontHex { ::GetSysColor(COLOR_WINDOWTEXT) };       //Hex-chunks font color.
-    COLORREF clrFontText { ::GetSysColor(COLOR_WINDOWTEXT) };      //Text font color.
-    COLORREF clrFontOffset { RGB(0, 0, 180) };                     //Offset font color.
-    COLORREF clrFontSel { ::GetSysColor(COLOR_HIGHLIGHTTEXT) };    //Selected hex/text font color.
-    COLORREF clrFontBkm { ::GetSysColor(COLOR_WINDOWTEXT) };       //Bookmarks font color.
-    COLORREF clrFontDataInterp { ::GetSysColor(COLOR_HIGHLIGHTTEXT) }; //Data Interpreter text/hex font color.
-    COLORREF clrFontInfoParam { ::GetSysColor(COLOR_WINDOWTEXT) }; //Font color of the Info bar parameters.
-    COLORREF clrFontInfoData { RGB(0, 0, 180) };                   //Font color of the Info bar data.
-    COLORREF clrFontCaret { ::GetSysColor(COLOR_HIGHLIGHTTEXT) };  //Caret font color.
-    COLORREF clrBk { ::GetSysColor(COLOR_WINDOW) };                //Whole client area background color.
-    COLORREF clrBkHex { ::GetSysColor(COLOR_WINDOW) };             //Hex area background color.
-    COLORREF clrBkText { ::GetSysColor(COLOR_WINDOW) };            //Text area background color.
-    COLORREF clrBkOffset { ::GetSysColor(COLOR_WINDOW) };          //Offset area background color.
-    COLORREF clrBkSel { ::GetSysColor(COLOR_HIGHLIGHT) };          //Background color of the selected Hex/Text.
-    COLORREF clrBkBkm { RGB(240, 240, 0) };                        //Bookmarks background color.
-    COLORREF clrBkDataInterp { RGB(147, 58, 22) };                 //Data Interpreter Bk color.
-    COLORREF clrBkInfoBar { ::GetSysColor(COLOR_3DFACE) };         //Background color of the bottom Info bar.
-    COLORREF clrBkCaret { RGB(0, 0, 255) };                        //Caret background color.
-    COLORREF clrBkCaretSel { RGB(0, 0, 200) };                     //Caret background color in selection.
-    COLORREF clrLinesMain { ::GetSysColor(COLOR_SCROLLBAR) };      //Main window and pages lines color.
-    COLORREF clrLinesTempl { ::GetSysColor(COLOR_WINDOWTEXT) };    //Templates data confining lines color.
-    COLORREF clrScrollBar { ::GetSysColor(COLOR_3DFACE) };         //Scrollbar color.
-    COLORREF clrScrollThumb { ::GetSysColor(COLOR_SCROLLBAR) };    //Scrollbar thumb color.
-    COLORREF clrScrollArrow { ::GetSysColor(COLOR_GRAYTEXT) };     //Scrollbar arrow color.
-};
-using PCHEXCOLORS = const HEXCOLORS*;
-```
+This structure contains all colors for fonts, background, and all other visual stuff. All these colors have their default values, so you don't have to set them during **HexCtrl** creation.
 
 ### [](#)HEXCREATE
 The main initialization struct used for the **HexCtrl** creation.
@@ -1067,6 +1065,7 @@ struct HEXCREATE {
     bool            fInfoBar { true };      //Show bottom Info bar or not.
     bool            fOffsetHex { true };    //Show offset digits as Hex or Decimal.
     bool            fAutoFitCapacity { false }; //Automatically adjust capacity to fit window width.
+    bool            fHighlightModified { true }; //Highlight modified ("dirty") bytes or not.
     bool            fCustom { false };      //If it's a custom control in a dialog.
 };
 ```

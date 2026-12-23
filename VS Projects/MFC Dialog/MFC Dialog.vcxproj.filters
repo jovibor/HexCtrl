@@ -89,6 +89,9 @@
     <ClCompile Include="GDIUtility.ixx">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\HexCtrl\src\CHexHistory.ixx">
+      <Filter>HexCtrl\src</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="MFCDialog.rc">

@@ -175,7 +175,7 @@ namespace TestHexCtrl {
 
 
 	//Mock IHexVirtData implementation backed by GetDataHexCtrl() to test Virtual Data Mode.
-	class CVirtDataTest final : public IHexVirtData {
+	class CVirtDataStatic final : public IHexVirtData {
 	public:
 		auto OnHexGetData(HWND hWnd, HEXSPAN hs) -> SpanByte override {
 			if (hWnd != GetHexCtrl()->GetHWND()) {
@@ -201,8 +201,7 @@ namespace TestHexCtrl {
 
 			const auto u64Offset = hs.ullOffset;
 			const auto u64Size = hs.ullSize;
-			if (u64Offset < GetTestDataSize() && u64Size <= (GetTestDataSize() - u64Offset)
-				&& spnData.size() >= u64Size) {
+			if (u64Offset < GetTestDataSize() && u64Size <= (GetTestDataSize() - u64Offset) && spnData.size() >= u64Size) {
 				std::memcpy(GetDataHexCtrl() + u64Offset, spnData.data(), static_cast<std::size_t>(u64Size));
 			}
 		}
@@ -210,25 +209,47 @@ namespace TestHexCtrl {
 		std::vector<std::byte> m_vecCache; //Simulates separate virtual memory cache buffer.
 	};
 
-	[[nodiscard]] inline auto GetVirtData() {
-		static CVirtDataTest virtData;
+	[[nodiscard]] inline auto GetVirtDataStatic() {
+		static CVirtDataStatic virtData;
 		return &virtData;
 	}
 
-	//Switches the shared test HexCtrl instance between standard memory mode and Virtual Data Mode.
-	inline void SetVirtualMode(bool fVirtual) {
-		const auto pHex = GetHexCtrl(); //Ensure initial SetData() has run first.
-		static bool fVirtCurr = { false };
-		if (fVirtCurr == fVirtual) {
-			return;
+	class CVirtDataResizable final : public IHexVirtData {
+	public:
+		explicit CVirtDataResizable(std::vector<std::byte> vecInit) : m_vecData(std::move(vecInit)) { }
+		auto OnHexGetData(HWND, HEXSPAN hs) -> SpanByte override {
+			if (hs.ullOffset < m_vecData.size()) {
+				const auto u64Avail = (std::min)(hs.ullSize, m_vecData.size() - hs.ullOffset);
+				return { m_vecData.data() + hs.ullOffset, static_cast<std::size_t>(u64Avail) };
+			}
+			return { };
 		}
+		void OnHexSetData(HWND, HEXSPAN, SpanCByte)override { }
+		auto OnHexInsertData(HWND, std::uint64_t u64Offset, SpanCByte spnData) -> std::optional<std::uint64_t> override {
+			if (u64Offset > m_vecData.size()) {
+				return std::nullopt;
+			}
+			m_vecData.insert(m_vecData.begin() + static_cast<std::ptrdiff_t>(u64Offset), spnData.begin(), spnData.end());
+			return m_vecData.size();
+		}
+		auto OnHexDeleteData(HWND, HEXSPAN hs) -> std::optional<std::uint64_t> override {
+			if (hs.ullOffset >= m_vecData.size() || hs.ullSize > (m_vecData.size() - hs.ullOffset)) {
+				return std::nullopt;
+			}
+			m_vecData.erase(m_vecData.begin() + static_cast<std::ptrdiff_t>(hs.ullOffset),
+				m_vecData.begin() + static_cast<std::ptrdiff_t>(hs.ullOffset + hs.ullSize));
+			return m_vecData.size();
+		}
+		[[nodiscard]] auto GetBuffer()const noexcept -> const std::vector<std::byte>& { return m_vecData; }
+	private:
+		std::vector<std::byte> m_vecData;
+	};
 
-		fVirtCurr = fVirtual;
 
-		pHex->SetData({ .spnData { GetDataHexCtrl(), GetTestDataSize() },
-			.pHexVirtData { fVirtual ? GetVirtData() : nullptr },
-			.dwCacheSize { 1024UL * 64UL }, //64 KB minimum cache size to force multi-chunk splits if data > 64 KB.
-			.fMutable { true }
+	//Switches the shared test HexCtrl instance between standard memory and Virtual Data Static modes.
+	inline void SetVirtualStaticMode(bool fVirtual) {
+		GetHexCtrl()->SetData({ .spnData { GetDataHexCtrl(), GetTestDataSize() },
+			.pHexVirtData { fVirtual ? GetVirtDataStatic() : nullptr }, .dwCacheSize { 1024UL * 64UL }, .fMutable { true }
 		});
 	}
 

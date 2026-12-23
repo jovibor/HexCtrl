@@ -38,11 +38,11 @@ private:
 		const VecHexSpan vecSingleSpan { { .ullOffset { 0 }, .ullSize { GetTestDataSize() } } };
 		const auto& vecMultiSpan = GetTestMultiSpans();
 
-		SetVirtualMode(false);
+		SetVirtualStaticMode(false);
 		RunRandForSpans(eMode, vecSingleSpan);
 		RunRandForSpans(eMode, vecMultiSpan);
 
-		SetVirtualMode(true);
+		SetVirtualStaticMode(true);
 		RunRandForSpans(eMode, vecSingleSpan);
 		RunRandForSpans(eMode, vecMultiSpan);
 	}
