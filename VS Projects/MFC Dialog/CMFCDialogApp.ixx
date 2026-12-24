@@ -13,7 +13,7 @@ import CMFCDialogDlg;
 
 class CMFCDialogApp : public CWinApp {
 public:
-	BOOL InitInstance() override;
+	BOOL InitInstance()override;
 };
 
 

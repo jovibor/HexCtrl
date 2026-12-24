@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PATH_PROJ_HEXCTRLTEST: "./VS Projects/HexCtrl Test/HexCtrl Test.vcxproj"
+  PATH_PROJ_TESTS_FOR_HEXCTRL: "./VS Projects/Tests/Tests for HexCtrl.vcxproj"
   TEMPDIR: 'C:\HexCtrlTEMP\'
   TESTDLL: 'C:\HexCtrlTEMP\HexCtrlTest.dll'
 
@@ -62,7 +62,7 @@ jobs:
 
       - name: Build HexCtrlTest and HexCtrlDLL
         run: >
-          msbuild /m "${{ env.PATH_PROJ_HEXCTRLTEST }}"
+          msbuild /m "${{ env.PATH_PROJ_TESTS_FOR_HEXCTRL }}"
           /p:Configuration=${{ matrix.build_type }}
           /p:Platform=${{ matrix.arch }}
           /p:OutDir="${{ env.TEMPDIR }}"

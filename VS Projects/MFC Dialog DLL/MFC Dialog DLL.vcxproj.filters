@@ -15,27 +15,15 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="CMFCDialogDLLApp.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="CMFCDialogDLLDlg.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Resource.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="stdafx.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="CMFCDialogDLLApp.cpp">
+    <ClCompile Include="CMFCDialogDLLApp.ixx">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="CMFCDialogDLLDlg.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="stdafx.cpp">
+    <ClCompile Include="CMFCDialogDLLDlg.ixx">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

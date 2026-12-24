@@ -47,9 +47,10 @@ namespace HEXCTRL {
 		CMD_MODIFY_REDO, CMD_SEL_MARKSTARTEND, CMD_SEL_ALL, CMD_SEL_ADDLEFT, CMD_SEL_ADDRIGHT,
 		CMD_SEL_ADDUP, CMD_SEL_ADDDOWN, CMD_DATAINTERP_DLG, CMD_CODEPAGE_DLG, CMD_APPEAR_FONT_DLG,
 		CMD_APPEAR_FONTINC, CMD_APPEAR_FONTDEC, CMD_APPEAR_CAPACINC, CMD_APPEAR_CAPACDEC,
-		CMD_PRINT_DLG, CMD_ABOUT_DLG, CMD_CARET_LEFT, CMD_CARET_RIGHT, CMD_CARET_UP, CMD_CARET_DOWN,
-		CMD_SCROLL_CURSOR, CMD_SCROLL_PAGEUP, CMD_SCROLL_PAGEDOWN, CMD_CARET_INSERT, CMD_CARET_DELETE,
-		CMD_CARET_BACKSPACE, CMD_TEMPL_APPLYCURR, CMD_TEMPL_DISAPPLY, CMD_TEMPL_DISAPPALL, CMD_TEMPL_DLG_MGR
+		CMD_APPEAR_AUTOFITCAPAC, CMD_APPEAR_HGLMODIFIED, CMD_PRINT_DLG, CMD_ABOUT_DLG, CMD_CARET_LEFT,
+		CMD_CARET_RIGHT, CMD_CARET_UP, CMD_CARET_DOWN, CMD_SCROLL_CURSOR, CMD_SCROLL_PAGEUP,
+		CMD_SCROLL_PAGEDOWN, CMD_CARET_INSERT, CMD_CARET_DELETE, CMD_CARET_BACKSPACE, CMD_TEMPL_APPLYCURR,
+		CMD_TEMPL_DISAPPLY, CMD_TEMPL_DISAPPALL, CMD_TEMPL_DLG_MGR
 	};
 
 	/********************************************************************************************
@@ -89,7 +90,7 @@ namespace HEXCTRL {
 		IDM_TEMPL_DISAPPLY, IDM_TEMPL_DISAPPLYALL, IDM_TEMPL_TEMPLMGR, IDM_DATAVIEW_POPUP,
 		IDM_DATAVIEW_DATAINTERP, IDM_DATAVIEW_TEXTCP, IDM_APPEAR_POPUP, IDM_APPEAR_CHOOSEFONT,
 		IDM_APPEAR_INCFONT, IDM_APPEAR_DECFONT, IDM_APPEAR_INCCAPAC, IDM_APPEAR_DECCAPAC,
-		IDM_OTHER_POPUP, IDM_OTHER_PRINT, IDM_OTHER_ABOUT
+		IDM_APPEAR_AUTOFITCAPAC, IDM_APPEAR_HGLMODIFIED, IDM_OTHER_POPUP, IDM_OTHER_PRINT, IDM_OTHER_ABOUT
 	};
 
 	/********************************************************************************************
@@ -489,9 +490,10 @@ namespace HEXCTRL {
 		virtual void SetDlgProperties(EHexWnd eWnd, std::uint64_t u64Flags) = 0; //Properties for the internal dialogs.
 		virtual void SetFont(const LOGFONTW& lf, bool fMain = true) = 0; //Set main/infobar font.
 		virtual void SetGroupSize(std::uint32_t dwSize) = 0;   //Set data grouping size.
-		virtual void SetHexCharsUpper(bool fUpper) = 0;         //Sets printed hex chars to UPPER or lower case.
+		virtual void SetHexCharsUpper(bool fUpper) = 0;        //Sets printed hex chars to UPPER or lower case.
 		virtual void SetHighlightModified(bool fHighlight) = 0; //Enable or disable modified bytes highlighting.
 		virtual void SetInsertMode(bool fInsert) = 0;          //Set Insert (true) or Overwrite (false) mode.
+		virtual void SetMemoryData(SpanByte spnData) = 0;
 		virtual void SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii) = 0; //Set MENUITEMINFOW to internal menu item.
 		virtual void SetMutable(bool fMutable) = 0;            //Enable or disable mutable/editable mode.
 		virtual void SetOffsetAsHex(bool fAsHex) = 0;          //Set offset being shown as Hex or as Decimal.

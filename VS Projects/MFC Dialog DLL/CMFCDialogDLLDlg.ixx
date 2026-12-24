@@ -1,8 +1,40 @@
-#include "stdafx.h"
-#include "CMFCDialogDLLDlg.h"
+/****************************************************************************************
+* Copyright © 2018-present Jovibor https://github.com/jovibor/                          *
+* Hex Control for Windows applications.                                                 *
+* Official git repository: https://github.com/jovibor/HexCtrl/                          *
+* This software is available under "The HexCtrl License", see the LICENSE file.         *
+****************************************************************************************/
+module;
+#include <SDKDDKVer.h>
 #include "Resource.h"
+#include <afxcontrolbars.h>
+#include "../../HexCtrl/HexCtrl.h"
 #include <filesystem>
 #include <random>
+export module CMFCDialogDLLDlg;
+
+using namespace HEXCTRL;
+
+export class CMFCDialogDLLDlg : public CDialogEx {
+public:
+	CMFCDialogDLLDlg(CWnd* pParent = nullptr);
+private:
+	void DoDataExchange(CDataExchange* pDX)override;
+	[[nodiscard]] bool IsRW()const;
+	BOOL OnInitDialog()override;
+	afx_msg void OnBnClearData();
+	afx_msg void OnBnSetRndData();
+	afx_msg void OnPaint();
+	afx_msg HCURSOR OnQueryDragIcon();
+	BOOL PreTranslateMessage(MSG* pMsg)override;
+	DECLARE_MESSAGE_MAP()
+	static void LoadTemplates(IHexCtrl* pHexCtrl);
+private:
+	HICON m_hIcon;
+	IHexCtrlPtr m_pHexDlg { CreateHexCtrl() };
+	HEXDATA m_hds;
+	std::byte m_RandomData[16 * 1024];
+};
 
 #ifdef _DEBUG
 #define new DEBUG_NEW

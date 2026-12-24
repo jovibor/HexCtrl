@@ -1,6 +1,20 @@
-#include "stdafx.h"
-#include "CMFCDialogDLLApp.h"
-#include "CMFCDialogDLLDlg.h"
+/****************************************************************************************
+* Copyright © 2018-present Jovibor https://github.com/jovibor/                          *
+* Hex Control for Windows applications.                                                 *
+* Official git repository: https://github.com/jovibor/HexCtrl/                          *
+* This software is available under "The HexCtrl License", see the LICENSE file.         *
+****************************************************************************************/
+module;
+#include <SDKDDKVer.h>
+#include <afxcontrolbars.h>
+export module CMFCDialogDLLApp;
+
+import CMFCDialogDLLDlg;
+
+class CMFCDialogDLLApp : public CWinApp {
+public:
+	BOOL InitInstance()override;
+};
 
 #ifdef _M_IX86
 #ifdef _DEBUG
@@ -29,8 +43,7 @@
 
 CMFCDialogDLLApp theApp;
 
-BOOL CMFCDialogDLLApp::InitInstance()
-{
+BOOL CMFCDialogDLLApp::InitInstance() {
 	CWinApp::InitInstance();
 
 	auto dlg = new CMFCDialogDLLDlg;

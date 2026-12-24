@@ -308,7 +308,7 @@ BEGIN
         MENUITEM SEPARATOR
         POPUP "Group Data"
         BEGIN
-            MENUITEM "1 Byte",                      IDM_HEXCTRL_GROUPDATA_1BYTE, CHECKED
+            MENUITEM "1 Byte",                      IDM_HEXCTRL_GROUPDATA_1BYTE
             MENUITEM "2 Bytes",                     IDM_HEXCTRL_GROUPDATA_2BYTE
             MENUITEM "4 Bytes",                     IDM_HEXCTRL_GROUPDATA_4BYTE
             MENUITEM "8 Bytes",                     IDM_HEXCTRL_GROUPDATA_8BYTE
@@ -398,6 +398,9 @@ BEGIN
             MENUITEM SEPARATOR
             MENUITEM "Increase Capacity",           IDM_HEXCTRL_APPEAR_INCCAPAC
             MENUITEM "Decrease Capacity",           IDM_HEXCTRL_APPEAR_DECCAPAC
+            MENUITEM "Auto fit Capacity",           IDM_HEXCTRL_APPEAR_AUTOFITCAPAC
+            MENUITEM SEPARATOR
+            MENUITEM "Highlight Modified",          IDM_HEXCTRL_APPEAR_HGLMODIFIED
         END
         MENUITEM SEPARATOR
         POPUP "Other"

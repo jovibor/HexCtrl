@@ -53,6 +53,8 @@
   "CMD_APPEAR_FONTDEC": [ "ctrl+mouse_wheel_down" ],
   "CMD_APPEAR_CAPACINC": [ "ctrl+shift+mouse_wheel_up" ],
   "CMD_APPEAR_CAPACDEC": [ "ctrl+shift+mouse_wheel_down" ],
+  "CMD_APPEAR_AUTOFITCAPAC": [ "" ],
+  "CMD_APPEAR_HGLMODIFIED": [ "" ],
   "CMD_PRINT_DLG": [ "" ],
   "CMD_ABOUT_DLG": [ "" ],
   "CMD_CARET_LEFT": [ "left" ],

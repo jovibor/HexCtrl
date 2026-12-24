@@ -215,6 +215,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetHexCharsUpper(bool fUpper)override;
 		void SetHighlightModified(bool fHighlight)override;
 		void SetInsertMode(bool fInsert)override;
+		void SetMemoryData(SpanByte spnData)override;
 		void SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii)override;
 		void SetMutable(bool fMutable)override;
 		void SetOffsetAsHex(bool fAsHex)override;
@@ -354,6 +355,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetCaretPosImpl(std::uint64_t u64Offset, bool fHighLow = true, bool fRedraw = true);
 		void SetCodepageImpl(int iCodepage, bool fRedraw = true, bool fNotify = true);
 		bool SetConfigImpl(std::wstring_view wsvPath);
+		void SetDataImpl(const HEXDATA& hd, bool fClearData);
 		void SetDateInfoImpl(std::uint32_t u32Format, wchar_t wchSepar);
 		void SetFontImpl(const LOGFONTW& lf, bool fMain, bool fRedraw = true, bool fNotify = true);
 		void SetFontSizeInPoints(float flSizePoints, bool fMain); //Set font size in points.
@@ -890,6 +892,12 @@ void CHexCtrl::ExecuteCmd(EHexCmd eCmd) {
 	case CMD_APPEAR_CAPACDEC:
 		m_fAutoFitCapacity = false;
 		SetCapacityImpl(GetCapacityImpl() - 1);
+		break;
+	case CMD_APPEAR_AUTOFITCAPAC:
+		SetAutoFitCapacity(!IsAutoFitCapacityImpl());
+		break;
+	case CMD_APPEAR_HGLMODIFIED:
+		SetHighlightModified(!IsHighlightModified());
 		break;
 	case CMD_PRINT_DLG:
 		Print();
@@ -1560,21 +1568,20 @@ void CHexCtrl::SetAutoFitCapacity(bool fAutoFit) {
 
 void CHexCtrl::SetBaseAddress(std::uint64_t u64BaseAddr) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
-	m_stData.u64BaseAddress = u64BaseAddr;
-	RecalcOffsetDigits();
-	RecalcLayout();
-	RedrawImpl();
+	auto hd = m_stData;
+	hd.u64BaseAddress = u64BaseAddr;
+	SetDataImpl(hd, false);
 }
 
 void CHexCtrl::SetCacheSize(std::uint32_t u32Size) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
-	m_stData.dwCacheSize = (std::max)(u32Size, s_u32CacheSizeMin);
-
-	if (IsDataSetImpl() && IsVirtualImpl()) {
-		RedrawImpl();
-	}
+	auto hd = m_stData;
+	hd.dwCacheSize = u32Size;
+	SetDataImpl(hd, false);
 }
 
 void CHexCtrl::SetCapacity(std::uint32_t u32Capacity) {
@@ -1629,24 +1636,7 @@ bool CHexCtrl::SetConfig(std::wstring_view wsvPath) {
 void CHexCtrl::SetData(const HEXDATA& hd) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	const bool fResizableEmpty = hd.spnData.empty() && hd.pHexVirtData != nullptr && hd.fMutable && hd.fResizable;
-	if (hd.spnData.empty() && !fResizableEmpty) {
-		ut::DBG_REPORT(L"Data size can't be zero.");
-		return;
-	}
-
-	ClearData();
-
-	m_stData = hd;
-	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, s_u32CacheSizeMin); //Minimum cache size for VirtualData mode.
-	m_fDataSet = true;
-	if (fResizableEmpty) {
-		m_fInsertMode = true;
-	}
-	RecalcOffsetDigits();
-	RecalcLayout();
-	RedrawImpl();
-	m_DlgDataInterp.UpdateData(); //Update data if DI dialog is opened.
+	SetDataImpl(hd, true);
 }
 
 void CHexCtrl::SetDateInfo(std::uint32_t u32Format, wchar_t wchSepar) {
@@ -1742,6 +1732,15 @@ void CHexCtrl::SetInsertMode(bool fInsert) {
 	RedrawImpl();
 }
 
+void CHexCtrl::SetMemoryData(SpanByte spnData) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
+
+	auto hd = m_stData;
+	hd.spnData = spnData;
+	SetDataImpl(hd, true);
+}
+
 void CHexCtrl::SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
@@ -1790,12 +1789,9 @@ void CHexCtrl::SetMutable(bool fMutable) {
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
 	m_History.BreakCoalescing();
-	m_stData.fMutable = fMutable;
-	if (!IsResizableImpl() && IsInsertModeImpl()) {
-		SetInsertMode(false);
-		return;
-	}
-	RedrawImpl();
+	auto hd = m_stData;
+	hd.fMutable = fMutable;
+	SetDataImpl(hd, false);
 }
 
 void CHexCtrl::SetOffsetAsHex(bool fAsHex) {
@@ -1833,12 +1829,9 @@ void CHexCtrl::SetResizable(bool fResizable) {
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
 	m_History.BreakCoalescing();
-	m_stData.fResizable = fResizable;
-	if (!IsResizableImpl() && IsInsertModeImpl()) {
-		SetInsertMode(false);
-		return;
-	}
-	RedrawImpl();
+	auto hd = m_stData;
+	hd.fResizable = fResizable;
+	SetDataImpl(hd, false);
 }
 
 void CHexCtrl::SetScrollRatio(float flRatio, bool fLines) {
@@ -1864,37 +1857,24 @@ void CHexCtrl::SetUnprintableChar(wchar_t wch) {
 
 void CHexCtrl::SetVirtualColors(IHexVirtColors* pHexVirtColors) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
-	m_stData.pHexVirtColors = pHexVirtColors;
-	if (IsDataSetImpl()) {
-		RedrawImpl();
-	}
+	auto hd = m_stData;
+	hd.pHexVirtColors = pHexVirtColors;
+	SetDataImpl(hd, false);
 }
 
 void CHexCtrl::SetVirtualData(IHexVirtData* pHexVirtData) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
 	if (m_stData.pHexVirtData == pHexVirtData) {
 		return;
 	}
 
-	m_stData.pHexVirtData = pHexVirtData;
-
-	//If switching out of virtual mode without a backing memory pointer, clear the view safely.
-	if (pHexVirtData == nullptr && m_stData.spnData.data() == nullptr && !m_stData.spnData.empty()) {
-		ClearData();
-		return;
-	}
-
-	if (!IsResizableImpl() && IsInsertModeImpl()) {
-		SetInsertMode(false);
-	}
-
-	if (IsDataSetImpl()) {
-		RecalcOffsetDigits();
-		RecalcLayout();
-		RedrawImpl();
-	}
+	auto hd = m_stData;
+	hd.pHexVirtData = pHexVirtData;
+	SetDataImpl(hd, false);
 }
 
 void CHexCtrl::SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags) {
@@ -3011,6 +2991,8 @@ void CHexCtrl::CreateMenu() {
 		{ IDM_APPEAR_DECFONT, { .uMenuID { IDM_HEXCTRL_APPEAR_DECFONT } } },
 		{ IDM_APPEAR_INCCAPAC, { .uMenuID { IDM_HEXCTRL_APPEAR_INCCAPAC } } },
 		{ IDM_APPEAR_DECCAPAC, { .uMenuID { IDM_HEXCTRL_APPEAR_DECCAPAC } } },
+		{ IDM_APPEAR_AUTOFITCAPAC, { .uMenuID { IDM_HEXCTRL_APPEAR_AUTOFITCAPAC } } },
+		{ IDM_APPEAR_HGLMODIFIED, { .uMenuID { IDM_HEXCTRL_APPEAR_HGLMODIFIED } } },
 		{ IDM_OTHER_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_OTHER_PRINT) } } },
 		{ IDM_OTHER_PRINT, { .uMenuID { IDM_HEXCTRL_OTHER_PRINT } } },
 		{ IDM_OTHER_ABOUT, { .uMenuID { IDM_HEXCTRL_OTHER_ABOUT } } }
@@ -5587,6 +5569,8 @@ bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 		{ "CMD_APPEAR_FONTDEC", { CMD_APPEAR_FONTDEC, IDM_HEXCTRL_APPEAR_DECFONT } },
 		{ "CMD_APPEAR_CAPACINC", { CMD_APPEAR_CAPACINC, IDM_HEXCTRL_APPEAR_INCCAPAC } },
 		{ "CMD_APPEAR_CAPACDEC", { CMD_APPEAR_CAPACDEC, IDM_HEXCTRL_APPEAR_DECCAPAC } },
+		{ "CMD_APPEAR_AUTOFITCAPAC", { CMD_APPEAR_AUTOFITCAPAC, IDM_HEXCTRL_APPEAR_AUTOFITCAPAC } },
+		{ "CMD_APPEAR_HGLMODIFIED", { CMD_APPEAR_HGLMODIFIED, IDM_HEXCTRL_APPEAR_HGLMODIFIED } },
 		{ "CMD_PRINT_DLG", { CMD_PRINT_DLG, IDM_HEXCTRL_OTHER_PRINT } },
 		{ "CMD_ABOUT_DLG", { CMD_ABOUT_DLG, IDM_HEXCTRL_OTHER_ABOUT } },
 		{ "CMD_CARET_LEFT", { CMD_CARET_LEFT, 0 } },
@@ -5791,6 +5775,50 @@ bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 	return true;
 }
 
+void CHexCtrl::SetDataImpl(const HEXDATA& hd, bool fClearData) {
+	//Allow initializing with a 0-byte buffer (e.g., "File -> New") only when Virtual Data Mode
+	//is enabled with both fMutable and fResizable, so the user can insert bytes into an empty buffer.
+	//In this case, Insert (INS) mode is forced automatically since there are no bytes to overwrite.
+	const bool fResizableEmpty = hd.spnData.empty() && hd.pHexVirtData != nullptr && hd.fMutable && hd.fResizable;
+	if (hd.spnData.empty() && !fResizableEmpty) {
+		if (fClearData) {
+			ut::DBG_REPORT(L"Data size can't be zero.");
+		}
+		else {
+			ClearData();
+		}
+		return;
+	}
+
+	if (!hd.spnData.empty() && hd.spnData.data() == nullptr && hd.pHexVirtData == nullptr) {
+		if (fClearData) {
+			ut::DBG_REPORT(L"Memory data pointer can't be null in non-virtual mode.");
+		}
+		else {
+			//Switching out of bufferless virtual mode without a backing memory pointer: clear safely.
+			ClearData();
+		}
+		return;
+	}
+
+	if (fClearData) {
+		ClearData();
+	}
+
+	m_stData = hd;
+	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, s_u32CacheSizeMin);
+	m_fDataSet = true;
+
+	if (fResizableEmpty || (!IsResizableImpl() && IsInsertModeImpl())) {
+		SetInsertMode(fResizableEmpty);
+	}
+
+	RecalcOffsetDigits();
+	RecalcLayout();
+	RedrawImpl();
+	m_DlgDataInterp.UpdateData();
+}
+
 void CHexCtrl::SetDateInfoImpl(std::uint32_t u32Format, wchar_t wchSepar) {
 	//u32Format: 0xFFFFFFFFUL = User default, 0 = MMddYYYY, 1 = ddMMYYYY, 2 = YYYYMMdd
 	if (u32Format > 2 && u32Format != 0xFFFFFFFFUL) { ut::DBG_REPORT(L"Wrong format."); return; }
@@ -5846,49 +5874,6 @@ void CHexCtrl::SetGroupSizeImpl(std::uint32_t u32Size, bool fRedraw, bool fNotif
 	}
 
 	m_u32GroupSize = u32Size;
-
-	//Getting the "Group Data" menu pointer independent of position.
-	const auto menuMain = m_MenuMain.GetSubMenu(0);
-	HMENU hMenuGroupData { };
-	for (auto i = 0; i < menuMain.GetItemsCount(); ++i) {
-		//Searching through all submenus whose first menuID is IDM_HEXCTRL_GROUPDATA_1BYTE.
-		if (auto menuSub = menuMain.GetSubMenu(i); menuSub.IsMenu()) {
-			if (menuSub.GetItemID(0) == IDM_HEXCTRL_GROUPDATA_1BYTE) {
-				hMenuGroupData = menuSub.GetHMENU();
-				break;
-			}
-		}
-	}
-
-	if (hMenuGroupData != nullptr) {
-		//Unchecking all menus and checking only the currently selected.
-		GDIUT::CMenu menuGroup(hMenuGroupData);
-		for (auto iIDGroupData = 0; iIDGroupData < menuGroup.GetItemsCount(); ++iIDGroupData) {
-			menuGroup.SetItemCheck(iIDGroupData, false, false);
-		}
-
-		UINT uIDToCheck { 0 };
-		switch (u32Size) {
-		case 1:
-			uIDToCheck = IDM_HEXCTRL_GROUPDATA_1BYTE;
-			break;
-		case 2:
-			uIDToCheck = IDM_HEXCTRL_GROUPDATA_2BYTE;
-			break;
-		case 4:
-			uIDToCheck = IDM_HEXCTRL_GROUPDATA_4BYTE;
-			break;
-		case 8:
-			uIDToCheck = IDM_HEXCTRL_GROUPDATA_8BYTE;
-			break;
-		default:
-			break;
-		}
-
-		if (uIDToCheck != 0) {
-			menuGroup.SetItemCheck(uIDToCheck, true);
-		}
-	}
 
 	if (fNotify) {
 		ParentNotify(HEXCTRL_MSG_SETGROUPSIZE);
@@ -6112,6 +6097,12 @@ auto CHexCtrl::WMInitMenuPopup(const MSG& msg)->LRESULT {
 		m_MenuMain.EnableItem(IDM_HEXCTRL_SEARCH_NEXT, IsCmdAvail(CMD_SEARCH_NEXT));
 		m_MenuMain.EnableItem(IDM_HEXCTRL_SEARCH_PREV, IsCmdAvail(CMD_SEARCH_PREV));
 		break;
+	case 2: //Group Data.
+		m_MenuMain.SetItemCheck(IDM_HEXCTRL_GROUPDATA_1BYTE, GetGroupSize() == 1);
+		m_MenuMain.SetItemCheck(IDM_HEXCTRL_GROUPDATA_2BYTE, GetGroupSize() == 2);
+		m_MenuMain.SetItemCheck(IDM_HEXCTRL_GROUPDATA_4BYTE, GetGroupSize() == 4);
+		m_MenuMain.SetItemCheck(IDM_HEXCTRL_GROUPDATA_8BYTE, GetGroupSize() == 8);
+		break;
 	case 3:	//Navigation.
 		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_GOTO, IsCmdAvail(CMD_NAV_GOTO_DLG));
 		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_REPFWD, IsCmdAvail(CMD_NAV_REPFWD));
@@ -6165,6 +6156,10 @@ auto CHexCtrl::WMInitMenuPopup(const MSG& msg)->LRESULT {
 	case 9: //Data Presentation.
 		m_MenuMain.EnableItem(IDM_HEXCTRL_DATAINTERP, IsCmdAvail(CMD_DATAINTERP_DLG));
 		m_MenuMain.EnableItem(IDM_HEXCTRL_TEXTCODEPAGE, IsCmdAvail(CMD_CODEPAGE_DLG));
+		break;
+	case 10: //Appearance.
+		m_MenuMain.SetItemCheck(IDM_HEXCTRL_APPEAR_AUTOFITCAPAC, IsAutoFitCapacityImpl());
+		m_MenuMain.SetItemCheck(IDM_HEXCTRL_APPEAR_HGLMODIFIED, IsHighlightModified());
 		break;
 	default:
 		break;
