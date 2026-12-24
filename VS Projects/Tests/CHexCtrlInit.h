@@ -2,7 +2,6 @@
 #include "CppUnitTest.h"
 #include <bit>
 #include <cassert>
-#include <cmath>
 #include <limits>
 #include <vector>
 #include <random>

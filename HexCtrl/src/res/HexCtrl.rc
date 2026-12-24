@@ -387,8 +387,8 @@ BEGIN
         END
         POPUP "Data View"
         BEGIN
-            MENUITEM "Data Interpreter...",         IDM_HEXCTRL_DATAINTERP
-            MENUITEM "Text Codepage...",            IDM_HEXCTRL_TEXTCODEPAGE
+            MENUITEM "Data Interpreter...",         IDM_HEXCTRL_DATAVIEW_DATAINTERP
+            MENUITEM "Text Codepage...",            IDM_HEXCTRL_DATAVIEW_TEXTCP
         END
         POPUP "Appearance"
         BEGIN

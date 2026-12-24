@@ -230,7 +230,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags)override;
 		void ShowInfoBar(bool fShow, HEXINFOBAR hib = { })override;
 	private:
-		struct KEYBIND; struct MENUITEM; enum class EClipboard : std::uint8_t;
+		enum class EClipboard : std::uint8_t;
 		void AddHexSpaces(std::wstring& wstr, std::uint32_t u32Chunk)const;
 		void ApplyNewDataSize(std::uint64_t u64NewSize);
 		[[nodiscard]] auto BuildDataToDraw(std::uint64_t u64StartLine, int iLines) -> std::tuple<std::wstring_view, std::wstring_view>;
@@ -290,8 +290,8 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetCharsWidthArray()const -> const int*;
 		[[nodiscard]] auto GetCharWidthExtras()const -> int;  //Width of the one char with extra space, in px.
 		[[nodiscard]] auto GetCharWidthNative()const -> int;  //Width of the one char, in px.
-		[[nodiscard]] auto GetCommandFromKey(UINT uKey, bool fCtrl, bool fShift, bool fAlt)const -> std::optional<EHexCmd>; //Get command from keybinding.
-		[[nodiscard]] auto GetCommandFromMenu(WORD wMenuID)const -> std::optional<EHexCmd>; //Get command from menuID.
+		[[nodiscard]] auto GetCommandFromKey(std::uint16_t u16Key, bool fCtrl, bool fShift, bool fAlt)const -> std::optional<EHexCmd>; //Get command from keybinding.
+		[[nodiscard]] auto GetCommandFromMenu(std::uint16_t u16MenuID)const -> std::optional<EHexCmd>; //Get command from menuID.
 		[[nodiscard]] auto GetDataSizeImpl()const -> std::uint64_t;
 		[[nodiscard]] auto GetDigitsOffset()const -> std::uint32_t;
 		[[nodiscard]] auto GetDPIScale()const -> float;
@@ -401,15 +401,17 @@ namespace HEXCTRL::INTERNAL {
 		static auto CALLBACK SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
 			UINT_PTR uIDSubclass, DWORD_PTR dwRefData)->LRESULT;
 	private:
+		struct CMDENTRY; struct KEYBIND;
 		using AlignedDeleter = decltype([](std::byte* pData)noexcept { ::_aligned_free(pData); });
+		static const CMDENTRY s_arrCommands[]; //Array of all EHexCmd commands.
 		static constexpr auto s_pwszClassName { L"HexCtrl_MainWnd" }; //HexCtrl unique Window Class name.
-		static constexpr auto s_uIDTTooltip { 0x01UL };               //Timer ID for the tooltip.
-		static constexpr auto s_uIDTScrollCursor { 0x02UL };          //Timer ID for the scroll cursor.
+		static constexpr auto s_uIDTTooltip { 0x01U };                //Timer ID for the tooltip.
+		static constexpr auto s_uIDTScrollCursor { 0x02U };           //Timer ID for the scroll cursor.
 		static constexpr auto s_iFirstHorzLinePx { 0 };               //First horizontal line indent.
 		static constexpr auto s_iFirstVertLinePx { 0 };               //First vertical line indent.
-		static constexpr auto s_u32VKMouseWheelUp { 0x0100UL };       //Artificial Virtual Key for a Mouse-Wheel Up event.
-		static constexpr auto s_u32VKMouseWheelDown { 0x0101UL };     //Artificial Virtual Key for a Mouse-Wheel Down event.
-		static constexpr auto s_u32VKMiddleButtonDown { 0x0102UL };   //Artificial Virtual Key for a Middle Button Down event.
+		static constexpr std::uint16_t s_u16VKMouseWheelUp { 0x0100U };     //Artificial Virtual Key for a Mouse-Wheel Up event.
+		static constexpr std::uint16_t s_u16VKMouseWheelDown { 0x0101U };   //Artificial Virtual Key for a Mouse-Wheel Down event.
+		static constexpr std::uint16_t s_u16VKMiddleButtonDown { 0x0102U }; //Artificial Virtual Key for a Middle Button Down event.
 		static constexpr auto s_u32CacheSizeMin { 0x10000U };         //64KB minimum cache size.
 		CHexDlgBkmMgr m_DlgBkmMgr;            //"Bookmark manager" dialog.
 		CHexDlgCodepage m_DlgCodepage;        //"Codepage" dialog.
@@ -422,18 +424,18 @@ namespace HEXCTRL::INTERNAL {
 		CHexSelection m_Selection;            //Selection class.
 		CHexScroll m_ScrollV;                 //Vertical scroll bar.
 		CHexScroll m_ScrollH;                 //Horizontal scroll bar.
-		HEXCOLORS m_stColors;                 //All HexCtrl colors.
-		HEXDATA m_stData;                     //Main data struct.
+		HEXCOLORS m_Colors;                   //All HexCtrl colors.
+		HEXDATA m_Data;                       //Main data struct.
 		HINSTANCE m_hInstRes { };             //Hinstance of the HexCtrl resources.
 		GDIUT::CBackBufferDC m_BackBufferDC;
 		GDIUT::CWnd m_Wnd;                    //Main window.
 		GDIUT::CWnd m_WndTT;                  //Tooltip window.
 		GDIUT::CMenu m_MenuMain;              //Main popup menu.
 		GDIUT::CPoint m_ptScrollCursorClick;  //Scroll cursor click coordinates.
+		GDIUT::CPoint m_ptMenuClicked { };    //RMouse coords when clicked.
 		std::wstring m_wstrPageName;          //Name of the sector/page.
 		std::vector<KEYBIND> m_vecKeyBind;    //Vector of key bindings.
 		std::vector<int> m_vecCharsWidth;     //Vector of chars widths.
-		std::unordered_map<EHexMenuItem, MENUITEM> m_umapMenuItems; //m_MenuMain items.
 		std::unique_ptr<std::byte[], AlignedDeleter> m_uptrDrawBuff; //Buffer for hex/text data to draw from.
 		std::uint32_t m_u32SizeDrawBuff { 0 };//Capacity in bytes of m_uptrDrawBuff.
 		HFONT m_hFntMain { };                 //Main Hex chunks font.
@@ -447,7 +449,6 @@ namespace HEXCTRL::INTERNAL {
 		std::uint64_t m_u64CursorPrev { };    //The cursor's previously clicked pos, used in selection resolutions.
 		SIZE m_sizeFontMain { 1, 1 };         //Main font letter's size (width, height).
 		SIZE m_sizeFontInfo { 1, 1 };         //Info window font letter's size (width, height).
-		POINT m_stMenuClickedPt { };          //RMouse coords when clicked.
 		std::uint32_t m_u32Capacity { };      //How many bytes are displayed in one row.
 		std::uint32_t m_u32GroupSize { 1 };   //Current data grouping size.
 		std::uint32_t m_u32CapacityBlockSize { }; //Size of the block before a space delimiter.
@@ -508,24 +509,116 @@ export HEXCTRLAPI HEXCTRL::IHexCtrlPtr HEXCTRL::CreateHexCtrl() {
 	return IHexCtrlPtr { new HEXCTRL::INTERNAL::CHexCtrl() };
 }
 
-struct CHexCtrl::KEYBIND { //Key bindings.
-	EHexCmd eCmd { };
-	WORD    wMenuID { };
-	UINT    uKey { };
-	bool    fCtrl { };
-	bool    fShift { };
-	bool    fAlt { };
+struct CHexCtrl::CMDENTRY {
+	std::string_view svName;        //Stringified command name used as a key in JSON keybindings config.
+	std::uint16_t    u16MenuID { }; //Win32 menu resource ID (0 for popup menu).
+	EHexMenuItem     eMenuItem { };
+	EHexCmd          eCmd { };      //Command value associated with this svName and/or menu.
 };
 
-struct CHexCtrl::MENUITEM {
-	HMENU hMenuSub { }; //If it's not null, then it's popup menu (submenu) of the m_MenuMain.
-	UINT  uMenuID { };  //If hMenuSub is null, then it's menu ID within the m_MenuMain.
+using enum HEXCTRL::EHexCmd; using enum HEXCTRL::EHexMenuItem;
+const CHexCtrl::CMDENTRY CHexCtrl::s_arrCommands[] {
+	//Popup submenus.
+	{ .u16MenuID { IDM_HEXCTRL_SEARCH_POPUP }, .eMenuItem { IDM_SEARCH_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_GROUPDATA_POPUP }, .eMenuItem { IDM_GROUPDATA_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_NAV_POPUP }, .eMenuItem { IDM_NAV_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_BKM_POPUP }, .eMenuItem { IDM_BKM_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_CLPBRD_POPUP }, .eMenuItem { IDM_CLPBRD_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_MODIFY_POPUP }, .eMenuItem { IDM_MODIFY_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_SEL_POPUP }, .eMenuItem { IDM_SEL_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_TEMPL_POPUP }, .eMenuItem { IDM_TEMPL_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_DATAVIEW_POPUP }, .eMenuItem { IDM_DATAVIEW_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_APPEAR_POPUP }, .eMenuItem { IDM_APPEAR_POPUP } },
+	{ .u16MenuID { IDM_HEXCTRL_OTHER_POPUP }, .eMenuItem { IDM_OTHER_POPUP } },
+
+	//Commands with menu items.
+	{ .svName { "CMD_SEARCH_DLG" }, .u16MenuID { IDM_HEXCTRL_SEARCH_SEARCH }, .eMenuItem { IDM_SEARCH_SEARCH }, .eCmd { CMD_SEARCH_DLG } },
+	{ .svName { "CMD_SEARCH_NEXT" }, .u16MenuID { IDM_HEXCTRL_SEARCH_NEXT }, .eMenuItem { IDM_SEARCH_NEXT }, .eCmd { CMD_SEARCH_NEXT } },
+	{ .svName { "CMD_SEARCH_PREV" }, .u16MenuID { IDM_HEXCTRL_SEARCH_PREV }, .eMenuItem { IDM_SEARCH_PREV }, .eCmd { CMD_SEARCH_PREV } },
+	{ .svName { "CMD_GROUPDATA_BYTE" }, .u16MenuID { IDM_HEXCTRL_GROUPDATA_1BYTE }, .eMenuItem { IDM_GROUPDATA_1BYTE }, .eCmd { CMD_GROUPDATA_BYTE } },
+	{ .svName { "CMD_GROUPDATA_WORD" }, .u16MenuID { IDM_HEXCTRL_GROUPDATA_2BYTE }, .eMenuItem { IDM_GROUPDATA_2BYTE }, .eCmd { CMD_GROUPDATA_WORD } },
+	{ .svName { "CMD_GROUPDATA_DWORD" }, .u16MenuID { IDM_HEXCTRL_GROUPDATA_4BYTE }, .eMenuItem { IDM_GROUPDATA_4BYTE }, .eCmd { CMD_GROUPDATA_DWORD } },
+	{ .svName { "CMD_GROUPDATA_QWORD" }, .u16MenuID { IDM_HEXCTRL_GROUPDATA_8BYTE }, .eMenuItem { IDM_GROUPDATA_8BYTE }, .eCmd { CMD_GROUPDATA_QWORD } },
+	{ .svName { "CMD_GROUPDATA_INC" }, .u16MenuID { IDM_HEXCTRL_GROUPDATA_INC }, .eMenuItem { IDM_GROUPDATA_INC }, .eCmd { CMD_GROUPDATA_INC } },
+	{ .svName { "CMD_GROUPDATA_DEC" }, .u16MenuID { IDM_HEXCTRL_GROUPDATA_DEC }, .eMenuItem { IDM_GROUPDATA_DEC }, .eCmd { CMD_GROUPDATA_DEC } },
+	{ .svName { "CMD_NAV_GOTO_DLG" }, .u16MenuID { IDM_HEXCTRL_NAV_GOTO }, .eMenuItem { IDM_NAV_GOTO }, .eCmd { CMD_NAV_GOTO_DLG } },
+	{ .svName { "CMD_NAV_REPFWD" }, .u16MenuID { IDM_HEXCTRL_NAV_REPFWD }, .eMenuItem { IDM_NAV_REPFWD }, .eCmd { CMD_NAV_REPFWD } },
+	{ .svName { "CMD_NAV_REPBKW" }, .u16MenuID { IDM_HEXCTRL_NAV_REPBKW }, .eMenuItem { IDM_NAV_REPBKW }, .eCmd { CMD_NAV_REPBKW } },
+	{ .svName { "CMD_NAV_DATABEG" }, .u16MenuID { IDM_HEXCTRL_NAV_DATABEG }, .eMenuItem { IDM_NAV_DATABEG }, .eCmd { CMD_NAV_DATABEG } },
+	{ .svName { "CMD_NAV_DATAEND" }, .u16MenuID { IDM_HEXCTRL_NAV_DATAEND }, .eMenuItem { IDM_NAV_DATAEND }, .eCmd { CMD_NAV_DATAEND } },
+	{ .svName { "CMD_NAV_PAGEBEG" }, .u16MenuID { IDM_HEXCTRL_NAV_PAGEBEG }, .eMenuItem { IDM_NAV_PAGEBEG }, .eCmd { CMD_NAV_PAGEBEG } },
+	{ .svName { "CMD_NAV_PAGEEND" }, .u16MenuID { IDM_HEXCTRL_NAV_PAGEEND }, .eMenuItem { IDM_NAV_PAGEEND }, .eCmd { CMD_NAV_PAGEEND } },
+	{ .svName { "CMD_NAV_LINEBEG" }, .u16MenuID { IDM_HEXCTRL_NAV_LINEBEG }, .eMenuItem { IDM_NAV_LINEBEG }, .eCmd { CMD_NAV_LINEBEG } },
+	{ .svName { "CMD_NAV_LINEEND" }, .u16MenuID { IDM_HEXCTRL_NAV_LINEEND }, .eMenuItem { IDM_NAV_LINEEND }, .eCmd { CMD_NAV_LINEEND } },
+	{ .svName { "CMD_BKM_ADD" }, .u16MenuID { IDM_HEXCTRL_BKM_ADD }, .eMenuItem { IDM_BKM_ADD }, .eCmd { CMD_BKM_ADD } },
+	{ .svName { "CMD_BKM_REMOVE" }, .u16MenuID { IDM_HEXCTRL_BKM_REMOVE }, .eMenuItem { IDM_BKM_REMOVE }, .eCmd { CMD_BKM_REMOVE } },
+	{ .svName { "CMD_BKM_NEXT" }, .u16MenuID { IDM_HEXCTRL_BKM_GONEXT }, .eMenuItem { IDM_BKM_GONEXT }, .eCmd { CMD_BKM_NEXT } },
+	{ .svName { "CMD_BKM_PREV" }, .u16MenuID { IDM_HEXCTRL_BKM_GOPREV }, .eMenuItem { IDM_BKM_GOPREV }, .eCmd { CMD_BKM_PREV } },
+	{ .svName { "CMD_BKM_REMOVEALL" }, .u16MenuID { IDM_HEXCTRL_BKM_REMOVEALL }, .eMenuItem { IDM_BKM_REMOVEALL }, .eCmd { CMD_BKM_REMOVEALL } },
+	{ .svName { "CMD_BKM_DLG_MGR" }, .u16MenuID { IDM_HEXCTRL_BKM_BKMMGR }, .eMenuItem { IDM_BKM_BKMMGR }, .eCmd { CMD_BKM_DLG_MGR } },
+	{ .svName { "CMD_CLPBRD_COPY_HEX" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_COPYHEX }, .eMenuItem { IDM_CLPBRD_COPYHEX }, .eCmd { CMD_CLPBRD_COPY_HEX } },
+	{ .svName { "CMD_CLPBRD_COPY_HEXLE" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_COPYHEXLE }, .eMenuItem { IDM_CLPBRD_COPYHEXLE }, .eCmd { CMD_CLPBRD_COPY_HEXLE } },
+	{ .svName { "CMD_CLPBRD_COPY_HEXFMT" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_COPYHEXFMT }, .eMenuItem { IDM_CLPBRD_COPYHEXFMT }, .eCmd { CMD_CLPBRD_COPY_HEXFMT } },
+	{ .svName { "CMD_CLPBRD_COPY_TEXTCP" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_COPYTEXTCP }, .eMenuItem { IDM_CLPBRD_COPYTEXTCP }, .eCmd { CMD_CLPBRD_COPY_TEXTCP } },
+	{ .svName { "CMD_CLPBRD_COPY_BASE64" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_COPYBASE64 }, .eMenuItem { IDM_CLPBRD_COPYBASE64 }, .eCmd { CMD_CLPBRD_COPY_BASE64 } },
+	{ .svName { "CMD_CLPBRD_COPY_CARR" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_COPYCARR }, .eMenuItem { IDM_CLPBRD_COPYCARR }, .eCmd { CMD_CLPBRD_COPY_CARR } },
+	{ .svName { "CMD_CLPBRD_COPY_GREPHEX" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_COPYGREPHEX }, .eMenuItem { IDM_CLPBRD_COPYGREPHEX }, .eCmd { CMD_CLPBRD_COPY_GREPHEX } },
+	{ .svName { "CMD_CLPBRD_COPY_PRNTSCRN" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_COPYPRNTSCRN }, .eMenuItem { IDM_CLPBRD_COPYPRNTSCRN }, .eCmd { CMD_CLPBRD_COPY_PRNTSCRN } },
+	{ .svName { "CMD_CLPBRD_COPY_OFFSET" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_COPYCAROFF }, .eMenuItem { IDM_CLPBRD_COPYCAROFF }, .eCmd { CMD_CLPBRD_COPY_OFFSET } },
+	{ .svName { "CMD_CLPBRD_PASTE_HEX" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_PASTEHEX }, .eMenuItem { IDM_CLPBRD_PASTEHEX }, .eCmd { CMD_CLPBRD_PASTE_HEX } },
+	{ .svName { "CMD_CLPBRD_PASTE_TEXTUTF16" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_PASTEUTF16 }, .eMenuItem { IDM_CLPBRD_PASTEUTF16 }, .eCmd { CMD_CLPBRD_PASTE_TEXTUTF16 } },
+	{ .svName { "CMD_CLPBRD_PASTE_TEXTCP" }, .u16MenuID { IDM_HEXCTRL_CLPBRD_PASTETEXTCP }, .eMenuItem { IDM_CLPBRD_PASTETEXTCP }, .eCmd { CMD_CLPBRD_PASTE_TEXTCP } },
+	{ .svName { "CMD_MODIFY_OPERS_DLG" }, .u16MenuID { IDM_HEXCTRL_MODIFY_OPERS }, .eMenuItem { IDM_MODIFY_OPERS }, .eCmd { CMD_MODIFY_OPERS_DLG } },
+	{ .svName { "CMD_MODIFY_FILLZEROS" }, .u16MenuID { IDM_HEXCTRL_MODIFY_FILLZEROS }, .eMenuItem { IDM_MODIFY_FILLZEROS }, .eCmd { CMD_MODIFY_FILLZEROS } },
+	{ .svName { "CMD_MODIFY_FILLDATA_DLG" }, .u16MenuID { IDM_HEXCTRL_MODIFY_FILLDATA }, .eMenuItem { IDM_MODIFY_FILLDATA }, .eCmd { CMD_MODIFY_FILLDATA_DLG } },
+	{ .svName { "CMD_MODIFY_UNDO" }, .u16MenuID { IDM_HEXCTRL_MODIFY_UNDO }, .eMenuItem { IDM_MODIFY_UNDO }, .eCmd { CMD_MODIFY_UNDO } },
+	{ .svName { "CMD_MODIFY_REDO" }, .u16MenuID { IDM_HEXCTRL_MODIFY_REDO }, .eMenuItem { IDM_MODIFY_REDO }, .eCmd { CMD_MODIFY_REDO } },
+	{ .svName { "CMD_SEL_MARKSTARTEND" }, .u16MenuID { IDM_HEXCTRL_SEL_MARKSTARTEND }, .eMenuItem { IDM_SEL_MARKSTARTEND }, .eCmd { CMD_SEL_MARKSTARTEND } },
+	{ .svName { "CMD_SEL_ALL" }, .u16MenuID { IDM_HEXCTRL_SEL_ALL }, .eMenuItem { IDM_SEL_SELALL }, .eCmd { CMD_SEL_ALL } },
+	{ .svName { "CMD_TEMPL_APPLYCURR" }, .u16MenuID { IDM_HEXCTRL_TEMPL_APPLYCURR }, .eMenuItem { IDM_TEMPL_APPLYCURR }, .eCmd { CMD_TEMPL_APPLYCURR } },
+	{ .svName { "CMD_TEMPL_DISAPPLY" }, .u16MenuID { IDM_HEXCTRL_TEMPL_DISAPPLY }, .eMenuItem { IDM_TEMPL_DISAPPLY }, .eCmd { CMD_TEMPL_DISAPPLY } },
+	{ .svName { "CMD_TEMPL_DISAPPALL" }, .u16MenuID { IDM_HEXCTRL_TEMPL_DISAPPLYALL }, .eMenuItem { IDM_TEMPL_DISAPPLYALL }, .eCmd { CMD_TEMPL_DISAPPALL } },
+	{ .svName { "CMD_TEMPL_DLG_MGR" }, .u16MenuID { IDM_HEXCTRL_TEMPL_TEMPLMGR }, .eMenuItem { IDM_TEMPL_TEMPLMGR }, .eCmd { CMD_TEMPL_DLG_MGR } },
+	{ .svName { "CMD_DATAINTERP_DLG" }, .u16MenuID { IDM_HEXCTRL_DATAVIEW_DATAINTERP }, .eMenuItem { IDM_DATAVIEW_DATAINTERP }, .eCmd { CMD_DATAINTERP_DLG } },
+	{ .svName { "CMD_CODEPAGE_DLG" }, .u16MenuID { IDM_HEXCTRL_DATAVIEW_TEXTCP }, .eMenuItem { IDM_DATAVIEW_TEXTCP }, .eCmd { CMD_CODEPAGE_DLG } },
+	{ .svName { "CMD_APPEAR_FONT_DLG" }, .u16MenuID { IDM_HEXCTRL_APPEAR_CHOOSEFONT }, .eMenuItem { IDM_APPEAR_CHOOSEFONT }, .eCmd { CMD_APPEAR_FONT_DLG } },
+	{ .svName { "CMD_APPEAR_FONTINC" }, .u16MenuID { IDM_HEXCTRL_APPEAR_INCFONT }, .eMenuItem { IDM_APPEAR_INCFONT }, .eCmd { CMD_APPEAR_FONTINC } },
+	{ .svName { "CMD_APPEAR_FONTDEC" }, .u16MenuID { IDM_HEXCTRL_APPEAR_DECFONT }, .eMenuItem { IDM_APPEAR_DECFONT }, .eCmd { CMD_APPEAR_FONTDEC } },
+	{ .svName { "CMD_APPEAR_CAPACINC" }, .u16MenuID { IDM_HEXCTRL_APPEAR_INCCAPAC }, .eMenuItem { IDM_APPEAR_INCCAPAC }, .eCmd { CMD_APPEAR_CAPACINC } },
+	{ .svName { "CMD_APPEAR_CAPACDEC" }, .u16MenuID { IDM_HEXCTRL_APPEAR_DECCAPAC }, .eMenuItem { IDM_APPEAR_DECCAPAC }, .eCmd { CMD_APPEAR_CAPACDEC } },
+	{ .svName { "CMD_APPEAR_AUTOFITCAPAC" }, .u16MenuID { IDM_HEXCTRL_APPEAR_AUTOFITCAPAC }, .eMenuItem { IDM_APPEAR_AUTOFITCAPAC }, .eCmd { CMD_APPEAR_AUTOFITCAPAC } },
+	{ .svName { "CMD_APPEAR_HGLMODIFIED" }, .u16MenuID { IDM_HEXCTRL_APPEAR_HGLMODIFIED }, .eMenuItem { IDM_APPEAR_HGLMODIFIED }, .eCmd { CMD_APPEAR_HGLMODIFIED } },
+	{ .svName { "CMD_PRINT_DLG" }, .u16MenuID { IDM_HEXCTRL_OTHER_PRINT }, .eMenuItem { IDM_OTHER_PRINT }, .eCmd { CMD_PRINT_DLG } },
+	{ .svName { "CMD_ABOUT_DLG" }, .u16MenuID { IDM_HEXCTRL_OTHER_ABOUT }, .eMenuItem { IDM_OTHER_ABOUT }, .eCmd { CMD_ABOUT_DLG } },
+
+	//Keyboard-only commands (no menu item).
+	{ .svName { "CMD_CARET_INSERT" }, .eCmd { CMD_CARET_INSERT } },
+	{ .svName { "CMD_CARET_DELETE" }, .eCmd { CMD_CARET_DELETE } },
+	{ .svName { "CMD_CARET_BACKSPACE" }, .eCmd { CMD_CARET_BACKSPACE } },
+	{ .svName { "CMD_SEL_ADDLEFT" }, .eCmd { CMD_SEL_ADDLEFT } },
+	{ .svName { "CMD_SEL_ADDRIGHT" }, .eCmd { CMD_SEL_ADDRIGHT } },
+	{ .svName { "CMD_SEL_ADDUP" }, .eCmd { CMD_SEL_ADDUP } },
+	{ .svName { "CMD_SEL_ADDDOWN" }, .eCmd { CMD_SEL_ADDDOWN } },
+	{ .svName { "CMD_CARET_LEFT" }, .eCmd { CMD_CARET_LEFT } },
+	{ .svName { "CMD_CARET_RIGHT" }, .eCmd { CMD_CARET_RIGHT } },
+	{ .svName { "CMD_CARET_UP" }, .eCmd { CMD_CARET_UP } },
+	{ .svName { "CMD_CARET_DOWN" }, .eCmd { CMD_CARET_DOWN } },
+	{ .svName { "CMD_SCROLL_CURSOR" }, .eCmd { CMD_SCROLL_CURSOR } },
+	{ .svName { "CMD_SCROLL_PAGEUP" }, .eCmd { CMD_SCROLL_PAGEUP } },
+	{ .svName { "CMD_SCROLL_PAGEDOWN" }, .eCmd { CMD_SCROLL_PAGEDOWN } }
+};
+
+struct CHexCtrl::KEYBIND { //Key bindings.
+	EHexCmd       eCmd { };
+	std::uint16_t u16Key { }; //Keyboard key.
+	bool          fCtrl { };
+	bool          fShift { };
+	bool          fAlt { };
 };
 
 enum class CHexCtrl::EClipboard : std::uint8_t {
-	COPY_HEX, COPY_HEXLE, COPY_HEXFMT, COPY_BASE64, COPY_CARR,
-	COPY_GREPHEX, COPY_PRNTSCRN, COPY_OFFSET, COPY_TEXT_CP,
-	PASTE_HEX, PASTE_TEXT_UTF16, PASTE_TEXT_CP
+	COPY_HEX, COPY_HEXLE, COPY_HEXFMT, COPY_BASE64, COPY_CARR, COPY_GREPHEX,
+	COPY_PRNTSCRN, COPY_OFFSET, COPY_TEXT_CP, PASTE_HEX, PASTE_TEXT_UTF16, PASTE_TEXT_CP
 };
 
 CHexCtrl::CHexCtrl() {
@@ -557,7 +650,7 @@ CHexCtrl::~CHexCtrl() {
 void CHexCtrl::ClearData() {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	m_stData = { };
+	m_Data = { };
 	m_fDataSet = false;
 	m_fLMousePressed = false;
 	m_fClickBelowEnd = false;
@@ -612,7 +705,7 @@ bool CHexCtrl::Create(const HEXCREATE& hc) {
 	}
 
 	if (hc.pColors != nullptr) {
-		m_stColors = *hc.pColors;
+		m_Colors = *hc.pColors;
 	}
 
 	m_hInstRes = hc.hInstRes != nullptr ? hc.hInstRes : ut::GetCurrModuleHinst();
@@ -625,8 +718,8 @@ bool CHexCtrl::Create(const HEXCREATE& hc) {
 	m_fHighlightModified = hc.fHighlightModified;
 
 	//Actual scroll sizes are set in the RecalcAll.
-	m_ScrollV.Create(m_Wnd, m_hInstRes, true, m_stColors.clrScrollBar, m_stColors.clrScrollThumb, m_stColors.clrScrollArrow);
-	m_ScrollH.Create(m_Wnd, m_hInstRes, false, m_stColors.clrScrollBar, m_stColors.clrScrollThumb, m_stColors.clrScrollArrow, &m_ScrollV);
+	m_ScrollV.Create(m_Wnd, m_hInstRes, true, m_Colors.clrScrollBar, m_Colors.clrScrollThumb, m_Colors.clrScrollArrow);
+	m_ScrollH.Create(m_Wnd, m_hInstRes, false, m_Colors.clrScrollBar, m_Colors.clrScrollThumb, m_Colors.clrScrollArrow, &m_ScrollV);
 
 	//Tooltips.
 	m_WndTT.Attach(::CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, TTS_ALWAYSTIP | TTS_NOPREFIX,
@@ -981,7 +1074,7 @@ auto CHexCtrl::GetActualWidth()const->int {
 auto CHexCtrl::GetBaseAddress()const->std::uint64_t {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 
-	return m_stData.u64BaseAddress;
+	return m_Data.u64BaseAddress;
 }
 
 auto CHexCtrl::GetBookmarks()->IHexBookmarks* {
@@ -994,7 +1087,7 @@ auto CHexCtrl::GetCacheSize()const->std::uint32_t {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return { }; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return { }; }
 
-	return m_stData.dwCacheSize;
+	return m_Data.dwCacheSize;
 }
 
 auto CHexCtrl::GetCapacity()const->std::uint32_t {
@@ -1025,7 +1118,7 @@ auto CHexCtrl::GetCodepage()const->int {
 auto CHexCtrl::GetColors()const->const HEXCOLORS& {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); }
 
-	return m_stColors;
+	return m_Colors;
 }
 
 auto CHexCtrl::GetData(HEXSPAN hss)const->SpanByte {
@@ -1036,12 +1129,12 @@ auto CHexCtrl::GetData(HEXSPAN hss)const->SpanByte {
 	if (!IsVirtualImpl()) {
 		const auto u64DataSize = GetDataSizeImpl();
 		if ((hss.ullOffset < u64DataSize) && (hss.ullSize <= u64DataSize - hss.ullOffset)) {
-			return { m_stData.spnData.data() + hss.ullOffset, static_cast<std::size_t>(hss.ullSize) };
+			return { m_Data.spnData.data() + hss.ullOffset, static_cast<std::size_t>(hss.ullSize) };
 		}
 	}
 	else {
 		assert(hss.ullSize <= GetCacheSize());
-		return m_stData.pHexVirtData->OnHexGetData(m_Wnd, hss);
+		return m_Data.pHexVirtData->OnHexGetData(m_Wnd, hss);
 	}
 
 	return { };
@@ -1430,18 +1523,18 @@ bool CHexCtrl::IsVirtual()const {
 auto CHexCtrl::MapFlatToVirtual(std::uint64_t u64OffsetFlat)const->std::optional<std::uint64_t> {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return std::nullopt; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return std::nullopt; }
-	if (u64OffsetFlat >= m_stData.spnData.size()) { return std::nullopt; }
+	if (u64OffsetFlat >= m_Data.spnData.size()) { return std::nullopt; }
 
 	if (IsVirtualImpl()) {
-		return m_stData.pHexVirtData->OnHexMapFlatToVirtual(m_Wnd, u64OffsetFlat);
+		return m_Data.pHexVirtData->OnHexMapFlatToVirtual(m_Wnd, u64OffsetFlat);
 	}
 
 	//Guard against uint64 overflow when base address + offset exceeds UINT64_MAX.
-	if (u64OffsetFlat > (std::numeric_limits<std::uint64_t>::max)() - m_stData.u64BaseAddress) {
+	if (u64OffsetFlat > (std::numeric_limits<std::uint64_t>::max)() - m_Data.u64BaseAddress) {
 		return std::nullopt;
 	}
 
-	return m_stData.u64BaseAddress + u64OffsetFlat;
+	return m_Data.u64BaseAddress + u64OffsetFlat;
 }
 
 auto CHexCtrl::MapVirtualToFlat(std::uint64_t u64OffsetVirt)const->std::optional<std::uint64_t> {
@@ -1449,16 +1542,16 @@ auto CHexCtrl::MapVirtualToFlat(std::uint64_t u64OffsetVirt)const->std::optional
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return std::nullopt; }
 
 	if (!IsVirtualImpl()) {
-		if (u64OffsetVirt < m_stData.u64BaseAddress) {
+		if (u64OffsetVirt < m_Data.u64BaseAddress) {
 			return std::nullopt;
 		}
 
-		const auto u64Flat = u64OffsetVirt - m_stData.u64BaseAddress;
-		return u64Flat < m_stData.spnData.size() ? std::optional<std::uint64_t> { u64Flat } : std::nullopt;
+		const auto u64Flat = u64OffsetVirt - m_Data.u64BaseAddress;
+		return u64Flat < m_Data.spnData.size() ? std::optional<std::uint64_t> { u64Flat } : std::nullopt;
 	}
 
-	const auto optFlat = m_stData.pHexVirtData->OnHexMapVirtualToFlat(m_Wnd, u64OffsetVirt);
-	if (optFlat && *optFlat >= m_stData.spnData.size()) {
+	const auto optFlat = m_Data.pHexVirtData->OnHexMapVirtualToFlat(m_Wnd, u64OffsetVirt);
+	if (optFlat && *optFlat >= m_Data.spnData.size()) {
 		return std::nullopt;
 	}
 
@@ -1570,7 +1663,7 @@ void CHexCtrl::SetBaseAddress(std::uint64_t u64BaseAddr) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
-	auto hd = m_stData;
+	auto hd = m_Data;
 	hd.u64BaseAddress = u64BaseAddr;
 	SetDataImpl(hd, false);
 }
@@ -1579,7 +1672,7 @@ void CHexCtrl::SetCacheSize(std::uint32_t u32Size) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
-	auto hd = m_stData;
+	auto hd = m_Data;
 	hd.dwCacheSize = u32Size;
 	SetDataImpl(hd, false);
 }
@@ -1620,7 +1713,7 @@ void CHexCtrl::SetCodepage(int iCodepage) {
 void CHexCtrl::SetColors(const HEXCOLORS& hc) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	m_stColors = hc;
+	m_Colors = hc;
 	CreatePens();
 	m_ScrollV.SetColors(hc.clrScrollBar, hc.clrScrollThumb, hc.clrScrollArrow);
 	m_ScrollH.SetColors(hc.clrScrollBar, hc.clrScrollThumb, hc.clrScrollArrow);
@@ -1736,7 +1829,7 @@ void CHexCtrl::SetMemoryData(SpanByte spnData) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
-	auto hd = m_stData;
+	auto hd = m_Data;
 	hd.spnData = spnData;
 	SetDataImpl(hd, true);
 }
@@ -1744,43 +1837,9 @@ void CHexCtrl::SetMemoryData(SpanByte spnData) {
 void CHexCtrl::SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 
-	const auto it = m_umapMenuItems.find(eItem);
-	if (it == m_umapMenuItems.end()) {
-		return;
-	}
-
-	const auto& item = it->second;
-	if (item.hMenuSub == nullptr) {
-		m_MenuMain.SetItemInfo(item.uMenuID, mii, true);
-	}
-	else {
-		//Returns parent HMENU and position within it, of the hMenuSubFind popup menu (submenu).
-		const auto lmbSubMenuPos = [](HMENU hMenu, HMENU hMenuSubFind) {
-			struct FINDITEM {
-				HMENU hMenuSub { };
-				int iPos { -1 };
-			};
-			const auto _lmbSubMenuPos = [](const auto& lmbSelf, HMENU hMenu, HMENU hMenuSubFind)->std::optional<FINDITEM> {
-				const auto menu = GDIUT::CMenu(hMenu);
-				for (auto i = 0; i < menu.GetItemsCount(); ++i) {
-					if (const auto menuSub = menu.GetSubMenu(i); menuSub.IsMenu()) {
-						if (menuSub == hMenuSubFind) {
-							return FINDITEM { menu, i };
-						}
-
-						if (const auto opt = lmbSelf(lmbSelf, menuSub, hMenuSubFind); opt) {
-							return opt;
-						}
-					}
-				}
-				return std::nullopt;
-				};
-			return _lmbSubMenuPos(_lmbSubMenuPos, hMenu, hMenuSubFind);
-			};
-
-		if (const auto opt = lmbSubMenuPos(m_MenuMain, item.hMenuSub); opt) {
-			GDIUT::CMenu(opt->hMenuSub).SetItemInfo(opt->iPos, mii, false);
-		}
+	if (const auto it = std::ranges::find_if(s_arrCommands, [eItem](const CMDENTRY& ce)noexcept {
+		return ce.u16MenuID != 0 && ce.eMenuItem == eItem; }); it != std::end(s_arrCommands)) {
+		m_MenuMain.SetItemInfo(it->u16MenuID, mii, true);
 	}
 }
 
@@ -1789,7 +1848,7 @@ void CHexCtrl::SetMutable(bool fMutable) {
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
 	m_History.BreakCoalescing();
-	auto hd = m_stData;
+	auto hd = m_Data;
 	hd.fMutable = fMutable;
 	SetDataImpl(hd, false);
 }
@@ -1829,7 +1888,7 @@ void CHexCtrl::SetResizable(bool fResizable) {
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
 	m_History.BreakCoalescing();
-	auto hd = m_stData;
+	auto hd = m_Data;
 	hd.fResizable = fResizable;
 	SetDataImpl(hd, false);
 }
@@ -1859,7 +1918,7 @@ void CHexCtrl::SetVirtualColors(IHexVirtColors* pHexVirtColors) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
-	auto hd = m_stData;
+	auto hd = m_Data;
 	hd.pHexVirtColors = pHexVirtColors;
 	SetDataImpl(hd, false);
 }
@@ -1868,11 +1927,11 @@ void CHexCtrl::SetVirtualData(IHexVirtData* pHexVirtData) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
-	if (m_stData.pHexVirtData == pHexVirtData) {
+	if (m_Data.pHexVirtData == pHexVirtData) {
 		return;
 	}
 
-	auto hd = m_stData;
+	auto hd = m_Data;
 	hd.pHexVirtData = pHexVirtData;
 	SetDataImpl(hd, false);
 }
@@ -1911,7 +1970,7 @@ void CHexCtrl::AddHexSpaces(std::wstring& wstr, std::uint32_t u32Chunk)const {
 
 void CHexCtrl::ApplyNewDataSize(std::uint64_t u64NewSize) {
 	//Update non-owning span size while preserving nullptr data pointer in virtual mode.
-	m_stData.spnData = { m_stData.spnData.data(), static_cast<std::size_t>(u64NewSize) };
+	m_Data.spnData = { m_Data.spnData.data(), static_cast<std::size_t>(u64NewSize) };
 
 	if (u64NewSize == 0) {
 		m_fDataSet = IsResizableImpl();
@@ -2904,107 +2963,45 @@ void CHexCtrl::CreateMenu() {
 		}
 	}
 
-	//Returns parent HMENU for the given menu item ID.
-	const auto lmbHMENUFromID = [](HMENU hMenu, UINT uMenuID)->HMENU {
-		const auto _lmbHMENUFromID = [](const auto& lmbSelf, HMENU hMenu, UINT uMenuID)->HMENU {
-			const auto menu = GDIUT::CMenu(hMenu);
-			for (auto i = 0; i < menu.GetItemsCount(); ++i) {
-				if (menu.GetItemID(i) == uMenuID) {
-					return hMenu;
-				}
-
-				if (const auto menuSub = menu.GetSubMenu(i); menuSub.IsMenu()) {
-					if (const auto hMenuParent = lmbSelf(lmbSelf, menuSub, uMenuID); hMenuParent != nullptr) {
-						return hMenuParent;
+	//Assign IDs to POPUP menus manually at runtime, as it's impossible via Windows resources (.rc).
+	const auto lmbSetPopupID = [](auto&& self, HMENU hMenu, UINT uChildID, UINT uPopupID)->bool {
+		const auto menu = GDIUT::CMenu(hMenu);
+		for (auto iItem = 0; iItem < menu.GetItemsCount(); ++iItem) {
+			if (const auto menuSub = menu.GetSubMenu(iItem); menuSub.IsMenu()) {
+				for (auto iSubitem = 0; iSubitem < menuSub.GetItemsCount(); ++iSubitem) {
+					if (menuSub.GetItemID(iSubitem) == uChildID) {
+						MENUITEMINFOW mii { .cbSize { sizeof(MENUITEMINFOW) }, .fMask { MIIM_ID }, .wID { uPopupID } };
+						::SetMenuItemInfoW(hMenu, iItem, TRUE, &mii);
+						return true;
 					}
 				}
+				if (self(self, menuSub, uChildID, uPopupID)) {
+					return true;
+				}
 			}
-			return nullptr;
-			};
-
-		return _lmbHMENUFromID(_lmbHMENUFromID, hMenu, uMenuID);
+		}
+		return false;
 		};
 
-	using enum EHexMenuItem;
-	std::unordered_map<EHexMenuItem, MENUITEM> umapMenuItems {
-		{ IDM_SEARCH_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_SEARCH_SEARCH) } } },
-		{ IDM_SEARCH_SEARCH, { .uMenuID { IDM_HEXCTRL_SEARCH_SEARCH } } },
-		{ IDM_SEARCH_NEXT, { .uMenuID { IDM_HEXCTRL_SEARCH_NEXT } } },
-		{ IDM_SEARCH_PREV, { .uMenuID { IDM_HEXCTRL_SEARCH_PREV } } },
-		{ IDM_GROUPDATA_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_GROUPDATA_1BYTE) } } },
-		{ IDM_GROUPDATA_1BYTE, { .uMenuID { IDM_HEXCTRL_GROUPDATA_1BYTE } } },
-		{ IDM_GROUPDATA_2BYTE, { .uMenuID { IDM_HEXCTRL_GROUPDATA_2BYTE } } },
-		{ IDM_GROUPDATA_4BYTE, { .uMenuID { IDM_HEXCTRL_GROUPDATA_4BYTE } } },
-		{ IDM_GROUPDATA_8BYTE, { .uMenuID { IDM_HEXCTRL_GROUPDATA_8BYTE } } },
-		{ IDM_GROUPDATA_INC, { .uMenuID { IDM_HEXCTRL_GROUPDATA_INC } } },
-		{ IDM_GROUPDATA_DEC, { .uMenuID { IDM_HEXCTRL_GROUPDATA_DEC } } },
-		{ IDM_NAV_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_NAV_GOTO) } } },
-		{ IDM_NAV_GOTO, { .uMenuID { IDM_HEXCTRL_NAV_GOTO } } },
-		{ IDM_NAV_REPFWD, { .uMenuID { IDM_HEXCTRL_NAV_REPFWD } } },
-		{ IDM_NAV_REPBKW, { .uMenuID { IDM_HEXCTRL_NAV_REPBKW } } },
-		{ IDM_NAV_DATABEG, { .uMenuID { IDM_HEXCTRL_NAV_DATABEG } } },
-		{ IDM_NAV_DATAEND, { .uMenuID { IDM_HEXCTRL_NAV_DATAEND } } },
-		{ IDM_NAV_PAGEBEG, { .uMenuID { IDM_HEXCTRL_NAV_PAGEBEG } } },
-		{ IDM_NAV_PAGEEND, { .uMenuID { IDM_HEXCTRL_NAV_PAGEEND } } },
-		{ IDM_NAV_LINEBEG, { .uMenuID { IDM_HEXCTRL_NAV_LINEBEG } } },
-		{ IDM_NAV_LINEEND, { .uMenuID { IDM_HEXCTRL_NAV_LINEEND } } },
-		{ IDM_BKM_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_BKM_ADD) } } },
-		{ IDM_BKM_ADD, { .uMenuID { IDM_HEXCTRL_BKM_ADD } } },
-		{ IDM_BKM_REMOVE, { .uMenuID { IDM_HEXCTRL_BKM_REMOVE } } },
-		{ IDM_BKM_GONEXT, { .uMenuID { IDM_HEXCTRL_BKM_GONEXT } } },
-		{ IDM_BKM_GOPREV, { .uMenuID { IDM_HEXCTRL_BKM_GOPREV } } },
-		{ IDM_BKM_REMOVEALL, { .uMenuID { IDM_HEXCTRL_BKM_REMOVEALL } } },
-		{ IDM_BKM_BKMMGR, { .uMenuID { IDM_HEXCTRL_BKM_BKMMGR } } },
-		{ IDM_CLPBRD_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_CLPBRD_COPYHEX) } } },
-		{ IDM_CLPBRD_COPYHEX, { .uMenuID { IDM_HEXCTRL_CLPBRD_COPYHEX } } },
-		{ IDM_CLPBRD_COPYHEXLE, { .uMenuID { IDM_HEXCTRL_CLPBRD_COPYHEXLE } } },
-		{ IDM_CLPBRD_COPYHEXFMT, { .uMenuID { IDM_HEXCTRL_CLPBRD_COPYHEXFMT } } },
-		{ IDM_CLPBRD_COPYTEXTCP, { .uMenuID { IDM_HEXCTRL_CLPBRD_COPYTEXTCP } } },
-		{ IDM_CLPBRD_COPYBASE64, { .uMenuID { IDM_HEXCTRL_CLPBRD_COPYBASE64 } } },
-		{ IDM_CLPBRD_COPYCARR, { .uMenuID { IDM_HEXCTRL_CLPBRD_COPYCARR } } },
-		{ IDM_CLPBRD_COPYGREPHEX, { .uMenuID { IDM_HEXCTRL_CLPBRD_COPYGREPHEX } } },
-		{ IDM_CLPBRD_COPYPRNTSCRN, { .uMenuID { IDM_HEXCTRL_CLPBRD_COPYPRNTSCRN } } },
-		{ IDM_CLPBRD_COPYCAROFF, { .uMenuID { IDM_HEXCTRL_CLPBRD_COPYCAROFF } } },
-		{ IDM_CLPBRD_PASTEHEX, { .uMenuID { IDM_HEXCTRL_CLPBRD_PASTEHEX } } },
-		{ IDM_CLPBRD_PASTEUTF16, { .uMenuID { IDM_HEXCTRL_CLPBRD_PASTEUTF16 } } },
-		{ IDM_CLPBRD_PASTETEXTCP, { .uMenuID { IDM_HEXCTRL_CLPBRD_PASTETEXTCP } } },
-		{ IDM_MODIFY_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_MODIFY_OPERS) } } },
-		{ IDM_MODIFY_OPERS, { .uMenuID { IDM_HEXCTRL_MODIFY_OPERS } } },
-		{ IDM_MODIFY_FILLZEROS, { .uMenuID { IDM_HEXCTRL_MODIFY_FILLZEROS } } },
-		{ IDM_MODIFY_FILLDATA, { .uMenuID { IDM_HEXCTRL_MODIFY_FILLDATA } } },
-		{ IDM_MODIFY_UNDO, { .uMenuID { IDM_HEXCTRL_MODIFY_UNDO } } },
-		{ IDM_MODIFY_REDO, { .uMenuID { IDM_HEXCTRL_MODIFY_REDO } } },
-		{ IDM_SEL_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_SEL_MARKSTARTEND) } } },
-		{ IDM_SEL_MARKSTARTEND, { .uMenuID { IDM_HEXCTRL_SEL_MARKSTARTEND } } },
-		{ IDM_SEL_SELALL, { .uMenuID { IDM_HEXCTRL_SEL_ALL } } },
-		{ IDM_TEMPL_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_TEMPL_APPLYCURR) } } },
-		{ IDM_TEMPL_APPLYCURR, { .uMenuID { IDM_HEXCTRL_TEMPL_APPLYCURR } } },
-		{ IDM_TEMPL_DISAPPLY, { .uMenuID { IDM_HEXCTRL_TEMPL_DISAPPLY } } },
-		{ IDM_TEMPL_DISAPPLYALL, { .uMenuID { IDM_HEXCTRL_TEMPL_DISAPPLYALL } } },
-		{ IDM_TEMPL_TEMPLMGR, { .uMenuID { IDM_HEXCTRL_TEMPL_TEMPLMGR } } },
-		{ IDM_DATAVIEW_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_DATAINTERP) } } },
-		{ IDM_DATAVIEW_DATAINTERP, { .uMenuID { IDM_HEXCTRL_DATAINTERP } } },
-		{ IDM_DATAVIEW_TEXTCP, { .uMenuID { IDM_HEXCTRL_TEXTCODEPAGE } } },
-		{ IDM_APPEAR_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_APPEAR_CHOOSEFONT) } } },
-		{ IDM_APPEAR_CHOOSEFONT, { .uMenuID { IDM_HEXCTRL_APPEAR_CHOOSEFONT } } },
-		{ IDM_APPEAR_INCFONT, { .uMenuID { IDM_HEXCTRL_APPEAR_INCFONT } } },
-		{ IDM_APPEAR_DECFONT, { .uMenuID { IDM_HEXCTRL_APPEAR_DECFONT } } },
-		{ IDM_APPEAR_INCCAPAC, { .uMenuID { IDM_HEXCTRL_APPEAR_INCCAPAC } } },
-		{ IDM_APPEAR_DECCAPAC, { .uMenuID { IDM_HEXCTRL_APPEAR_DECCAPAC } } },
-		{ IDM_APPEAR_AUTOFITCAPAC, { .uMenuID { IDM_HEXCTRL_APPEAR_AUTOFITCAPAC } } },
-		{ IDM_APPEAR_HGLMODIFIED, { .uMenuID { IDM_HEXCTRL_APPEAR_HGLMODIFIED } } },
-		{ IDM_OTHER_POPUP, { .hMenuSub { lmbHMENUFromID(m_MenuMain, IDM_HEXCTRL_OTHER_PRINT) } } },
-		{ IDM_OTHER_PRINT, { .uMenuID { IDM_HEXCTRL_OTHER_PRINT } } },
-		{ IDM_OTHER_ABOUT, { .uMenuID { IDM_HEXCTRL_OTHER_ABOUT } } }
-	};
-	m_umapMenuItems = std::move(umapMenuItems);
+	//All POPUP IDs of the main menu, with one of its submenu ID to find HMENU from it.
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_SEARCH_SEARCH, IDM_HEXCTRL_SEARCH_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_GROUPDATA_1BYTE, IDM_HEXCTRL_GROUPDATA_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_NAV_GOTO, IDM_HEXCTRL_NAV_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_BKM_ADD, IDM_HEXCTRL_BKM_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_CLPBRD_COPYHEX, IDM_HEXCTRL_CLPBRD_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_MODIFY_OPERS, IDM_HEXCTRL_MODIFY_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_SEL_MARKSTARTEND, IDM_HEXCTRL_SEL_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_TEMPL_APPLYCURR, IDM_HEXCTRL_TEMPL_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_DATAVIEW_DATAINTERP, IDM_HEXCTRL_DATAVIEW_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_APPEAR_CHOOSEFONT, IDM_HEXCTRL_APPEAR_POPUP);
+	lmbSetPopupID(lmbSetPopupID, m_MenuMain, IDM_HEXCTRL_OTHER_PRINT, IDM_HEXCTRL_OTHER_POPUP);
 }
 
 void CHexCtrl::CreatePens() {
 	::DeleteObject(m_hPenLinesMain);
 	::DeleteObject(m_hPenLinesTempl);
-	m_hPenLinesMain = ::CreatePen(PS_SOLID, 1, m_stColors.clrLinesMain);
-	m_hPenLinesTempl = ::CreatePen(PS_SOLID, 1, m_stColors.clrLinesTempl);
+	m_hPenLinesMain = ::CreatePen(PS_SOLID, 1, m_Colors.clrLinesMain);
+	m_hPenLinesTempl = ::CreatePen(PS_SOLID, 1, m_Colors.clrLinesTempl);
 }
 
 auto CHexCtrl::CreateTextAreaString()const->std::wstring {
@@ -3033,7 +3030,7 @@ bool CHexCtrl::DeleteDataImpl(HEXSPAN hs, bool fRecordUndo) {
 		m_History.RecordUndoDelete({ &hs, 1 });
 	}
 
-	const auto optNewSize = m_stData.pHexVirtData->OnHexDeleteData(m_Wnd, hs);
+	const auto optNewSize = m_Data.pHexVirtData->OnHexDeleteData(m_Wnd, hs);
 	if (!optNewSize) {
 		if (fRecordUndo) {
 			m_History.RollbackLastDelete(0);
@@ -3106,10 +3103,10 @@ void CHexCtrl::DrawWindow(HDC hDC)const {
 	GDIUT::CRect rcHex(iSecondVertX, s_iFirstHorzLinePx, iThirdVertX, m_iThirdHorzLinePx);
 	GDIUT::CRect rcText(iThirdVertX, s_iFirstHorzLinePx, iFourthVertX, m_iThirdHorzLinePx);
 	GDIUT::CDC dc(hDC);
-	dc.FillSolidRect(rcClient, m_stColors.clrBk);       //Client area bk.
-	dc.FillSolidRect(rcOffset, m_stColors.clrBkOffset); //Offset area bk.
-	dc.FillSolidRect(rcHex, m_stColors.clrBkHex);       //Hex area bk.
-	dc.FillSolidRect(rcText, m_stColors.clrBkText);     //Text area bk.
+	dc.FillSolidRect(rcClient, m_Colors.clrBk);       //Client area bk.
+	dc.FillSolidRect(rcOffset, m_Colors.clrBkOffset); //Offset area bk.
+	dc.FillSolidRect(rcHex, m_Colors.clrBkHex);       //Hex area bk.
+	dc.FillSolidRect(rcText, m_Colors.clrBkText);     //Text area bk.
 	dc.SelectObject(m_hPenLinesMain);
 
 	//First horizontal line.
@@ -3148,18 +3145,18 @@ void CHexCtrl::DrawWindow(HDC hDC)const {
 	GDIUT::CRect rcCaptionOffset(iFirstVertX, s_iFirstHorzLinePx, iSecondVertX,
 		m_iSecondHorzLinePx);
 	dc.SelectObject(m_hFntMain);
-	dc.SetTextColor(m_stColors.clrFontCaption);
-	dc.SetBkColor(m_stColors.clrBkOffset);
+	dc.SetTextColor(m_Colors.clrFontCaption);
+	dc.SetBkColor(m_Colors.clrBkOffset);
 	dc.DrawTextW(L"Offset", rcCaptionOffset, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
 	//Capacity numbers.
 	const auto wstrCapacity = CreateCapacityString();
-	dc.SetBkColor(m_stColors.clrBkHex);
+	dc.SetBkColor(m_Colors.clrBkHex);
 	::ExtTextOutW(dc, m_iIndentFirstHexChunkXPx - iScrollH, s_iFirstHorzLinePx + m_iIndentCapTextYPx, 0, nullptr,
 		wstrCapacity.data(), static_cast<UINT>(wstrCapacity.size()), GetCharsWidthArray());
 
 	//Text area caption.
-	dc.SetBkColor(m_stColors.clrBkText);
+	dc.SetBkColor(m_Colors.clrBkText);
 	auto rcCaptionText = GetRectTextCaption();
 	dc.DrawTextW(CreateTextAreaString(), rcCaptionText, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
@@ -3182,11 +3179,11 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 
 	GDIUT::CDC dc(hDC);
 	if (rcInfoBar.right > rcInfoBar.left) {
-		dc.FillSolidRect(rcInfoBar, m_stColors.clrBkInfoBar); //Info bar rect.
+		dc.FillSolidRect(rcInfoBar, m_Colors.clrBkInfoBar); //Info bar rect.
 	}
 	const auto fntOld = dc.SelectObject(m_hFntInfoBar);
 	const auto penOld = dc.SelectObject(m_hPenLinesMain);
-	dc.SetBkColor(m_stColors.clrBkInfoBar);
+	dc.SetBkColor(m_Colors.clrBkInfoBar);
 
 	//Fill full height [m_iThirdHorzLinePx .. m_iFourthHorzLinePx + 1] past the fourth vertical line
 	//so there are no 1px gaps at the top or bottom where DrawWindow's border lines stop.
@@ -3195,7 +3192,7 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 		if (iClampedRight > rcInfoBar.right) {
 			GDIUT::CRect rcExt((std::max)(rcInfoBar.left, rcInfoBar.right), m_iThirdHorzLinePx,
 				iClampedRight, m_iFourthHorzLinePx + 1);
-			dc.FillSolidRect(rcExt, m_stColors.clrBkInfoBar);
+			dc.FillSolidRect(rcExt, m_Colors.clrBkInfoBar);
 			dc.MoveTo(rcExt.left, m_iThirdHorzLinePx);
 			dc.LineTo(rcExt.right, m_iThirdHorzLinePx);
 			dc.MoveTo(rcExt.left, m_iFourthHorzLinePx);
@@ -3216,12 +3213,12 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 
 		const auto iPrevLeft = rcInfoBarText.left;
 		if (!wsvParam.empty()) {
-			dc.SetTextColor(m_stColors.clrFontInfoParam);
+			dc.SetTextColor(m_Colors.clrFontInfoParam);
 			dc.DrawTextW(wsvParam, &rcInfoBarText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 			rcInfoBarText.left += iParamWidth;
 		}
 		if (!wsvData.empty() && rcInfoBarText.left < rcInfoBarText.right) {
-			dc.SetTextColor(m_stColors.clrFontInfoData);
+			dc.SetTextColor(m_Colors.clrFontInfoData);
 			dc.DrawTextW(wsvData, &rcInfoBarText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 			rcInfoBarText.left += iDataWidth;
 		}
@@ -3307,7 +3304,7 @@ void CHexCtrl::DrawInfoBar(HDC hDC)const {
 			lmbExtendBk(iEndX);
 			dc.MoveTo(iStartX, rcInfoBar.top);
 			dc.LineTo(iStartX, rcInfoBar.bottom);
-			dc.SetTextColor(m_stColors.clrFontInfoParam);
+			dc.SetTextColor(m_Colors.clrFontInfoParam);
 			RECT rcDS { iStartX, rcInfoBar.top, iEndX, rcInfoBar.bottom };
 			dc.DrawTextW(wstrInfoBarDS, &rcDS, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 		}
@@ -3337,8 +3334,8 @@ void CHexCtrl::DrawOffsets(HDC hDC, std::uint64_t u64StartLine, int iLines)const
 
 		//Drawing offset with bk color depending on the selection range.
 		const bool fSelected = m_Selection.HitTestRange({ u64LineOffset, dwCapacity });
-		const auto clrBk = fSelected ? m_stColors.clrBkSel : m_stColors.clrBkOffset;
-		const auto clrText = fSelected ? m_stColors.clrFontSel : m_stColors.clrFontOffset;
+		const auto clrBk = fSelected ? m_Colors.clrBkSel : m_Colors.clrBkOffset;
+		const auto clrText = fSelected ? m_Colors.clrFontSel : m_Colors.clrFontOffset;
 
 		if (clrBk != clrBkLast) {
 			dc.SetBkColor(clrBk);
@@ -3393,7 +3390,7 @@ void CHexCtrl::DrawHexText(HDC hDC, std::uint64_t u64StartLine, int iLines, std:
 		bool fRecalcPosition { true };
 		const auto iPosToPrintY = m_iStartWorkAreaYPx + (m_sizeFontMain.cy * itLine);
 		HEXCOLOR clrHexPrev; //Previous hex chunk color.
-		HEXCOLOR clrTextPrev { .clrBk { m_stColors.clrBkText }, .clrText { m_stColors.clrFontText } }; //Previous text area color.
+		HEXCOLOR clrTextPrev { .clrBk { m_Colors.clrBkText }, .clrText { m_Colors.clrFontText } }; //Previous text area color.
 
 		const auto lmbDraw = [&]() {
 			if (wstrHex.empty()) {
@@ -3413,11 +3410,11 @@ void CHexCtrl::DrawHexText(HDC hDC, std::uint64_t u64StartLine, int iLines, std:
 		//Main loop for printing Hex chunks and Text chars.
 		for (auto itChunk { 0U }; itChunk < dwCapacity && uzIndexToPrint < wsvText.size(); ++itChunk, ++uzIndexToPrint) {
 			const auto u64OffsetCurr = u64StartOffset + uzIndexToPrint;
-			HEXCOLOR clrMain { .clrBk { m_stColors.clrBkHex }, .clrText { m_stColors.clrFontHex } };
-			HEXCOLOR clrTextCurr { .clrBk { m_stColors.clrBkText }, .clrText { m_stColors.clrFontText } };
+			HEXCOLOR clrMain { .clrBk { m_Colors.clrBkHex }, .clrText { m_Colors.clrFontHex } };
+			HEXCOLOR clrTextCurr { .clrBk { m_Colors.clrBkText }, .clrText { m_Colors.clrFontText } };
 
-			if (m_stData.pHexVirtColors != nullptr) {
-				if (const auto optClr = m_stData.pHexVirtColors->OnHexGetColor(m_Wnd, u64OffsetCurr); optClr) {
+			if (m_Data.pHexVirtColors != nullptr) {
+				if (const auto optClr = m_Data.pHexVirtColors->OnHexGetColor(m_Wnd, u64OffsetCurr); optClr) {
 					if (optClr->clrBk != CLR_INVALID) {
 						clrMain.clrBk = clrTextCurr.clrBk = optClr->clrBk;
 					}
@@ -3427,12 +3424,12 @@ void CHexCtrl::DrawHexText(HDC hDC, std::uint64_t u64StartLine, int iLines, std:
 				}
 			}
 
-			if (m_fHighlightModified && m_History.HitTest(u64OffsetCurr)) {
-				if (m_stColors.clrBkModified != CLR_INVALID) {
-					clrMain.clrBk = clrTextCurr.clrBk = m_stColors.clrBkModified;
+			if (IsHighlightModified() && m_History.HitTest(u64OffsetCurr)) {
+				if (m_Colors.clrBkModified != CLR_INVALID) {
+					clrMain.clrBk = clrTextCurr.clrBk = m_Colors.clrBkModified;
 				}
-				if (m_stColors.clrFontModified != CLR_INVALID) {
-					clrMain.clrText = clrTextCurr.clrText = m_stColors.clrFontModified;
+				if (m_Colors.clrFontModified != CLR_INVALID) {
+					clrMain.clrText = clrTextCurr.clrText = m_Colors.clrFontModified;
 				}
 			}
 
@@ -3469,7 +3466,7 @@ void CHexCtrl::DrawTemplates(HDC hDC, std::uint64_t u64StartLine, int iLines, st
 	const auto u64StartOffset = u64StartLine * dwCapacity;
 	const auto rcTextClip = GetRectTextClipArea();
 	std::size_t uzIndexToPrint { };
-	PCHEXTEMPLFIELD pFieldPrev { };
+	PCTEMPLATEFIELD pFieldPrev { };
 	COLORREF clrBkLast { CLR_INVALID };
 	COLORREF clrTextLast { CLR_INVALID };
 	std::wstring wstrHex;
@@ -3495,13 +3492,13 @@ void CHexCtrl::DrawTemplates(HDC hDC, std::uint64_t u64StartLine, int iLines, st
 				return;
 
 			assert(pFieldPrev != nullptr);
-			if (pFieldPrev->stClr.clrText != clrTextLast) {
-				dc.SetTextColor(pFieldPrev->stClr.clrText);
-				clrTextLast = pFieldPrev->stClr.clrText;
+			if (pFieldPrev->clr.clrText != clrTextLast) {
+				dc.SetTextColor(pFieldPrev->clr.clrText);
+				clrTextLast = pFieldPrev->clr.clrText;
 			}
-			if (pFieldPrev->stClr.clrBk != clrBkLast) {
-				dc.SetBkColor(pFieldPrev->stClr.clrBk);
-				clrBkLast = pFieldPrev->stClr.clrBk;
+			if (pFieldPrev->clr.clrBk != clrBkLast) {
+				dc.SetBkColor(pFieldPrev->clr.clrBk);
+				clrBkLast = pFieldPrev->clr.clrBk;
 			}
 
 			const auto uHexLen = static_cast<UINT>(wstrHex.size());
@@ -3710,8 +3707,8 @@ void CHexCtrl::DrawSelection(HDC hDC, std::uint64_t u64StartLine, int iLines, st
 
 	GDIUT::CDC dc(hDC);
 	dc.SelectObject(m_hFntMain);
-	dc.SetTextColor(m_stColors.clrFontSel);
-	dc.SetBkColor(m_stColors.clrBkSel);
+	dc.SetTextColor(m_Colors.clrFontSel);
+	dc.SetBkColor(m_Colors.clrBkSel);
 
 	for (auto itLine = 0; itLine < iLines; ++itLine) {
 		wstrHex.clear();
@@ -3780,8 +3777,8 @@ void CHexCtrl::DrawSelHighlight(HDC hDC, std::uint64_t u64StartLine, int iLines,
 	//Colors are the inverted selection colors.
 	GDIUT::CDC dc(hDC);
 	dc.SelectObject(m_hFntMain);
-	dc.SetTextColor(m_stColors.clrBkSel);
-	dc.SetBkColor(m_stColors.clrFontSel);
+	dc.SetTextColor(m_Colors.clrBkSel);
+	dc.SetBkColor(m_Colors.clrFontSel);
 
 	for (auto itLine = 0; itLine < iLines; ++itLine) {
 		wstrHex.clear();
@@ -3856,7 +3853,7 @@ void CHexCtrl::DrawCaret(HDC hDC, std::uint64_t u64StartLine, int iLines, std::w
 	const auto iCaretTextPosX = CalcTextAreaPosX(u64CaretPos);
 	const auto iCaretLine = static_cast<int>((u64CaretPos / dwCapacity) - u64StartLine);
 	const auto iCaretClientPosY = m_iStartWorkAreaYPx + (iCaretLine * m_sizeFontMain.cy);
-	const auto clrBkCaret = m_Selection.HitTest(u64CaretPos) ? m_stColors.clrBkCaretSel : m_stColors.clrBkCaret;
+	const auto clrBkCaret = m_Selection.HitTest(u64CaretPos) ? m_Colors.clrBkCaretSel : m_Colors.clrBkCaret;
 	const auto rcTextClip = GetRectTextClipArea();
 	GDIUT::CDC dc(hDC);
 
@@ -3883,7 +3880,7 @@ void CHexCtrl::DrawCaret(HDC hDC, std::uint64_t u64StartLine, int iLines, std::w
 	const GDIUT::CRect rcRunClip(std::max<LONG>(rcTextClip.left, iCaretTextPosX), iCaretClientPosY,
 		std::min<LONG>(rcTextClip.right, iCaretTextPosX + iCharWidthExtras), iCaretClientPosY + m_sizeFontMain.cy);
 	dc.SelectObject(m_hFntMain);
-	dc.SetTextColor(m_stColors.clrFontCaret);
+	dc.SetTextColor(m_Colors.clrFontCaret);
 	dc.SetBkColor(clrBkCaret);
 	::ExtTextOutW(dc, iCaretHexPosX, iCaretClientPosY, 0, nullptr, &wchCaretHex, 1, pCharsWidth); //Hex caret printing.
 	::ExtTextOutW(dc, iCaretTextPosX, iCaretClientPosY, ETO_OPAQUE | ETO_CLIPPED, &rcRunClip, &wsvText[uzIndexToPrint], 1, pCharsWidth); //Text caret printing.
@@ -3918,8 +3915,8 @@ void CHexCtrl::DrawDataInterp(HDC hDC, std::uint64_t u64StartLine, int iLines, s
 
 	GDIUT::CDC dc(hDC);
 	dc.SelectObject(m_hFntMain);
-	dc.SetTextColor(m_stColors.clrFontDataInterp);
-	dc.SetBkColor(m_stColors.clrBkDataInterp);
+	dc.SetTextColor(m_Colors.clrFontDataInterp);
+	dc.SetBkColor(m_Colors.clrBkDataInterp);
 
 	for (auto itLine = 0; itLine < iLines; ++itLine) {
 		wstrHex.clear();
@@ -4050,9 +4047,9 @@ auto CHexCtrl::GetCharWidthNative()const->int {
 	return m_sizeFontMain.cx;
 }
 
-auto CHexCtrl::GetCommandFromKey(UINT uKey, bool fCtrl, bool fShift, bool fAlt)const->std::optional<EHexCmd> {
+auto CHexCtrl::GetCommandFromKey(std::uint16_t u16Key, bool fCtrl, bool fShift, bool fAlt)const->std::optional<EHexCmd> {
 	if (const auto it = std::find_if(m_vecKeyBind.begin(), m_vecKeyBind.end(), [=](const KEYBIND& kb) {
-		return kb.fCtrl == fCtrl && kb.fShift == fShift && kb.fAlt == fAlt && kb.uKey == uKey; });
+		return kb.fCtrl == fCtrl && kb.fShift == fShift && kb.fAlt == fAlt && kb.u16Key == u16Key; });
 		it != m_vecKeyBind.end()) {
 		return it->eCmd;
 	}
@@ -4060,9 +4057,13 @@ auto CHexCtrl::GetCommandFromKey(UINT uKey, bool fCtrl, bool fShift, bool fAlt)c
 	return std::nullopt;
 }
 
-auto CHexCtrl::GetCommandFromMenu(WORD wMenuID)const->std::optional<EHexCmd> {
-	if (const auto it = std::find_if(m_vecKeyBind.begin(), m_vecKeyBind.end(), [=](const KEYBIND& kb) {
-		return kb.wMenuID == wMenuID; }); it != m_vecKeyBind.end()) {
+auto CHexCtrl::GetCommandFromMenu(std::uint16_t u16MenuID)const->std::optional<EHexCmd> {
+	if (u16MenuID == 0) {
+		return std::nullopt;
+	}
+
+	if (const auto it = std::ranges::find_if(s_arrCommands, [u16MenuID](const CMDENTRY& ce)noexcept {
+		return !ce.svName.empty() && ce.u16MenuID == u16MenuID; }); it != std::end(s_arrCommands)) {
 		return it->eCmd;
 	}
 
@@ -4070,7 +4071,7 @@ auto CHexCtrl::GetCommandFromMenu(WORD wMenuID)const->std::optional<EHexCmd> {
 }
 
 auto CHexCtrl::GetDataSizeImpl()const->std::uint64_t {
-	return m_stData.spnData.size();
+	return m_Data.spnData.size();
 }
 
 auto CHexCtrl::GetDigitsOffset()const->std::uint32_t {
@@ -4292,7 +4293,7 @@ bool CHexCtrl::InsertDataImpl(std::uint64_t u64Offset, SpanCByte spnData, bool f
 		return false;
 	}
 
-	const auto optNewSize = m_stData.pHexVirtData->OnHexInsertData(m_Wnd, u64Offset, spnData);
+	const auto optNewSize = m_Data.pHexVirtData->OnHexInsertData(m_Wnd, u64Offset, spnData);
 	if (!optNewSize) {
 		return false;
 	}
@@ -4341,7 +4342,7 @@ bool CHexCtrl::IsInsertModeImpl()const {
 }
 
 bool CHexCtrl::IsMutableImpl()const {
-	return m_stData.fMutable;
+	return m_Data.fMutable;
 }
 
 bool CHexCtrl::IsOffsetAsHexImpl()const {
@@ -4355,7 +4356,7 @@ bool CHexCtrl::IsPageVisible()const {
 }
 
 bool CHexCtrl::IsResizableImpl()const {
-	return IsDataSetImpl() && IsMutableImpl() && IsVirtualImpl() && m_stData.fResizable;
+	return IsDataSetImpl() && IsMutableImpl() && IsVirtualImpl() && m_Data.fResizable;
 }
 
 bool CHexCtrl::IsScrollCursor()const {
@@ -4363,7 +4364,7 @@ bool CHexCtrl::IsScrollCursor()const {
 }
 
 bool CHexCtrl::IsVirtualImpl()const {
-	return m_stData.pHexVirtData != nullptr;
+	return m_Data.pHexVirtData != nullptr;
 }
 
 void CHexCtrl::ModifyBlockAndRemainders(const HEXMODIFY& hm, const auto& FuncBlockWorker, SpanCByte spnBlockOper,
@@ -4766,7 +4767,7 @@ void CHexCtrl::NotifyVirtualSetData(SpanCByte spnData, const HEXSPAN& hs)const {
 	if (!IsVirtualImpl())
 		return;
 
-	m_stData.pHexVirtData->OnHexSetData(m_Wnd, hs, spnData);
+	m_Data.pHexVirtData->OnHexSetData(m_Wnd, hs, spnData);
 }
 
 auto CHexCtrl::OffsetToWstr(std::uint64_t u64Offset)const->std::wstring {
@@ -5077,13 +5078,13 @@ void CHexCtrl::RecalcLayout() {
 }
 
 void CHexCtrl::RecalcOffsetDigits() {
-	if (!IsDataSetImpl() || m_stData.spnData.empty()) {
+	if (!IsDataSetImpl() || m_Data.spnData.empty()) {
 		m_u32DigitsOffsetDec = 10UL;
 		m_u32DigitsOffsetHex = 8UL;
 		return;
 	}
 
-	const auto u64LastFlat = m_stData.spnData.size() - 1;
+	const auto u64LastFlat = m_Data.spnData.size() - 1;
 	const auto u64MaxAddr = MapFlatToVirtual(u64LastFlat).value_or(u64LastFlat);
 
 	if (u64MaxAddr <= 0xFFFFFFFFUL) {
@@ -5509,129 +5510,46 @@ void CHexCtrl::SetCodepageImpl(int iCodepage, bool fRedraw, bool fNotify) {
 }
 
 bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
-	using enum EHexCmd;
-	//Mapping between stringified EHexCmd::* and its value-menuID pairs.
-	const std::unordered_map<std::string_view, std::pair<EHexCmd, std::uint32_t>> umapCmdMenu {
-		{ "CMD_SEARCH_DLG", { CMD_SEARCH_DLG, IDM_HEXCTRL_SEARCH_SEARCH } },
-		{ "CMD_SEARCH_NEXT", { CMD_SEARCH_NEXT, IDM_HEXCTRL_SEARCH_NEXT } },
-		{ "CMD_SEARCH_PREV", { CMD_SEARCH_PREV, IDM_HEXCTRL_SEARCH_PREV } },
-		{ "CMD_NAV_GOTO_DLG", { CMD_NAV_GOTO_DLG, IDM_HEXCTRL_NAV_GOTO } },
-		{ "CMD_NAV_REPFWD", { CMD_NAV_REPFWD, IDM_HEXCTRL_NAV_REPFWD } },
-		{ "CMD_NAV_REPBKW", { CMD_NAV_REPBKW, IDM_HEXCTRL_NAV_REPBKW } },
-		{ "CMD_NAV_DATABEG", { CMD_NAV_DATABEG, IDM_HEXCTRL_NAV_DATABEG } },
-		{ "CMD_NAV_DATAEND", { CMD_NAV_DATAEND, IDM_HEXCTRL_NAV_DATAEND } },
-		{ "CMD_NAV_PAGEBEG", { CMD_NAV_PAGEBEG, IDM_HEXCTRL_NAV_PAGEBEG } },
-		{ "CMD_NAV_PAGEEND", { CMD_NAV_PAGEEND, IDM_HEXCTRL_NAV_PAGEEND } },
-		{ "CMD_NAV_LINEBEG", { CMD_NAV_LINEBEG, IDM_HEXCTRL_NAV_LINEBEG } },
-		{ "CMD_NAV_LINEEND", { CMD_NAV_LINEEND, IDM_HEXCTRL_NAV_LINEEND } },
-		{ "CMD_GROUPDATA_BYTE", { CMD_GROUPDATA_BYTE, IDM_HEXCTRL_GROUPDATA_1BYTE } },
-		{ "CMD_GROUPDATA_WORD", { CMD_GROUPDATA_WORD, IDM_HEXCTRL_GROUPDATA_2BYTE } },
-		{ "CMD_GROUPDATA_DWORD", { CMD_GROUPDATA_DWORD, IDM_HEXCTRL_GROUPDATA_4BYTE } },
-		{ "CMD_GROUPDATA_QWORD", { CMD_GROUPDATA_QWORD, IDM_HEXCTRL_GROUPDATA_8BYTE } },
-		{ "CMD_GROUPDATA_INC", { CMD_GROUPDATA_INC, IDM_HEXCTRL_GROUPDATA_INC } },
-		{ "CMD_GROUPDATA_DEC", { CMD_GROUPDATA_DEC, IDM_HEXCTRL_GROUPDATA_DEC } },
-		{ "CMD_BKM_ADD", { CMD_BKM_ADD, IDM_HEXCTRL_BKM_ADD } },
-		{ "CMD_BKM_REMOVE", { CMD_BKM_REMOVE, IDM_HEXCTRL_BKM_REMOVE } },
-		{ "CMD_BKM_NEXT", { CMD_BKM_NEXT, IDM_HEXCTRL_BKM_GONEXT } },
-		{ "CMD_BKM_PREV", { CMD_BKM_PREV, IDM_HEXCTRL_BKM_GOPREV } },
-		{ "CMD_BKM_REMOVEALL", { CMD_BKM_REMOVEALL, IDM_HEXCTRL_BKM_REMOVEALL } },
-		{ "CMD_BKM_DLG_MGR", { CMD_BKM_DLG_MGR, IDM_HEXCTRL_BKM_BKMMGR } },
-		{ "CMD_CARET_INSERT", { CMD_CARET_INSERT, 0 } },
-		{ "CMD_CARET_DELETE", { CMD_CARET_DELETE, 0 } },
-		{ "CMD_CARET_BACKSPACE", { CMD_CARET_BACKSPACE, 0 } },
-		{ "CMD_CLPBRD_COPY_HEX", { CMD_CLPBRD_COPY_HEX, IDM_HEXCTRL_CLPBRD_COPYHEX } },
-		{ "CMD_CLPBRD_COPY_HEXLE", { CMD_CLPBRD_COPY_HEXLE, IDM_HEXCTRL_CLPBRD_COPYHEXLE } },
-		{ "CMD_CLPBRD_COPY_HEXFMT", { CMD_CLPBRD_COPY_HEXFMT, IDM_HEXCTRL_CLPBRD_COPYHEXFMT } },
-		{ "CMD_CLPBRD_COPY_TEXTCP", { CMD_CLPBRD_COPY_TEXTCP, IDM_HEXCTRL_CLPBRD_COPYTEXTCP } },
-		{ "CMD_CLPBRD_COPY_BASE64", { CMD_CLPBRD_COPY_BASE64, IDM_HEXCTRL_CLPBRD_COPYBASE64 } },
-		{ "CMD_CLPBRD_COPY_CARR", { CMD_CLPBRD_COPY_CARR, IDM_HEXCTRL_CLPBRD_COPYCARR } },
-		{ "CMD_CLPBRD_COPY_GREPHEX", { CMD_CLPBRD_COPY_GREPHEX, IDM_HEXCTRL_CLPBRD_COPYGREPHEX } },
-		{ "CMD_CLPBRD_COPY_PRNTSCRN", { CMD_CLPBRD_COPY_PRNTSCRN, IDM_HEXCTRL_CLPBRD_COPYPRNTSCRN } },
-		{ "CMD_CLPBRD_COPY_OFFSET", { CMD_CLPBRD_COPY_OFFSET, IDM_HEXCTRL_CLPBRD_COPYCAROFF } },
-		{ "CMD_CLPBRD_PASTE_HEX", { CMD_CLPBRD_PASTE_HEX, IDM_HEXCTRL_CLPBRD_PASTEHEX } },
-		{ "CMD_CLPBRD_PASTE_TEXTUTF16", { CMD_CLPBRD_PASTE_TEXTUTF16, IDM_HEXCTRL_CLPBRD_PASTEUTF16 } },
-		{ "CMD_CLPBRD_PASTE_TEXTCP", { CMD_CLPBRD_PASTE_TEXTCP, IDM_HEXCTRL_CLPBRD_PASTETEXTCP } },
-		{ "CMD_MODIFY_OPERS_DLG", { CMD_MODIFY_OPERS_DLG, IDM_HEXCTRL_MODIFY_OPERS } },
-		{ "CMD_MODIFY_FILLZEROS", { CMD_MODIFY_FILLZEROS, IDM_HEXCTRL_MODIFY_FILLZEROS } },
-		{ "CMD_MODIFY_FILLDATA_DLG", { CMD_MODIFY_FILLDATA_DLG, IDM_HEXCTRL_MODIFY_FILLDATA } },
-		{ "CMD_MODIFY_UNDO", { CMD_MODIFY_UNDO, IDM_HEXCTRL_MODIFY_UNDO } },
-		{ "CMD_MODIFY_REDO", { CMD_MODIFY_REDO, IDM_HEXCTRL_MODIFY_REDO } },
-		{ "CMD_SEL_MARKSTARTEND", { CMD_SEL_MARKSTARTEND, IDM_HEXCTRL_SEL_MARKSTARTEND } },
-		{ "CMD_SEL_ALL", { CMD_SEL_ALL, IDM_HEXCTRL_SEL_ALL } },
-		{ "CMD_SEL_ADDLEFT", { CMD_SEL_ADDLEFT, 0 } },
-		{ "CMD_SEL_ADDRIGHT", { CMD_SEL_ADDRIGHT, 0 } },
-		{ "CMD_SEL_ADDUP", { CMD_SEL_ADDUP, 0 } },
-		{ "CMD_SEL_ADDDOWN", { CMD_SEL_ADDDOWN, 0 } },
-		{ "CMD_DATAINTERP_DLG", { CMD_DATAINTERP_DLG, IDM_HEXCTRL_DATAINTERP } },
-		{ "CMD_CODEPAGE_DLG", { CMD_CODEPAGE_DLG, IDM_HEXCTRL_TEXTCODEPAGE } },
-		{ "CMD_APPEAR_FONT_DLG", { CMD_APPEAR_FONT_DLG, IDM_HEXCTRL_APPEAR_CHOOSEFONT } },
-		{ "CMD_APPEAR_FONTINC", { CMD_APPEAR_FONTINC, IDM_HEXCTRL_APPEAR_INCFONT } },
-		{ "CMD_APPEAR_FONTDEC", { CMD_APPEAR_FONTDEC, IDM_HEXCTRL_APPEAR_DECFONT } },
-		{ "CMD_APPEAR_CAPACINC", { CMD_APPEAR_CAPACINC, IDM_HEXCTRL_APPEAR_INCCAPAC } },
-		{ "CMD_APPEAR_CAPACDEC", { CMD_APPEAR_CAPACDEC, IDM_HEXCTRL_APPEAR_DECCAPAC } },
-		{ "CMD_APPEAR_AUTOFITCAPAC", { CMD_APPEAR_AUTOFITCAPAC, IDM_HEXCTRL_APPEAR_AUTOFITCAPAC } },
-		{ "CMD_APPEAR_HGLMODIFIED", { CMD_APPEAR_HGLMODIFIED, IDM_HEXCTRL_APPEAR_HGLMODIFIED } },
-		{ "CMD_PRINT_DLG", { CMD_PRINT_DLG, IDM_HEXCTRL_OTHER_PRINT } },
-		{ "CMD_ABOUT_DLG", { CMD_ABOUT_DLG, IDM_HEXCTRL_OTHER_ABOUT } },
-		{ "CMD_CARET_LEFT", { CMD_CARET_LEFT, 0 } },
-		{ "CMD_CARET_RIGHT", { CMD_CARET_RIGHT, 0 } },
-		{ "CMD_CARET_UP", { CMD_CARET_UP, 0 } },
-		{ "CMD_CARET_DOWN", { CMD_CARET_DOWN, 0 } },
-		{ "CMD_SCROLL_CURSOR", { CMD_SCROLL_CURSOR, 0 } },
-		{ "CMD_SCROLL_PAGEUP", { CMD_SCROLL_PAGEUP, 0 } },
-		{ "CMD_SCROLL_PAGEDOWN", { CMD_SCROLL_PAGEDOWN, 0 } },
-		{ "CMD_TEMPL_APPLYCURR", { CMD_TEMPL_APPLYCURR, IDM_HEXCTRL_TEMPL_APPLYCURR } },
-		{ "CMD_TEMPL_DISAPPLY", { CMD_TEMPL_DISAPPLY, IDM_HEXCTRL_TEMPL_DISAPPLY } },
-		{ "CMD_TEMPL_DISAPPALL", { CMD_TEMPL_DISAPPALL, IDM_HEXCTRL_TEMPL_DISAPPLYALL } },
-		{ "CMD_TEMPL_DLG_MGR", { CMD_TEMPL_DLG_MGR, IDM_HEXCTRL_TEMPL_TEMPLMGR } }
-	};
-
 	//Mapping between JSON-data commands and actual keyboard codes, with names that appear in the menu.
-	const std::unordered_map<std::string_view, std::pair<UINT, std::wstring_view>> umapKeys {
-		{ { "ctrl" }, { VK_CONTROL, L"Ctrl" } },
-		{ { "shift" }, { VK_SHIFT, L"Shift" } },
-		{ { "alt" }, { VK_MENU, L"Alt" } },
-		{ { "tab" }, { VK_TAB, L"Tab" } },
-		{ { "enter" }, { VK_RETURN, L"Enter" } },
-		{ { "esc" }, { VK_ESCAPE, L"Esc" } },
-		{ { "space" }, { VK_SPACE, L"Space" } },
-		{ { "backspace" }, { VK_BACK, L"Backspace" } },
-		{ { "delete" }, { VK_DELETE, L"Delete" } },
-		{ { "insert" }, { VK_INSERT, L"Insert" } },
-		{ { "f1" }, { VK_F1, L"F1" } },
-		{ { "f2" }, { VK_F2, L"F2" } },
-		{ { "f3" }, { VK_F3, L"F3" } },
-		{ { "f4" }, { VK_F4, L"F4" } },
-		{ { "f5" }, { VK_F5, L"F5" } },
-		{ { "f6" }, { VK_F6, L"F6" } },
-		{ { "f7" }, { VK_F7, L"F7" } },
-		{ { "f8" }, { VK_F8, L"F8" } },
-		{ { "f9" }, { VK_F9, L"F9" } },
-		{ { "f10" }, { VK_F10, L"F10" } },
-		{ { "right" }, { VK_RIGHT, L"Right Arrow" } },
-		{ { "left" }, { VK_LEFT, L"Left Arrow" } },
-		{ { "up" }, { VK_UP, L"Up Arrow" } },
-		{ { "down" }, { VK_DOWN, L"Down Arrow" } },
-		{ { "pageup" }, { VK_PRIOR, L"PageUp" } },
-		{ { "pagedown" }, { VK_NEXT, L"PageDown" } },
-		{ { "home" }, { VK_HOME, L"Home" } },
-		{ { "end" }, { VK_END, L"End" } },
-		{ { "plus" }, { VK_OEM_PLUS, L"Plus" } },
-		{ { "minus" }, { VK_OEM_MINUS, L"Minus" } },
-		{ { "num_plus" }, { VK_ADD, L"Num Plus" } },
-		{ { "num_minus" }, { VK_SUBTRACT, L"Num Minus" } },
-		{ { "mouse_wheel_up" }, { s_u32VKMouseWheelUp, L"Mouse-Wheel Up" } },
-		{ { "mouse_wheel_down" }, { s_u32VKMouseWheelDown, L"Mouse-Wheel Down" } },
-		{ { "middle_button_down" }, { s_u32VKMiddleButtonDown, L"Middle Button Down" } }
+	const std::unordered_map<std::string_view, std::pair<std::uint16_t, std::wstring_view>> umapKeys {
+		{ { "ctrl" }, { std::uint16_t { VK_CONTROL }, L"Ctrl" } },
+		{ { "shift" }, { std::uint16_t { VK_SHIFT }, L"Shift" } },
+		{ { "alt" }, { std::uint16_t { VK_MENU }, L"Alt" } },
+		{ { "tab" }, { std::uint16_t { VK_TAB }, L"Tab" } },
+		{ { "enter" }, { std::uint16_t { VK_RETURN }, L"Enter" } },
+		{ { "esc" }, { std::uint16_t { VK_ESCAPE }, L"Esc" } },
+		{ { "space" }, { std::uint16_t { VK_SPACE }, L"Space" } },
+		{ { "backspace" }, { std::uint16_t { VK_BACK }, L"Backspace" } },
+		{ { "delete" }, { std::uint16_t { VK_DELETE }, L"Delete" } },
+		{ { "insert" }, { std::uint16_t { VK_INSERT }, L"Insert" } },
+		{ { "f1" }, { std::uint16_t { VK_F1 }, L"F1" } },
+		{ { "f2" }, { std::uint16_t { VK_F2 }, L"F2" } },
+		{ { "f3" }, { std::uint16_t { VK_F3 }, L"F3" } },
+		{ { "f4" }, { std::uint16_t { VK_F4 }, L"F4" } },
+		{ { "f5" }, { std::uint16_t { VK_F5 }, L"F5" } },
+		{ { "f6" }, { std::uint16_t { VK_F6 }, L"F6" } },
+		{ { "f7" }, { std::uint16_t { VK_F7 }, L"F7" } },
+		{ { "f8" }, { std::uint16_t { VK_F8 }, L"F8" } },
+		{ { "f9" }, { std::uint16_t { VK_F9 }, L"F9" } },
+		{ { "f10" }, { std::uint16_t { VK_F10 }, L"F10" } },
+		{ { "right" }, { std::uint16_t { VK_RIGHT }, L"Right Arrow" } },
+		{ { "left" }, { std::uint16_t { VK_LEFT }, L"Left Arrow" } },
+		{ { "up" }, { std::uint16_t { VK_UP }, L"Up Arrow" } },
+		{ { "down" }, { std::uint16_t { VK_DOWN }, L"Down Arrow" } },
+		{ { "pageup" }, { std::uint16_t { VK_PRIOR }, L"PageUp" } },
+		{ { "pagedown" }, { std::uint16_t { VK_NEXT }, L"PageDown" } },
+		{ { "home" }, { std::uint16_t { VK_HOME }, L"Home" } },
+		{ { "end" }, { std::uint16_t { VK_END }, L"End" } },
+		{ { "plus" }, { std::uint16_t { VK_OEM_PLUS }, L"Plus" } },
+		{ { "minus" }, { std::uint16_t { VK_OEM_MINUS }, L"Minus" } },
+		{ { "num_plus" }, { std::uint16_t { VK_ADD }, L"Num Plus" } },
+		{ { "num_minus" }, { std::uint16_t { VK_SUBTRACT }, L"Num Minus" } },
+		{ { "mouse_wheel_up" }, { s_u16VKMouseWheelUp, L"Mouse-Wheel Up" } },
+		{ { "mouse_wheel_down" }, { s_u16VKMouseWheelDown, L"Mouse-Wheel Down" } },
+		{ { "middle_button_down" }, { s_u16VKMiddleButtonDown, L"Middle Button Down" } }
 	};
 
-	//Filling m_vecKeyBind with ALL available commands/menus.
-	//This is vital for ExecuteCmd to work properly.
 	m_vecKeyBind.clear();
-	m_vecKeyBind.reserve(umapCmdMenu.size());
-	for (const auto& map : umapCmdMenu) {
-		m_vecKeyBind.emplace_back(KEYBIND { .eCmd { map.second.first }, .wMenuID { static_cast<WORD>(map.second.second) } });
-	}
 
 	rapidjson::Document docJSON;
 	if (wsvPath.empty()) { //Default IDR_HEXCTRL_JSON_KEYBIND.json, from resources.
@@ -5683,7 +5601,7 @@ bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 			uzPosStart = uzPosNext + 1;
 
 			if (svSubWord.size() == 1) {
-				kb.uKey = static_cast<UCHAR>(std::toupper(svSubWord[0])); //Binding keys are in uppercase.
+				kb.u16Key = static_cast<UCHAR>(std::toupper(svSubWord[0])); //Binding keys are in uppercase.
 			}
 			else if (const auto itKey = umapKeys.find(svSubWord); itKey != umapKeys.end()) {
 				switch (const auto uChar = itKey->second.first; uChar) {
@@ -5697,7 +5615,7 @@ bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 					kb.fAlt = true;
 					break;
 				default:
-					kb.uKey = uChar;
+					kb.u16Key = uChar;
 				}
 			}
 		}
@@ -5705,70 +5623,57 @@ bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 		return kb;
 		};
 
-	for (auto itMembers = docJSON.MemberBegin(); itMembers != docJSON.MemberEnd(); ++itMembers) { //JSON data iterating.
-		if (const auto itCmd = umapCmdMenu.find(itMembers->name.GetString()); itCmd != umapCmdMenu.end()) {
-			if (!itMembers->value.IsArray()) {
+	for (auto itMembers = docJSON.MemberBegin(); itMembers != docJSON.MemberEnd(); ++itMembers) {
+		const auto svName = std::string_view { itMembers->name.GetString() };
+		if (svName.empty() || !itMembers->value.IsArray()) {
+			continue;
+		}
+
+		const auto itCmd = std::ranges::find(s_arrCommands, svName, &CMDENTRY::svName);
+		if (itCmd == std::end(s_arrCommands)) {
+			continue;
+		}
+
+		bool fFirstForCmd { true };
+		for (auto itArrCurr = itMembers->value.Begin(); itArrCurr != itMembers->value.End(); ++itArrCurr) {
+			if (!itArrCurr->IsString()) {
 				continue;
 			}
 
-			for (auto itArrCurr = itMembers->value.Begin(); itArrCurr != itMembers->value.End(); ++itArrCurr) { //Array iterating.
-				if (!itArrCurr->IsString()) {
-					continue;
-				}
+			if (auto optKB = lmbParseStr(itArrCurr->GetString()); optKB && optKB->u16Key != 0) {
+				optKB->eCmd = itCmd->eCmd;
+				m_vecKeyBind.emplace_back(*optKB);
 
-				if (auto optKB = lmbParseStr(itArrCurr->GetString()); optKB) {
-					optKB->eCmd = itCmd->second.first;
-					optKB->wMenuID = static_cast<WORD>(itCmd->second.second);
-					if (const auto itKB = std::find_if(m_vecKeyBind.begin(), m_vecKeyBind.end(),
-						[&optKB](const KEYBIND& kb) { return kb.eCmd == optKB->eCmd; }); itKB != m_vecKeyBind.end()) {
-						if (itKB->uKey == 0) {
-							*itKB = *optKB; //Adding keybindings from JSON to m_vecKeyBind.
-						}
-						else {
-							//If such command with some key from JSON already exist, we adding another one
-							//same command but with a different key, like Ctrl+F/Ctrl+H for Search.
-							m_vecKeyBind.emplace_back(*optKB);
-						}
+				//Assign only the first shortcut to the menu item label.
+				if (fFirstForCmd && itCmd->u16MenuID != 0) {
+					fFirstForCmd = false;
+					auto wstr = m_MenuMain.GetItemWstr(itCmd->u16MenuID);
+					if (const auto uzPos = wstr.find(L'\t'); uzPos != std::wstring::npos) {
+						wstr.erase(uzPos);
 					}
+
+					wstr += L'\t';
+					if (optKB->fCtrl) {
+						wstr += L"Ctrl+";
+					}
+					if (optKB->fShift) {
+						wstr += L"Shift+";
+					}
+					if (optKB->fAlt) {
+						wstr += L"Alt+";
+					}
+
+					if (const auto itUmap = std::ranges::find_if(umapKeys, [&](const auto& map) {
+						return map.second.first == optKB->u16Key; }); itUmap != umapKeys.end()) {
+						wstr += itUmap->second.second;
+					}
+					else {
+						wstr += static_cast<unsigned char>(optKB->u16Key);
+					}
+
+					m_MenuMain.SetItemWstr(itCmd->u16MenuID, wstr);
 				}
 			}
-		}
-	}
-
-	std::size_t i { 0 };
-	for (const auto& vecKB : m_vecKeyBind) {
-		//Check for previous same menu ID. To assign only one, first, keybinding for menu name.
-		//With `"ctrl+f", "ctrl+h"` in JSON, only the "Ctrl+F" will be assigned as the menu name.
-		const auto itEnd = m_vecKeyBind.begin() + i++;
-		if (const auto itTmp = std::find_if(m_vecKeyBind.begin(), itEnd, [&](const KEYBIND& kb) {
-			return kb.wMenuID == vecKB.wMenuID; });
-			itTmp == itEnd && vecKB.wMenuID != 0 && vecKB.uKey != 0) {
-			auto wstr = m_MenuMain.GetItemWstr(vecKB.wMenuID);
-			if (const auto uzPos = wstr.find('\t'); uzPos != std::wstring::npos) {
-				wstr.erase(uzPos);
-			}
-
-			wstr += L'\t';
-			if (vecKB.fCtrl) {
-				wstr += L"Ctrl+";
-			}
-			if (vecKB.fShift) {
-				wstr += L"Shift+";
-			}
-			if (vecKB.fAlt) {
-				wstr += L"Alt+";
-			}
-
-			//Search for any special key names: 'Tab', 'Enter', etc... If not found then it's just a char.
-			if (const auto itUmap = std::find_if(umapKeys.begin(), umapKeys.end(), [&](const auto& map) {
-				return map.second.first == vecKB.uKey; }); itUmap != umapKeys.end()) {
-				wstr += itUmap->second.second;
-			}
-			else {
-				wstr += static_cast<unsigned char>(vecKB.uKey);
-			}
-
-			m_MenuMain.SetItemWstr(vecKB.wMenuID, wstr); //Modify the menu with the new name, with shortcut appended.
 		}
 	}
 
@@ -5805,8 +5710,8 @@ void CHexCtrl::SetDataImpl(const HEXDATA& hd, bool fClearData) {
 		ClearData();
 	}
 
-	m_stData = hd;
-	m_stData.dwCacheSize = (std::max)(hd.dwCacheSize, s_u32CacheSizeMin);
+	m_Data = hd;
+	m_Data.dwCacheSize = (std::max)(hd.dwCacheSize, s_u32CacheSizeMin);
 	m_fDataSet = true;
 
 	if (fResizableEmpty || (!IsResizableImpl() && IsInsertModeImpl())) {
@@ -5991,7 +5896,7 @@ auto CHexCtrl::WMCommand(const MSG& msg)->LRESULT {
 
 	//For a user defined custom menu we notify the parent window.
 	ParentNotify(HEXMENUINFO { .hdr { m_Wnd, static_cast<UINT>(m_Wnd.GetDlgCtrlID()), HEXCTRL_MSG_MENUCLICK },
-		.pt { m_stMenuClickedPt }, .wMenuID { wMenuID } });
+		.pt { m_ptMenuClicked }, .wMenuID { wMenuID } });
 
 	return 0;
 }
@@ -6001,7 +5906,7 @@ auto CHexCtrl::WMContextMenu(const MSG& msg)->LRESULT {
 
 	//Notify parent that we are about to display a context menu.
 	const HEXMENUINFO hmi { .hdr { m_Wnd, static_cast<UINT>(m_Wnd.GetDlgCtrlID()), HEXCTRL_MSG_CONTEXTMENU },
-		.pt { m_stMenuClickedPt = pt }, .fShow { true } };
+		.pt { m_ptMenuClicked = pt }, .fShow { true } };
 	ParentNotify(hmi);
 	if (hmi.fShow) { //Parent window can disable context menu showing up.
 		m_MenuMain.GetSubMenu(0).TrackPopupMenu(pt.x, pt.y, m_Wnd);
@@ -6034,7 +5939,6 @@ auto CHexCtrl::WMDestroy()->LRESULT {
 	m_DlgTemplMgr.RemoveAllTemplates(); //Templates could be loaded without creating the dialog itself.
 	m_vecKeyBind.clear();
 	m_vecCharsWidth.clear();
-	m_umapMenuItems.clear();
 	m_MenuMain.DestroyMenu();
 	DeleteGDIObjects();
 	m_ScrollV.DestroyWindow(); //Not a child of the IHexCtrl.
@@ -6089,77 +5993,26 @@ auto CHexCtrl::WMHScroll([[maybe_unused]] const MSG& msg)->LRESULT {
 }
 
 auto CHexCtrl::WMInitMenuPopup(const MSG& msg)->LRESULT {
-	using enum EHexCmd;
-	//The LOWORD(lParam) specifies zero-based relative position of the menu, that opens drop-down menu or submenu.
-	switch (LOWORD(msg.lParam)) {
-	case 0:	//Search.
-		m_MenuMain.EnableItem(IDM_HEXCTRL_SEARCH_SEARCH, IsCmdAvail(CMD_SEARCH_DLG));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_SEARCH_NEXT, IsCmdAvail(CMD_SEARCH_NEXT));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_SEARCH_PREV, IsCmdAvail(CMD_SEARCH_PREV));
+	const GDIUT::CMenu menuPopup(reinterpret_cast<HMENU>(msg.wParam));
+	const auto iItemsTotal = menuPopup.GetItemsCount();
+	for (int iItem = 0; iItem < iItemsTotal; ++iItem) {
+		if (const auto uID = menuPopup.GetItemID(iItem); uID != 0) { //uID==0 for separators.
+			if (const auto optCmd = GetCommandFromMenu(static_cast<std::uint16_t>(uID)); optCmd) {
+				menuPopup.EnableItem(uID, IsCmdAvail(*optCmd));
+			}
+		}
+	}
+
+	switch (m_MenuMain.GetSubMenu(0).GetItemID(LOWORD(msg.lParam))) {
+	case IDM_HEXCTRL_GROUPDATA_POPUP:
+		menuPopup.SetItemCheck(IDM_HEXCTRL_GROUPDATA_1BYTE, GetGroupSize() == 1);
+		menuPopup.SetItemCheck(IDM_HEXCTRL_GROUPDATA_2BYTE, GetGroupSize() == 2);
+		menuPopup.SetItemCheck(IDM_HEXCTRL_GROUPDATA_4BYTE, GetGroupSize() == 4);
+		menuPopup.SetItemCheck(IDM_HEXCTRL_GROUPDATA_8BYTE, GetGroupSize() == 8);
 		break;
-	case 2: //Group Data.
-		m_MenuMain.SetItemCheck(IDM_HEXCTRL_GROUPDATA_1BYTE, GetGroupSize() == 1);
-		m_MenuMain.SetItemCheck(IDM_HEXCTRL_GROUPDATA_2BYTE, GetGroupSize() == 2);
-		m_MenuMain.SetItemCheck(IDM_HEXCTRL_GROUPDATA_4BYTE, GetGroupSize() == 4);
-		m_MenuMain.SetItemCheck(IDM_HEXCTRL_GROUPDATA_8BYTE, GetGroupSize() == 8);
-		break;
-	case 3:	//Navigation.
-		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_GOTO, IsCmdAvail(CMD_NAV_GOTO_DLG));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_REPFWD, IsCmdAvail(CMD_NAV_REPFWD));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_REPBKW, IsCmdAvail(CMD_NAV_REPBKW));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_DATABEG, IsCmdAvail(CMD_NAV_DATABEG));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_DATAEND, IsCmdAvail(CMD_NAV_DATAEND));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_PAGEBEG, IsCmdAvail(CMD_NAV_PAGEBEG));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_PAGEEND, IsCmdAvail(CMD_NAV_PAGEEND));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_LINEBEG, IsCmdAvail(CMD_NAV_LINEBEG));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_NAV_LINEEND, IsCmdAvail(CMD_NAV_LINEEND));
-		break;
-	case 4:	//Bookmarks.
-		m_MenuMain.EnableItem(IDM_HEXCTRL_BKM_ADD, IsCmdAvail(CMD_BKM_ADD));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_BKM_REMOVE, IsCmdAvail(CMD_BKM_REMOVE));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_BKM_GONEXT, IsCmdAvail(CMD_BKM_NEXT));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_BKM_GOPREV, IsCmdAvail(CMD_BKM_PREV));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_BKM_REMOVEALL, IsCmdAvail(CMD_BKM_REMOVEALL));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_BKM_BKMMGR, IsCmdAvail(CMD_BKM_DLG_MGR));
-		break;
-	case 5:	//Clipboard.
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_COPYHEX, IsCmdAvail(CMD_CLPBRD_COPY_HEX));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_COPYHEXLE, IsCmdAvail(CMD_CLPBRD_COPY_HEXLE));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_COPYHEXFMT, IsCmdAvail(CMD_CLPBRD_COPY_HEXFMT));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_COPYTEXTCP, IsCmdAvail(CMD_CLPBRD_COPY_TEXTCP));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_COPYBASE64, IsCmdAvail(CMD_CLPBRD_COPY_BASE64));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_COPYCARR, IsCmdAvail(CMD_CLPBRD_COPY_CARR));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_COPYGREPHEX, IsCmdAvail(CMD_CLPBRD_COPY_GREPHEX));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_COPYPRNTSCRN, IsCmdAvail(CMD_CLPBRD_COPY_PRNTSCRN));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_COPYCAROFF, IsCmdAvail(CMD_CLPBRD_COPY_OFFSET));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_PASTEHEX, IsCmdAvail(CMD_CLPBRD_PASTE_HEX));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_PASTEUTF16, IsCmdAvail(CMD_CLPBRD_PASTE_TEXTUTF16));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_CLPBRD_PASTETEXTCP, IsCmdAvail(CMD_CLPBRD_PASTE_TEXTCP));
-		break;
-	case 6: //Modify.
-		m_MenuMain.EnableItem(IDM_HEXCTRL_MODIFY_FILLZEROS, IsCmdAvail(CMD_MODIFY_FILLZEROS));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_MODIFY_FILLDATA, IsCmdAvail(CMD_MODIFY_FILLDATA_DLG));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_MODIFY_OPERS, IsCmdAvail(CMD_MODIFY_OPERS_DLG));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_MODIFY_UNDO, IsCmdAvail(CMD_MODIFY_UNDO));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_MODIFY_REDO, IsCmdAvail(CMD_MODIFY_REDO));
-		break;
-	case 7: //Selection.
-		m_MenuMain.EnableItem(IDM_HEXCTRL_SEL_MARKSTARTEND, IsCmdAvail(CMD_SEL_MARKSTARTEND));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_SEL_ALL, IsCmdAvail(CMD_SEL_ALL));
-		break;
-	case 8: //Templates.
-		m_MenuMain.EnableItem(IDM_HEXCTRL_TEMPL_APPLYCURR, IsCmdAvail(CMD_TEMPL_APPLYCURR));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_TEMPL_DISAPPLY, IsCmdAvail(CMD_TEMPL_DISAPPLY));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_TEMPL_DISAPPLYALL, IsCmdAvail(CMD_TEMPL_DISAPPALL));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_TEMPL_TEMPLMGR, IsCmdAvail(CMD_TEMPL_DLG_MGR));
-		break;
-	case 9: //Data Presentation.
-		m_MenuMain.EnableItem(IDM_HEXCTRL_DATAINTERP, IsCmdAvail(CMD_DATAINTERP_DLG));
-		m_MenuMain.EnableItem(IDM_HEXCTRL_TEXTCODEPAGE, IsCmdAvail(CMD_CODEPAGE_DLG));
-		break;
-	case 10: //Appearance.
-		m_MenuMain.SetItemCheck(IDM_HEXCTRL_APPEAR_AUTOFITCAPAC, IsAutoFitCapacityImpl());
-		m_MenuMain.SetItemCheck(IDM_HEXCTRL_APPEAR_HGLMODIFIED, IsHighlightModified());
+	case IDM_HEXCTRL_APPEAR_POPUP:
+		menuPopup.SetItemCheck(IDM_HEXCTRL_APPEAR_AUTOFITCAPAC, IsAutoFitCapacityImpl());
+		menuPopup.SetItemCheck(IDM_HEXCTRL_APPEAR_HGLMODIFIED, IsHighlightModified());
 		break;
 	default:
 		break;
@@ -6168,11 +6021,11 @@ auto CHexCtrl::WMInitMenuPopup(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMKeyDown(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMKeyDown(const MSG & msg)->LRESULT {
 	const auto wVKey = LOWORD(msg.wParam); //Virtual-key code (both: WM_KEYDOWN/WM_SYSKEYDOWN).
 
 	//LORE: If some key combinations (e.g. Ctrl+Alt+Num Plus) do not work for seemingly no reason,
-	//it might be due to global hotkeys hooks from some running app.
+	//it might be due to global hotkeys hooks from some other running app.
 	if (const auto optCmd = GetCommandFromKey(wVKey, ::GetAsyncKeyState(VK_CONTROL) < 0,
 		::GetAsyncKeyState(VK_SHIFT) < 0, ::GetAsyncKeyState(VK_MENU) < 0); optCmd) {
 		ExecuteCmd(*optCmd);
@@ -6232,7 +6085,7 @@ auto CHexCtrl::WMKeyDown(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMKeyUp([[maybe_unused]] const MSG& msg)->LRESULT {
+auto CHexCtrl::WMKeyUp([[maybe_unused]] const MSG & msg)->LRESULT {
 	if (!IsDataSetImpl())
 		return 0;
 
@@ -6241,7 +6094,7 @@ auto CHexCtrl::WMKeyUp([[maybe_unused]] const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMLButtonDblClk(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMLButtonDblClk(const MSG & msg)->LRESULT {
 	const POINT pt { .x { ut::GetXLPARAM(msg.lParam) }, .y { ut::GetYLPARAM(msg.lParam) } };
 
 	if ((pt.x + static_cast<long>(m_ScrollH.GetScrollPos())) < m_iSecondVertLinePx) { //DblClick on "Offset" area.
@@ -6281,7 +6134,7 @@ auto CHexCtrl::WMLButtonDblClk(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMLButtonDown(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMLButtonDown(const MSG & msg)->LRESULT {
 	const POINT pt { .x { ut::GetXLPARAM(msg.lParam) }, .y { ut::GetYLPARAM(msg.lParam) } };
 
 	m_Wnd.SetFocus(); //SetFocus is vital to give proper keyboard input to the main HexCtrl window.
@@ -6348,11 +6201,11 @@ auto CHexCtrl::WMLButtonUp()->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMMButtonDown(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMMButtonDown(const MSG & msg)->LRESULT {
 	m_Wnd.SetFocus();
 	const auto wFlags = GET_KEYSTATE_WPARAM(msg.wParam);
 
-	if (const auto opt = GetCommandFromKey(s_u32VKMiddleButtonDown,
+	if (const auto opt = GetCommandFromKey(s_u16VKMiddleButtonDown,
 		wFlags & MK_CONTROL, wFlags & MK_SHIFT, false); opt) {
 		ExecuteCmd(*opt);
 	}
@@ -6360,7 +6213,7 @@ auto CHexCtrl::WMMButtonDown(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMMouseMove(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMMouseMove(const MSG & msg)->LRESULT {
 	const POINT pt { .x { ut::GetXLPARAM(msg.lParam) }, .y { ut::GetYLPARAM(msg.lParam) } };
 
 	if (m_fLMousePressed) {
@@ -6500,11 +6353,11 @@ auto CHexCtrl::WMMouseMove(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMMouseWheel(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMMouseWheel(const MSG & msg)->LRESULT {
 	const auto uwDelta = GET_WHEEL_DELTA_WPARAM(msg.wParam);
 	const auto wFlags = GET_KEYSTATE_WPARAM(msg.wParam);
 
-	if (const auto opt = GetCommandFromKey(uwDelta > 0 ? s_u32VKMouseWheelUp : s_u32VKMouseWheelDown,
+	if (const auto opt = GetCommandFromKey(uwDelta > 0 ? s_u16VKMouseWheelUp : s_u16VKMouseWheelDown,
 		wFlags & MK_CONTROL, wFlags & MK_SHIFT, false); opt) {
 		ExecuteCmd(*opt);
 	}
@@ -6512,14 +6365,14 @@ auto CHexCtrl::WMMouseWheel(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMNCActivate([[maybe_unused]] const MSG& msg)->LRESULT {
+auto CHexCtrl::WMNCActivate([[maybe_unused]] const MSG & msg)->LRESULT {
 	m_ScrollV.WMNCActivate();
 	m_ScrollH.WMNCActivate();
 
 	return TRUE;
 }
 
-auto CHexCtrl::WMNCCalcSize(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMNCCalcSize(const MSG & msg)->LRESULT {
 	GDIUT::DefWndProc(msg);
 	const auto pNCSP = reinterpret_cast<LPNCCALCSIZE_PARAMS>(msg.lParam);
 	m_ScrollV.WMNCCalcSize(pNCSP);
@@ -6528,7 +6381,7 @@ auto CHexCtrl::WMNCCalcSize(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMNCPaint(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMNCPaint(const MSG & msg)->LRESULT {
 	GDIUT::DefWndProc(msg);
 	m_ScrollV.WMNCPaint();
 	m_ScrollH.WMNCPaint();
@@ -6546,9 +6399,9 @@ auto CHexCtrl::WMPaint()->LRESULT {
 	const auto rcClient = m_Wnd.GetClientRect();
 
 	if (!IsCreated()) {
-		dcPaint.FillSolidRect(rcClient, m_stColors.clrBk);
-		dcPaint.SetTextColor(m_stColors.clrFontHex);
-		dcPaint.SetBkColor(m_stColors.clrBkHex);
+		dcPaint.FillSolidRect(rcClient, m_Colors.clrBk);
+		dcPaint.SetTextColor(m_Colors.clrFontHex);
+		dcPaint.SetBkColor(m_Colors.clrBkHex);
 		dcPaint.TextOutW(1, 1, L"Call IHexCtrl::Create first.");
 		return 0;
 	}
@@ -6591,7 +6444,7 @@ auto CHexCtrl::WMPaint()->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMRButtonDown([[maybe_unused]] const MSG& msg)->LRESULT {
+auto CHexCtrl::WMRButtonDown([[maybe_unused]] const MSG & msg)->LRESULT {
 	if (IsScrollCursor()) {
 		SetScrollCursor(false);
 		return 0;
@@ -6600,7 +6453,7 @@ auto CHexCtrl::WMRButtonDown([[maybe_unused]] const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMSetCursor(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMSetCursor(const MSG & msg)->LRESULT {
 	if (IsScrollCursor()) {
 		static const auto hCurScroll = static_cast<HCURSOR>(::LoadImageW(nullptr, MAKEINTRESOURCEW(32654),
 			IMAGE_CURSOR, 0, 0, LR_DEFAULTSIZE | LR_SHARED)); //Standard Windows scrolling cursor.
@@ -6616,13 +6469,13 @@ auto CHexCtrl::WMSetCursor(const MSG& msg)->LRESULT {
 	return GDIUT::DefWndProc(msg); //To set the default cursor.
 }
 
-auto CHexCtrl::WMSetFocus([[maybe_unused]] const MSG& msg)->LRESULT {
+auto CHexCtrl::WMSetFocus([[maybe_unused]] const MSG & msg)->LRESULT {
 	m_DlgDataInterp.DisableHighlight();
 
 	return 0;
 }
 
-auto CHexCtrl::WMSize(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMSize(const MSG & msg)->LRESULT {
 	if (!IsCreated()) {
 		return 0;
 	}
@@ -6639,7 +6492,7 @@ auto CHexCtrl::WMSize(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMTimer(const MSG& msg)->LRESULT {
+auto CHexCtrl::WMTimer(const MSG & msg)->LRESULT {
 	const auto uIDTimer = msg.wParam;
 
 	if (uIDTimer == s_uIDTTooltip) {
@@ -6683,9 +6536,9 @@ auto CHexCtrl::WMTimer(const MSG& msg)->LRESULT {
 	return GDIUT::DefWndProc(msg);
 }
 
-auto CHexCtrl::WMVScroll([[maybe_unused]] const MSG& msg)->LRESULT {
+auto CHexCtrl::WMVScroll([[maybe_unused]] const MSG & msg)->LRESULT {
 	bool fRedraw { true };
-	if (m_stData.fHighLatency) {
+	if (m_Data.fHighLatency) {
 		fRedraw = m_ScrollV.IsThumbReleased();
 		if (!fRedraw) {
 			const auto wstrOffset = (IsOffsetAsHexImpl() ? L"Offset: 0x" : L"Offset: ") + OffsetToWstr(GetTopLine() * GetCapacityImpl());
@@ -6710,7 +6563,7 @@ bool CHexCtrl::WriteDataChunked(HEXSPAN hs, SpanCByte spnSrc)const {
 	}, 1);
 }
 
-bool CHexCtrl::IsOperationSafe(const HEXMODIFY& hm) {
+bool CHexCtrl::IsOperationSafe(const HEXMODIFY & hm) {
 	const auto u32TypeSize = OperDataTypeToSize(hm.eDataType);
 	if (u32TypeSize == 0) {
 		return false;
@@ -6747,7 +6600,7 @@ auto CHexCtrl::OperDataTypeToSize(EHexDataType eDataType)->std::uint32_t {
 	}
 }
 
-void CHexCtrl::ModifyOperScalar(std::byte* pData, const HEXMODIFY& hm, [[maybe_unused]] SpanCByte) {
+void CHexCtrl::ModifyOperScalar(std::byte * pData, const HEXMODIFY & hm, [[maybe_unused]] SpanCByte) {
 	assert(pData != nullptr);
 	assert(IsOperationSafe(hm));
 

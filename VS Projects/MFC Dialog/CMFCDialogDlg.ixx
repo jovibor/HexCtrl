@@ -130,7 +130,6 @@ private:
 	afx_msg void OnDropFiles(HDROP hDropInfo);
 	auto OnGetDPIScaledSize(WPARAM wParam, LPARAM lParam) -> LRESULT;
 	BOOL OnInitDialog()override;
-	BOOL OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult)override;
 	afx_msg void OnNotifyHexContextMenu(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnNotifyHexTemplLimit(NMHDR* pNMHDR, LRESULT* pResult);
 	[[nodiscard]] bool IsFileOpen()const;
@@ -636,7 +635,7 @@ BOOL CMFCDialogDlg::OnInitDialog() {
 	m_chkDRLNK.SetCheck(BST_UNCHECKED);
 
 	m_ttRW.Create(this);
-	m_ttRW.AddTool(&m_chkRW, L"In RW mode all modifications are reflected into a file immediately.");
+	m_ttRW.AddTool(&m_chkRW, L"In RW mode all modifications are reflected into the open file immediately.");
 	m_ttRW.Activate(TRUE);
 
 	m_chkHglM.SetCheck(m_pHexDlg->IsHighlightModified());
@@ -651,10 +650,6 @@ BOOL CMFCDialogDlg::OnInitDialog() {
 	::SetFocus(GetDlgItem(IDC_SETDATARND)->m_hWnd);
 
 	return FALSE;
-}
-
-BOOL CMFCDialogDlg::OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult) {
-	return CDialogEx::OnNotify(wParam, lParam, pResult);
 }
 
 void CMFCDialogDlg::OnNotifyHexContextMenu([[maybe_unused]] NMHDR* pNMHDR, LRESULT* /*pResult*/) {

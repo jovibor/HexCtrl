@@ -870,7 +870,7 @@ struct HEXTEMPLATEAPPLIED {
     std::wstring  wstrFilePath;
     std::uint64_t u64Offset { };
 };
-using VecHexTemplatesApplied = std::vector<HEXTEMPLATEAPPLIED>;
+using VecHexTemplateApplied = std::vector<HEXTEMPLATEAPPLIED>;
 ```
 
 ### [](#)HEXTEMPLATELIMIT
@@ -1014,9 +1014,9 @@ Disapplies any template applied at the given `u64Offset`.
 
 #### [](#)IHexTemplates::GetAllApplied
 ```cpp
-[[nodiscard]] auto GetAllApplied()const->VecHexTemplatesApplied;
+[[nodiscard]] auto GetAllApplied()const->VecHexTemplateApplied;
 ```
-Returns a `std::vector<HEXTEMPLATEAPPLIED>` containing the file paths and offsets of all currently applied templates.
+Returns a `VecHexTemplateApplied` containing the file paths and offsets of all currently applied templates.
 
 #### [](#)IHexTemplates::GetTemplateFilesList
 ```cpp

@@ -2102,7 +2102,7 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 			return GetItemInfo(uID, MIIM_CHECKMARKS, fByID).hbmpChecked;
 		}
 		[[nodiscard]] auto GetItemID(int iPos)const -> UINT {
-			assert(IsMenu()); return ::GetMenuItemID(m_hMenu, iPos);
+			assert(IsMenu()); return GetItemInfo(iPos, MIIM_ID, false).wID;
 		}
 		bool GetItemInfo(UINT uID, LPMENUITEMINFOW pMII, bool fByID = true)const {
 			assert(IsMenu()); return ::GetMenuItemInfoW(m_hMenu, uID, !fByID, pMII) != FALSE;

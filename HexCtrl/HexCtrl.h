@@ -240,7 +240,7 @@ namespace HEXCTRL {
 		std::wstring  wstrFilePath;
 		std::uint64_t u64Offset { };
 	};
-	using VecHexTemplatesApplied = std::vector<HEXTEMPLATEAPPLIED>;
+	using VecHexTemplateApplied = std::vector<HEXTEMPLATEAPPLIED>;
 
 	/********************************************************************************************
 	* IHexTemplates: Pure abstract base interface for HexCtrl templates.                        *
@@ -253,7 +253,7 @@ namespace HEXCTRL {
 		virtual void DisapplyAll() = 0;
 		virtual void DisapplyByID(std::uint64_t u64TemplateID) = 0; //u64TemplateID is returned by the ApplyTemplate.
 		virtual void DisapplyByOffset(std::uint64_t u64Offset) = 0;
-		[[nodiscard]] virtual auto GetAllApplied()const -> VecHexTemplatesApplied = 0; //All currently applied templates.
+		[[nodiscard]] virtual auto GetAllApplied()const -> VecHexTemplateApplied = 0; //All currently applied templates.
 		[[nodiscard]] virtual auto GetTemplateFilesList()const -> std::vector<std::wstring> = 0; //Returns list of template files paths.
 		virtual void RemoveAllTemplates() = 0; //Removes all templates from applied and from the internal list.
 		virtual void RemoveTemplateFile(const wchar_t* pwszFilePath) = 0; //Removes template file from internal list.
