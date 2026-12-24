@@ -33,16 +33,16 @@ export module HEXCTRL:CHexDlgTemplMgr;
 import :HexUtility;
 
 namespace HEXCTRL::INTERNAL {
-	struct HEXTEMPLFIELD;
-	using PCHEXTEMPLFIELD = const HEXTEMPLFIELD*;
-	using PtrHexTemplField = std::unique_ptr<HEXTEMPLFIELD>; //Unique ptr for the template field.
-	using VecHexTemplFields = std::vector<PtrHexTemplField>; //Vector of the template fields.
-	using PtrVecTemplFields = std::unique_ptr<VecHexTemplFields>; //Unique ptr for the vector of the template fields.
-	using UmapCustomTypes = std::unordered_map<std::uint32_t, VecHexTemplFields>; //Custom type ID and fields.
-	using PCHexVecTemplFields = const VecHexTemplFields*;
+	struct TEMPLATEFIELD;
+	using PCTEMPLATEFIELD = const TEMPLATEFIELD*;
+	using PtrTemplateField = std::unique_ptr<TEMPLATEFIELD>;    //Unique ptr for the template field.
+	using VecTemplateField = std::vector<PtrTemplateField>;     //Vector of the template fields.
+	using PtrVecTemplField = std::unique_ptr<VecTemplateField>; //Unique ptr for the vector of the template fields.
+	using UmapCustomType = std::unordered_map<std::uint32_t, VecTemplateField>; //Custom type ID and fields.
+	using PCVecTemplateField = const VecTemplateField*;
 
 	//Predefined types of a template field.
-	enum class EHexTemplFieldType : std::uint8_t {
+	enum class ETemplFieldType : std::uint8_t {
 		custom_size, type_custom,
 		type_bool, type_int8, type_uint8, type_int16, type_uint16, type_int32,
 		type_uint32, type_int64, type_uint64, type_float, type_double, type_time32,
@@ -50,57 +50,57 @@ namespace HEXCTRL::INTERNAL {
 	};
 
 	//Custom type of a template field.
-	struct HEXTEMPLCT {
+	struct TEMPLATECT {
 		std::wstring  wstrTypeName;  //Custom type name.
 		std::uint32_t u32TypeID { }; //Custom type ID.
 	};
-	using VecHexTemplCT = std::vector<HEXTEMPLCT>;
+	using VecTemplateCT = std::vector<TEMPLATECT>;
 
 	//Template jump field anchor enum.
-	enum class EHexTemplJumpAnchor : std::uint8_t {
+	enum class ETemplJumpAnchor : std::uint8_t {
 		DATA_START, DATA_END, FIELD_THIS, FIELD_FIRST, OFFSET_CUSTOM
 	};
 
 	//Template jump field direction enum.
-	enum class EHexTemplJumpDirection : std::uint8_t {
+	enum class ETemplJumpDirection : std::uint8_t {
 		JUMP_FORWARD, JUMP_BACKWARD
 	};
 
 	//Struct describes jumping properties of the field.
-	struct HEXTEMPLJUMP {
-		std::uint64_t          u64Anchor { };  //Field is used if the eAnchor==OFFSET_CUSTOM.
-		std::uint32_t          u32Units { 1 }; //Default unit size is 1 byte, but can be any size.
-		EHexTemplJumpAnchor    eAnchor { };
-		EHexTemplJumpDirection eDirection { };
+	struct TEMPLATEJUMP {
+		std::uint64_t       u64Anchor { };  //Field is used if the eAnchor==OFFSET_CUSTOM.
+		std::uint32_t       u32Units { 1 }; //Default unit size is 1 byte, but can be any size.
+		ETemplJumpAnchor    eAnchor { };
+		ETemplJumpDirection eDirection { };
 	};
-	using PtrHexTemplJump = std::unique_ptr<HEXTEMPLJUMP>;
+	using PtrTemplateJump = std::unique_ptr<TEMPLATEJUMP>;
 
 	//Template's field main struct.
-	struct HEXTEMPLFIELD {
-		std::wstring       wstrName;             //Field name.
-		std::wstring       wstrDescr;            //Field description.
-		VecHexTemplFields  vecNested;            //Vector for nested fields.
-		HEXCOLOR           stClr;                //Field Bk and Text color.
-		PCHEXTEMPLFIELD    pFieldParent { };     //Parent field, in case of nested.
-		PtrHexTemplJump    pJump { };            //Pointer to a jump struct, if it's a "jump" field.
-		std::uint32_t      u32Offset { };        //Field offset relative to the Template's beginning.
-		std::uint32_t      u32Size { };          //Field size.
-		std::uint32_t      u32CustomTypeID { };  //Field custom-type ID, if eType==type_custom.
-		EHexTemplFieldType eType { };            //Field type.
-		bool               fBigEndian { false }; //Field endianness.
+	struct TEMPLATEFIELD {
+		std::wstring     wstrName;             //Field name.
+		std::wstring     wstrDescr;            //Field description.
+		VecTemplateField vecNested;            //Vector for nested fields.
+		HEXCOLOR         clr;                  //Field Bk and Text color.
+		PCTEMPLATEFIELD  pFieldParent { };     //Parent field, in case of nested.
+		PtrTemplateJump  pJump { };            //Pointer to a jump struct, if it's a "jump" field.
+		std::uint32_t    u32Offset { };        //Field offset relative to the Template's beginning.
+		std::uint32_t    u32Size { };          //Field size.
+		std::uint32_t    u32CustomTypeID { };  //Field custom-type ID, if eType==type_custom.
+		ETemplFieldType  eType { };            //Field type.
+		bool             fBigEndian { false }; //Field endianness.
 	};
 
 	//Template main struct.
-	struct HEXTEMPLATE {
-		std::wstring      wstrName;          //Template name.
-		std::wstring      wstrFilePath;      //Template file path.
-		VecHexTemplFields vecFields;         //Template fields.
-		VecHexTemplCT     vecCustomType;     //Custom types of this template.
-		std::uint64_t     u64Offset { };     //Offset where template is applied.
-		std::uint32_t     u32SizeTotal { };  //Total size of all Template's fields, assigned internally by framework.
-		std::uint64_t     u64TemplateID { }; //Template ID, assigned by framework.
+	struct TEMPLATE {
+		std::wstring     wstrName;          //Template name.
+		std::wstring     wstrFilePath;      //Template file path.
+		VecTemplateField vecFields;         //Template fields.
+		VecTemplateCT    vecCustomType;     //Custom types of this template.
+		std::uint64_t    u64Offset { };     //Offset where template is applied.
+		std::uint32_t    u32SizeTotal { };  //Total size of all Template's fields, assigned internally by framework.
+		std::uint64_t    u64TemplateID { }; //Template ID, assigned by framework.
 	};
-	using PCHEXTEMPLATE = const HEXTEMPLATE*;
+	using PCTEMPLATE = const TEMPLATE*;
 
 	//This is the main class for HexCtrl templates.
 	class CHexTemplates {
@@ -108,11 +108,11 @@ namespace HEXCTRL::INTERNAL {
 		struct PARSEFIELDS; //Forward declaration.
 		auto ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64Offset) -> std::optional<std::uint64_t>;
 		void DisapplyAll();
-		[[nodiscard]] auto GetAllApplied()const -> VecHexTemplatesApplied;
-		[[nodiscard]] auto GetTemplateByID(std::uint64_t u64TemplateID)const -> PCHEXTEMPLATE;
-		[[nodiscard]] auto GetTemplateByOffset(std::uint64_t u64Offset)const -> PCHEXTEMPLATE;
+		[[nodiscard]] auto GetAllApplied()const -> VecHexTemplateApplied;
+		[[nodiscard]] auto GetTemplateByID(std::uint64_t u64TemplateID)const -> PCTEMPLATE;
+		[[nodiscard]] auto GetTemplateByOffset(std::uint64_t u64Offset)const -> PCTEMPLATE;
 		[[nodiscard]] bool HasApplied()const;
-		[[nodiscard]] auto HitTest(std::uint64_t u64Offset)const -> PCHEXTEMPLFIELD;
+		[[nodiscard]] auto HitTest(std::uint64_t u64Offset)const -> PCTEMPLATEFIELD;
 		void Initialize(IHexCtrl& HexCtrl);
 		void RandomizeTemplateColors(std::uint64_t u64TemplateID)const;
 		void RemoveAppliedByFilePath(const wchar_t* pwszFilePath);
@@ -130,28 +130,28 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] static auto JSONFindMemberAsString(const rapidjson::Value* pValue, const char* pszName)
 			-> std::optional<const char*>;
 		[[nodiscard]] static auto JSONGetTemplateNameProperty(const wchar_t* pwszFilePath) -> std::wstring;
-		[[nodiscard]] static auto JSONParseFields(const PARSEFIELDS& pf) -> std::optional<VecHexTemplFields>;
+		[[nodiscard]] static auto JSONParseFields(const PARSEFIELDS& pf) -> std::optional<VecTemplateField>;
 		[[nodiscard]] static auto JSONProcess_array(const rapidjson::Value* pValue, const PARSEFIELDS& pf,
-			std::span<const PCHexVecTemplFields> spnScopes) -> std::optional<std::optional<std::uint32_t>>;
+			std::span<const PCVecTemplateField> spnScopes) -> std::optional<std::optional<std::uint32_t>>;
 		[[nodiscard]] static auto JSONProcess_description(const rapidjson::Value* pValue) -> std::optional<const char*>;
-		[[nodiscard]] static auto JSONProcess_jump(const rapidjson::Value* pValue) -> std::optional<HEXTEMPLJUMP>;
+		[[nodiscard]] static auto JSONProcess_jump(const rapidjson::Value* pValue) -> std::optional<TEMPLATEJUMP>;
 		[[nodiscard]] static auto JSONProcess_limit(const rapidjson::Value* pValue, std::uint64_t u64ActualData,
 			const PARSEFIELDS& pf) -> std::optional<std::optional<std::uint32_t>>;
 		[[nodiscard]] static auto JSONProcess_name(const rapidjson::Value* pValue) -> std::optional<const char*>;
 		[[nodiscard]] static auto JSONProcess_size(const rapidjson::Value* pValue) -> std::optional<std::uint32_t>;
 		[[nodiscard]] static auto JSONProcess_type(const rapidjson::Value* pValue, const PARSEFIELDS& pf,
-			const PtrHexTemplField& pNewField, std::uint32_t u32FieldOffset, std::uint32_t uArraySize, std::wstring_view wsvNameName)
+			const PtrTemplateField& pNewField, std::uint32_t u32FieldOffset, std::uint32_t uArraySize, std::wstring_view wsvNameName)
 			-> std::optional<std::optional<std::uint32_t>>;
-		[[nodiscard]] static auto TMPLFindFieldName(const VecHexTemplFields& vecFields, std::wstring_view wsvFieldName)
-			-> PCHEXTEMPLFIELD;
-		[[nodiscard]] static auto TMPLGetDataFromField(const HEXTEMPLFIELD* pField, PCHEXTEMPLATE pTemplate, IHexCtrl* pHexCtrl)
+		[[nodiscard]] static auto TMPLFindFieldName(const VecTemplateField& vecFields, std::wstring_view wsvFieldName)
+			-> PCTEMPLATEFIELD;
+		[[nodiscard]] static auto TMPLGetDataFromField(const TEMPLATEFIELD* pField, PCTEMPLATE pTemplate, IHexCtrl* pHexCtrl)
 			-> std::optional<std::uint64_t>;
-		[[nodiscard]] static auto TMPLGetFieldsTotalSize(const VecHexTemplFields& vecFields) -> std::uint32_t;
+		[[nodiscard]] static auto TMPLGetFieldsTotalSize(const VecTemplateField& vecFields) -> std::uint32_t;
 	private:
 		[[nodiscard]] auto CreateIDForNewTemplate()const -> std::uint64_t;
 		[[nodiscard]] auto GetHexCtrl()const -> IHexCtrl*;
 	private:
-		std::vector<std::unique_ptr<HEXTEMPLATE>> m_vecTemplates; //Applied templates.
+		std::vector<std::unique_ptr<TEMPLATE>> m_vecTemplates; //Applied templates.
 		IHexCtrl* m_pHexCtrl { };
 	};
 }
@@ -160,9 +160,9 @@ using namespace HEXCTRL::INTERNAL;
 
 struct CHexTemplates::PARSEFIELDS {
 	const rapidjson::Value* pValue { };       //Fields array pointer.
-	const UmapCustomTypes*  pumapCT { };      //Pointer to the map of fields of Custom types.
-	PCHEXTEMPLATE           pTemplate { };    //Same for all fields.
-	PCHEXTEMPLFIELD         pFieldParent { }; //Parent of this field.
+	const UmapCustomType*  pumapCT { };      //Pointer to the map of fields of Custom types.
+	PCTEMPLATE           pTemplate { };    //Same for all fields.
+	PCTEMPLATEFIELD         pFieldParent { }; //Parent of this field.
 	IHexCtrl*               pHexCtrl { };
 	HEXCOLOR                clrDefault;       //Default colors, if no colors defined for field.
 	bool                    fBigEndian { };   //Default BigEndian value, if no "endianness" defined for field.
@@ -201,14 +201,14 @@ auto CHexTemplates::ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64
 		return std::nullopt;
 	}
 
-	auto pTemplateUptr = std::make_unique<HEXTEMPLATE>();
+	auto pTemplateUptr = std::make_unique<TEMPLATE>();
 	const auto pTemplate = pTemplateUptr.get();
 	pTemplate->wstrFilePath = pwszFilePath;
 	pTemplate->wstrName = ut::StrToWstr(itTName->value.GetString());
 	pTemplate->u64Offset = u64Offset;
 
-	UmapCustomTypes umapCT;
-	const auto lmbParseFields = [&](const rapidjson::Value* pObj, std::wstring_view wsvContext) -> std::optional<VecHexTemplFields> {
+	UmapCustomType umapCT;
+	const auto lmbParseFields = [&](const rapidjson::Value* pObj, std::wstring_view wsvContext) -> std::optional<VecTemplateField> {
 		const auto optFields = JSONFindMember(pObj, "Fields");
 		if (!optFields || !(*optFields)->IsArray() || (*optFields)->Empty()) {
 			ut::DBG_REPORT(std::format(L"{}\r\nNo 'Fields' array or empty array in {}.", pwszFilePath, wsvContext).data());
@@ -238,7 +238,7 @@ auto CHexTemplates::ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64
 			}
 
 			const auto wstrCustomTypeName = ut::StrToWstr(*optTypeName);
-			if (std::ranges::find(pTemplate->vecCustomType, wstrCustomTypeName, &HEXTEMPLCT::wstrTypeName)
+			if (std::ranges::find(pTemplate->vecCustomType, wstrCustomTypeName, &TEMPLATECT::wstrTypeName)
 				!= pTemplate->vecCustomType.end()) {
 				ut::DBG_REPORT(std::format(L"{}\r\nDuplicate CustomType '{}'.", pwszFilePath, wstrCustomTypeName).data());
 				return std::nullopt;
@@ -263,7 +263,7 @@ auto CHexTemplates::ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u64
 	pTemplate->vecFields = std::move(*optVec);
 	const auto& vecFields = pTemplate->vecFields;
 	const auto u64Total = std::accumulate(vecFields.cbegin(), vecFields.cend(), std::uint64_t { 0 },
-		[](std::uint64_t u64Summ, const std::unique_ptr<HEXTEMPLFIELD>& pData) { return u64Summ + pData->u32Size; });
+		[](std::uint64_t u64Summ, const std::unique_ptr<TEMPLATEFIELD>& pData) { return u64Summ + pData->u32Size; });
 	if (u64Total > (std::numeric_limits<std::uint32_t>::max)()) {
 		ut::DBG_REPORT(L"Template total size exceeds 4GB limit.");
 		return std::nullopt;
@@ -279,8 +279,8 @@ void CHexTemplates::DisapplyAll() {
 	m_vecTemplates.clear();
 }
 
-auto CHexTemplates::GetAllApplied()const->VecHexTemplatesApplied {
-	VecHexTemplatesApplied vec;
+auto CHexTemplates::GetAllApplied()const->VecHexTemplateApplied {
+	VecHexTemplateApplied vec;
 	for (const auto& uptr : m_vecTemplates) {
 		vec.emplace_back(HEXTEMPLATEAPPLIED { .wstrFilePath { uptr->wstrFilePath }, .u64Offset { uptr->u64Offset } });
 	}
@@ -288,15 +288,15 @@ auto CHexTemplates::GetAllApplied()const->VecHexTemplatesApplied {
 	return vec;
 }
 
-auto CHexTemplates::GetTemplateByID(std::uint64_t u64TemplateID)const->PCHEXTEMPLATE {
+auto CHexTemplates::GetTemplateByID(std::uint64_t u64TemplateID)const->PCTEMPLATE {
 	const auto it = std::ranges::find_if(m_vecTemplates,
-		[u64TemplateID](const std::unique_ptr<HEXTEMPLATE>& uptr) { return uptr->u64TemplateID == u64TemplateID; });
+		[u64TemplateID](const std::unique_ptr<TEMPLATE>& uptr) { return uptr->u64TemplateID == u64TemplateID; });
 	return it != m_vecTemplates.end() ? it->get() : nullptr;
 }
 
-auto CHexTemplates::GetTemplateByOffset(std::uint64_t u64Offset)const->PCHEXTEMPLATE {
+auto CHexTemplates::GetTemplateByOffset(std::uint64_t u64Offset)const->PCTEMPLATE {
 	auto viewRev = m_vecTemplates | std::views::reverse;
-	const auto it = std::ranges::find_if(viewRev, [u64Offset](const std::unique_ptr<HEXTEMPLATE>& uptr) {
+	const auto it = std::ranges::find_if(viewRev, [u64Offset](const std::unique_ptr<TEMPLATE>& uptr) {
 		return u64Offset >= uptr->u64Offset && (u64Offset - uptr->u64Offset) < uptr->u32SizeTotal; });
 	return it != viewRev.end() ? it->get() : nullptr;
 }
@@ -305,7 +305,7 @@ bool CHexTemplates::HasApplied()const {
 	return !m_vecTemplates.empty();
 }
 
-auto CHexTemplates::HitTest(std::uint64_t u64Offset)const->PCHEXTEMPLFIELD {
+auto CHexTemplates::HitTest(std::uint64_t u64Offset)const->PCTEMPLATEFIELD {
 	const auto pTemplate = GetTemplateByOffset(u64Offset);
 	if (pTemplate == nullptr) {
 		return nullptr;
@@ -313,7 +313,7 @@ auto CHexTemplates::HitTest(std::uint64_t u64Offset)const->PCHEXTEMPLFIELD {
 
 	const auto u64OffsetApplied = pTemplate->u64Offset;
 	const auto& vecFields = pTemplate->vecFields;
-	const auto lmbFind = [u64Offset, u64OffsetApplied](const auto& lmbSelf, const VecHexTemplFields& vecFields)->PCHEXTEMPLFIELD {
+	const auto lmbFind = [u64Offset, u64OffsetApplied](const auto& lmbSelf, const VecTemplateField& vecFields)->PCTEMPLATEFIELD {
 		for (const auto& pField : vecFields) {
 			//If a template contains a large array, lmbFind recurses into pField->vecNested 
 			//and loops linearly through all nested array elements even when u64Offset isn't inside that array.
@@ -349,10 +349,10 @@ void CHexTemplates::RandomizeTemplateColors(std::uint64_t u64TemplateID)const {
 
 	std::mt19937 gen(std::random_device { }());
 	std::uniform_int_distribution<unsigned int> distrib(50, 230);
-	const auto lmbRndColors = [&distrib, &gen](const auto& lmbSelf, const VecHexTemplFields& vecFields)->void {
+	const auto lmbRndColors = [&distrib, &gen](const auto& lmbSelf, const VecTemplateField& vecFields)->void {
 		for (const auto& pField : vecFields) {
 			if (pField->vecNested.empty()) {
-				pField->stClr.clrBk = RGB(distrib(gen), distrib(gen), distrib(gen));
+				pField->clr.clrBk = RGB(distrib(gen), distrib(gen), distrib(gen));
 			}
 			else {
 				lmbSelf(lmbSelf, pField->vecNested);
@@ -364,12 +364,12 @@ void CHexTemplates::RandomizeTemplateColors(std::uint64_t u64TemplateID)const {
 }
 
 void CHexTemplates::RemoveAppliedByFilePath(const wchar_t* pwszFilePath) {
-	std::erase_if(m_vecTemplates, [pwszFilePath](const std::unique_ptr<HEXTEMPLATE>& uptr) {
+	std::erase_if(m_vecTemplates, [pwszFilePath](const std::unique_ptr<TEMPLATE>& uptr) {
 		return uptr->wstrFilePath == pwszFilePath; });
 }
 
 void CHexTemplates::RemoveAppliedByID(std::uint64_t u64TemplateID) {
-	std::erase_if(m_vecTemplates, [u64TemplateID](const std::unique_ptr<HEXTEMPLATE>& uptr) {
+	std::erase_if(m_vecTemplates, [u64TemplateID](const std::unique_ptr<TEMPLATE>& uptr) {
 		return uptr->u64TemplateID == u64TemplateID; });
 }
 
@@ -464,29 +464,29 @@ auto CHexTemplates::JSONIsBigEndianness(const rapidjson::Value* pValue)->std::op
 	return svEndianness == "big";
 }
 
-auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHexTemplFields> {
-	//This function parses array of fields in JSON, and returns VecHexTemplFields of these fields, or std::nullopt.
+auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecTemplateField> {
+	//This function parses array of fields in JSON, and returns VecTemplateField of these fields, or std::nullopt.
 	if (pf.pValue == nullptr || !pf.pValue->IsArray() || pf.pValue->Empty()) {
 		ut::DBG_REPORT(L"JSONParseFields error.");
 		return std::nullopt;
 	}
 
-	using enum EHexTemplFieldType;
+	using enum ETemplFieldType;
 	std::uint32_t u32FirstFieldOffset { 0 }; //Default starting field offset.
 
 	//Active scope stack from outermost (top-level) to innermost nested struct.
-	std::vector<PCHexVecTemplFields> vecScopes;
+	std::vector<PCVecTemplateField> vecScopes;
 
-	VecHexTemplFields vecFieldsTopLevel;
+	VecTemplateField vecFieldsTopLevel;
 	const auto lmbRecursive = [&vecScopes](const auto& lmbSelf, const PARSEFIELDS& pf,
-		VecHexTemplFields& vecFields, std::uint32_t& u32FieldOffset)->bool {
+		VecTemplateField& vecFields, std::uint32_t& u32FieldOffset)->bool {
 			//RAII guard that pushes the current nesting level's field vector onto vecScopes upon entering
 			//this recursion frame and guarantees its removal via pop_back() when the frame exits (whether normally
 			//or via an early error return). This lets dynamic arrays resolve "sizefield" names across all active
 			//ancestor scopes (current struct, parent structs, up to top-level) without risking stale pointers.
 			vecScopes.emplace_back(&vecFields);
 			struct SCOPEGUARD {
-				std::vector<PCHexVecTemplFields>& vec;
+				std::vector<PCVecTemplateField>& vec;
 				~SCOPEGUARD() { vec.pop_back(); }
 			} guard { vecScopes };
 
@@ -503,11 +503,11 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 				}
 
 				const auto wstrNameName = ut::StrToWstr(*optName); //The 'name' field name.
-				auto pNewField = std::make_unique<HEXTEMPLFIELD>();
+				auto pNewField = std::make_unique<TEMPLATEFIELD>();
 				pNewField->wstrName = wstrNameName;
 				pNewField->u32Offset = u32FieldOffset;
-				pNewField->stClr.clrBk = JSONColors(pField, "clrBk").value_or(pf.clrDefault.clrBk);
-				pNewField->stClr.clrText = JSONColors(pField, "clrText").value_or(pf.clrDefault.clrText);
+				pNewField->clr.clrBk = JSONColors(pField, "clrBk").value_or(pf.clrDefault.clrBk);
+				pNewField->clr.clrText = JSONColors(pField, "clrText").value_or(pf.clrDefault.clrText);
 				pNewField->pFieldParent = pf.pFieldParent;
 				pNewField->eType = type_custom;
 				pNewField->fBigEndian = JSONIsBigEndianness(pField).value_or(pf.fBigEndian);
@@ -526,7 +526,7 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 					//Setting the defaults for the next nested fields.
 					PARSEFIELDS pfNested = pf;
 					pfNested.pValue = *optNestedFields;
-					pfNested.clrDefault = pNewField->stClr;
+					pfNested.clrDefault = pNewField->clr;
 					pfNested.pFieldParent = pNewField.get();
 					pfNested.fBigEndian = pNewField->fBigEndian;
 
@@ -557,7 +557,7 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 					}
 
 					if (const auto optJump = JSONProcess_jump(pField); optJump) {
-						pNewField->pJump = std::make_unique<HEXTEMPLJUMP>(*optJump);
+						pNewField->pJump = std::make_unique<TEMPLATEJUMP>(*optJump);
 					}
 
 					std::uint32_t u32FieldSize { 0 }; //Current field's size, via "type" or "size" property.
@@ -594,14 +594,14 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 
 						pNewField->vecNested.reserve(uArraySize);
 						for (auto uArrIndex = 0U; uArrIndex < uArraySize; ++uArrIndex) {
-							const auto& pFieldArray = pNewField->vecNested.emplace_back(std::make_unique<HEXTEMPLFIELD>());
+							const auto& pFieldArray = pNewField->vecNested.emplace_back(std::make_unique<TEMPLATEFIELD>());
 							pFieldArray->wstrName = std::format(L"{}[{}]", wstrNameName, uArrIndex);
 							pFieldArray->u32Offset = u32FieldOffset + (uArrIndex * u32FieldSize);
 							pFieldArray->u32Size = u32FieldSize;
-							pFieldArray->stClr = pNewField->stClr;
+							pFieldArray->clr = pNewField->clr;
 							pFieldArray->pFieldParent = pNewField.get();
 							pFieldArray->pJump = pNewField->pJump != nullptr ?
-								std::make_unique<HEXTEMPLJUMP>(*pNewField->pJump) : nullptr;
+								std::make_unique<TEMPLATEJUMP>(*pNewField->pJump) : nullptr;
 							pFieldArray->eType = pNewField->eType;
 							pFieldArray->u32CustomTypeID = pNewField->u32CustomTypeID;
 							pFieldArray->fBigEndian = pNewField->fBigEndian;
@@ -642,7 +642,7 @@ auto CHexTemplates::JSONParseFields(const PARSEFIELDS& pf)->std::optional<VecHex
 }
 
 auto CHexTemplates::JSONProcess_array(const rapidjson::Value* pValue, const PARSEFIELDS& pf,
-	std::span<const PCHexVecTemplFields> spnScopes) -> std::optional<std::optional<std::uint32_t>> {
+	std::span<const PCVecTemplateField> spnScopes) -> std::optional<std::optional<std::uint32_t>> {
 	//The first (outer) std::nullopt means no such field was found.
 	//The second (inner) std::nullopt means the field was found, but with parsing errors.
 
@@ -668,7 +668,7 @@ auto CHexTemplates::JSONProcess_array(const rapidjson::Value* pValue, const PARS
 		const auto wstrSizeFieldName = ut::StrToWstr(*optSizeFieldName);
 
 		//Search from innermost active scope (current struct) outward to top-level fields.
-		PCHEXTEMPLFIELD pSizeField { nullptr };
+		PCTEMPLATEFIELD pSizeField { nullptr };
 		for (const auto pVecScope : spnScopes | std::views::reverse) {
 			pSizeField = TMPLFindFieldName(*pVecScope, wstrSizeFieldName);
 			if (pSizeField != nullptr) {
@@ -716,7 +716,7 @@ auto CHexTemplates::JSONProcess_description(const rapidjson::Value* pValue)->std
 	return JSONFindMemberAsString(pValue, "description");
 }
 
-auto CHexTemplates::JSONProcess_jump(const rapidjson::Value* pValue)->std::optional<HEXTEMPLJUMP> {
+auto CHexTemplates::JSONProcess_jump(const rapidjson::Value* pValue)->std::optional<TEMPLATEJUMP> {
 	const auto optJump = JSONFindMemberAsObject(pValue, "jump");
 	if (!optJump)
 		return std::nullopt;
@@ -728,9 +728,9 @@ auto CHexTemplates::JSONProcess_jump(const rapidjson::Value* pValue)->std::optio
 		return std::nullopt;
 	}
 
-	using enum EHexTemplJumpAnchor;
-	using enum EHexTemplJumpDirection;
-	HEXTEMPLJUMP htj;
+	using enum ETemplJumpAnchor;
+	using enum ETemplJumpDirection;
+	TEMPLATEJUMP htj;
 
 	if (ut::IsEqualNoCase(*optAnchor, "datastart")) {
 		htj.eAnchor = DATA_START;
@@ -871,14 +871,14 @@ auto CHexTemplates::JSONProcess_size(const rapidjson::Value* pValue)->std::optio
 	return JSONFindMemberAsUInt32(pValue, "size");
 }
 
-auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSEFIELDS& pf, const PtrHexTemplField& pNewField,
+auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSEFIELDS& pf, const PtrTemplateField& pNewField,
 	std::uint32_t u32FieldOffset, std::uint32_t uArraySize, std::wstring_view wsvNameName)->std::optional<std::optional<std::uint32_t>> {
-	using enum EHexTemplFieldType;
+	using enum ETemplFieldType;
 
-	//Mapping from the JSON 'type' string to EHexTemplFieldType enum.
+	//Mapping from the JSON 'type' string to ETemplFieldType enum.
 	//All type names here are in lower case, but in JSON file they can be in any case.
 	//We transform all names from JSON to lower case before comparing.
-	static const std::unordered_map<std::string_view, EHexTemplFieldType> umapStrToEType {
+	static const std::unordered_map<std::string_view, ETemplFieldType> umapStrToEType {
 		{ "bool", type_bool },
 		{ "int8", type_int8 }, { "char", type_int8 },
 		{ "uint8", type_uint8 }, { "unsigned char", type_uint8 }, { "byte", type_uint8 },
@@ -891,7 +891,7 @@ auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSE
 		{ "float", type_float }, { "double", type_double },
 		{ "time32_t", type_time32 }, { "time64_t", type_time64 },
 		{ "filetime", type_filetime }, { "systemtime", type_systemtime }, { "guid", type_guid } };
-	static const std::unordered_map<EHexTemplFieldType, std::uint32_t> umapTypeToSize { //Types sizes.
+	static const std::unordered_map<ETemplFieldType, std::uint32_t> umapTypeToSize { //Types sizes.
 		{ type_bool, static_cast<std::uint32_t>(sizeof(bool)) }, { type_int8, static_cast<std::uint32_t>(sizeof(char)) },
 		{ type_uint8, static_cast<std::uint32_t>(sizeof(char)) }, { type_int16, static_cast<std::uint32_t>(sizeof(short)) },
 		{ type_uint16, static_cast<std::uint32_t>(sizeof(short)) }, { type_int32, static_cast<std::uint32_t>(sizeof(int)) },
@@ -925,7 +925,7 @@ auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSE
 	//If it's not any standard type, we try to find custom type with the given name.
 	const auto wstrTypeName = ut::StrToWstr(pszType);
 	const auto& vecCTypes = pf.pTemplate->vecCustomType;
-	const auto itVecCT = std::ranges::find_if(vecCTypes, [&wstrTypeName](const HEXTEMPLCT& ct) {
+	const auto itVecCT = std::ranges::find_if(vecCTypes, [&wstrTypeName](const TEMPLATECT& ct) {
 		return ct.wstrTypeName == wstrTypeName; });
 	if (itVecCT == vecCTypes.end()) {
 		ut::DBG_REPORT(std::format(L"Unknown type '{}' of the field '{}'.", wstrTypeName, wsvNameName).data());
@@ -943,21 +943,21 @@ auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSE
 	}
 
 	//Lambda for deep copy Custom type with overflow protection.
-	const auto lmbCopyCT = [](const auto& lmbSelf, const VecHexTemplFields& vecCustomFields,
-		const PtrHexTemplField& pField, std::uint32_t& u32Offset)->bool {
+	const auto lmbCopyCT = [](const auto& lmbSelf, const VecTemplateField& vecCustomFields,
+		const PtrTemplateField& pField, std::uint32_t& u32Offset)->bool {
 			pField->vecNested.reserve(vecCustomFields.size());
 			for (const auto& pCustomField : vecCustomFields) {
-				const auto& pNewField = pField->vecNested.emplace_back(std::make_unique<HEXTEMPLFIELD>());
-				const auto& CFClr = pCustomField->stClr;
+				const auto& pNewField = pField->vecNested.emplace_back(std::make_unique<TEMPLATEFIELD>());
+				const auto& CFClr = pCustomField->clr;
 				pNewField->wstrName = pCustomField->wstrName;
 				pNewField->wstrDescr = pCustomField->wstrDescr;
 				pNewField->u32Offset = u32Offset;
 				pNewField->u32Size = pCustomField->u32Size;
-				pNewField->stClr.clrBk = CFClr.clrBk == HEXCOLOR { }.clrBk ? pField->stClr.clrBk : CFClr.clrBk;
-				pNewField->stClr.clrText = CFClr.clrText == HEXCOLOR { }.clrText ? pField->stClr.clrText : CFClr.clrText;
+				pNewField->clr.clrBk = CFClr.clrBk == HEXCOLOR { }.clrBk ? pField->clr.clrBk : CFClr.clrBk;
+				pNewField->clr.clrText = CFClr.clrText == HEXCOLOR { }.clrText ? pField->clr.clrText : CFClr.clrText;
 				pNewField->pFieldParent = pField.get();
-				pNewField->pJump = pCustomField->pJump != nullptr ? std::make_unique<HEXTEMPLJUMP>(*pCustomField->pJump) :
-					(pField->pJump != nullptr ? std::make_unique<HEXTEMPLJUMP>(*pField->pJump) : nullptr);
+				pNewField->pJump = pCustomField->pJump != nullptr ? std::make_unique<TEMPLATEJUMP>(*pCustomField->pJump) :
+					(pField->pJump != nullptr ? std::make_unique<TEMPLATEJUMP>(*pField->pJump) : nullptr);
 				pNewField->eType = pCustomField->eType;
 				pNewField->u32CustomTypeID = pCustomField->u32CustomTypeID;
 				pNewField->fBigEndian = pCustomField->fBigEndian;
@@ -992,12 +992,12 @@ auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSE
 
 		pNewField->vecNested.reserve(uArraySize);
 		for (auto uArrIndex = 0U; uArrIndex < uArraySize; ++uArrIndex) {
-			const auto& pFieldArray = pNewField->vecNested.emplace_back(std::make_unique<HEXTEMPLFIELD>());
+			const auto& pFieldArray = pNewField->vecNested.emplace_back(std::make_unique<TEMPLATEFIELD>());
 			pFieldArray->wstrName = std::format(L"{}[{}]", wsvNameName, uArrIndex);
 			pFieldArray->u32Offset = u32OffsetCustomType;
-			pFieldArray->stClr = pNewField->stClr;
+			pFieldArray->clr = pNewField->clr;
 			pFieldArray->pFieldParent = pNewField.get();
-			pFieldArray->pJump = pNewField->pJump != nullptr ? std::make_unique<HEXTEMPLJUMP>(*pNewField->pJump) : nullptr;
+			pFieldArray->pJump = pNewField->pJump != nullptr ? std::make_unique<TEMPLATEJUMP>(*pNewField->pJump) : nullptr;
 			pFieldArray->eType = pNewField->eType;
 			pFieldArray->u32CustomTypeID = pNewField->u32CustomTypeID;
 			pFieldArray->fBigEndian = pNewField->fBigEndian;
@@ -1017,7 +1017,7 @@ auto CHexTemplates::JSONProcess_type(const rapidjson::Value* pValue, const PARSE
 	return TMPLGetFieldsTotalSize(pNewField->vecNested);
 }
 
-auto CHexTemplates::TMPLGetDataFromField(const HEXTEMPLFIELD* pField, PCHEXTEMPLATE pTemplate, IHexCtrl* pHexCtrl)
+auto CHexTemplates::TMPLGetDataFromField(const TEMPLATEFIELD* pField, PCTEMPLATE pTemplate, IHexCtrl* pHexCtrl)
 ->std::optional<std::uint64_t> {
 	//Retrieves data from HexCtrl by template+pField offset and field size.
 	assert(pField != nullptr);
@@ -1065,7 +1065,7 @@ auto CHexTemplates::TMPLGetDataFromField(const HEXTEMPLFIELD* pField, PCHEXTEMPL
 		return val;
 	};
 
-	using enum EHexTemplFieldType;
+	using enum ETemplFieldType;
 	switch (pField->eType) {
 	case type_int8:
 		return lmbReadSigned.template operator() < std::int8_t > ();
@@ -1089,9 +1089,9 @@ auto CHexTemplates::TMPLGetDataFromField(const HEXTEMPLFIELD* pField, PCHEXTEMPL
 	}
 }
 
-auto CHexTemplates::TMPLFindFieldName(const VecHexTemplFields& vecFields, std::wstring_view wsvFieldName)->PCHEXTEMPLFIELD {
-	//Recursively searches for the field name wsvFieldName in all template fields (HEXTEMPLFIELD::wstrName).
-	if (const auto it = std::ranges::find(vecFields, wsvFieldName, &HEXTEMPLFIELD::wstrName); it != vecFields.end()) {
+auto CHexTemplates::TMPLFindFieldName(const VecTemplateField& vecFields, std::wstring_view wsvFieldName)->PCTEMPLATEFIELD {
+	//Recursively searches for the field name wsvFieldName in all template fields (TEMPLATEFIELD::wstrName).
+	if (const auto it = std::ranges::find(vecFields, wsvFieldName, &TEMPLATEFIELD::wstrName); it != vecFields.end()) {
 		return it->get(); //We found the "wsvFieldName" as a template field name.
 	}
 
@@ -1104,10 +1104,10 @@ auto CHexTemplates::TMPLFindFieldName(const VecHexTemplFields& vecFields, std::w
 	return nullptr;
 }
 
-auto CHexTemplates::TMPLGetFieldsTotalSize(const VecHexTemplFields& vecFields)->std::uint32_t {
+auto CHexTemplates::TMPLGetFieldsTotalSize(const VecTemplateField& vecFields)->std::uint32_t {
 	//This method counts total size of all fields in the vecFields recursively.
 	return std::accumulate(vecFields.begin(), vecFields.end(), std::uint32_t { 0 },
-		[](std::uint32_t u32Summ, const std::unique_ptr<HEXTEMPLFIELD>& pField) {
+		[](std::uint32_t u32Summ, const std::unique_ptr<TEMPLATEFIELD>& pField) {
 			if (!pField->vecNested.empty()) {
 				return u32Summ + TMPLGetFieldsTotalSize(pField->vecNested);
 			}
@@ -1120,7 +1120,7 @@ auto CHexTemplates::TMPLGetFieldsTotalSize(const VecHexTemplFields& vecFields)->
 auto CHexTemplates::CreateIDForNewTemplate()const->std::uint64_t {
 	std::uint64_t u64TemplateID = 1; //TemplateID starts at 1.
 	if (const auto it = std::max_element(m_vecTemplates.begin(), m_vecTemplates.end(),
-		[](const std::unique_ptr<HEXTEMPLATE>& p1, const std::unique_ptr<HEXTEMPLATE>& p2) {
+		[](const std::unique_ptr<TEMPLATE>& p1, const std::unique_ptr<TEMPLATE>& p2) {
 			return p1->u64TemplateID < p2->u64TemplateID; }); it != m_vecTemplates.end()) {
 		u64TemplateID = it->get()->u64TemplateID + 1; //Increasing next Template's ID by 1.
 	}
@@ -1144,13 +1144,13 @@ namespace HEXCTRL::INTERNAL {
 		void DisapplyAll()override;
 		void DisapplyByID(std::uint64_t u64TemplateID)override;
 		void DisapplyByOffset(std::uint64_t u64Offset)override;
-		[[nodiscard]] auto GetAllApplied()const -> VecHexTemplatesApplied override;
+		[[nodiscard]] auto GetAllApplied()const -> VecHexTemplateApplied override;
 		[[nodiscard]] auto GetDlgItemHandle(EHexDlgItem eItem)const -> HWND;
 		[[nodiscard]] auto GetTemplateFilesList()const -> std::vector<std::wstring> override;
 		[[nodiscard]] auto GetHWND()const -> HWND;
 		[[nodiscard]] bool HasCurrent()const;
 		[[nodiscard]] bool HasApplied()const;
-		[[nodiscard]] auto HitTest(std::uint64_t u64Offset)const -> PCHEXTEMPLFIELD; //Template hit-test by offset.
+		[[nodiscard]] auto HitTest(std::uint64_t u64Offset)const -> PCTEMPLATEFIELD; //Template hit-test by offset.
 		void Initialize(IHexCtrl &HexCtrl, HINSTANCE hInstRes);
 		[[nodiscard]] bool IsShowTooltips()const;
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg);
@@ -1166,9 +1166,9 @@ namespace HEXCTRL::INTERNAL {
 		void CreateArrows();
 		[[nodiscard]] auto GetHexCtrl()const -> IHexCtrl*;
 		[[nodiscard]] auto GetComboCurrTemplateFilePath()const -> const wchar_t*;
-		[[nodiscard]] auto GetTemplateFromTree(HTREEITEM hTreeItem)const -> PCHEXTEMPLATE;
+		[[nodiscard]] auto GetTemplateFromTree(HTREEITEM hTreeItem)const -> PCTEMPLATE;
 		[[nodiscard]] auto GetTreeItemFromListItem(int iListItem)const -> HTREEITEM;
-		[[nodiscard]] auto GetTreeSelectedTemplate()const -> PCHEXTEMPLATE;   //Currently selected Template ptr in the tree.
+		[[nodiscard]] auto GetTreeSelectedTemplate()const -> PCTEMPLATE;   //Currently selected Template ptr in the tree.
 		[[nodiscard]] auto GetTreeSelectedTemplateID()const -> std::uint64_t; //Currently selected TemplateID in the tree.
 		[[nodiscard]] bool HasTemplateFiles()const;
 		[[nodiscard]] bool IsHighlight()const;
@@ -1199,7 +1199,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool SetDataSYSTEMTIME(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const;
 		[[nodiscard]] bool SetDataGUID(std::wstring_view wsv, std::uint64_t u64Offset, bool fShouldSwap)const;
 		void SetDlgButtonsState(); //Enable/disable button states depending on templates existence.
-		void SetHexSelByField(PCHEXTEMPLFIELD pField);
+		void SetHexSelByField(PCTEMPLATEFIELD pField);
 		template <ut::TSize1248 T>
 		void SetTData(T tData, std::uint64_t u64Offset, bool fShouldSwap)const;
 		void ShowListDataBool(SpanWchar spnBuf, std::uint8_t u8Data)const;
@@ -1267,7 +1267,7 @@ namespace HEXCTRL::INTERNAL {
 		CHexTemplates m_templates;       //Main templates object.
 		std::vector<TEMPLFILE> m_vecTemplFiles; //Template files list.
 		IHexCtrl* m_pHexCtrl { };
-		PCHexVecTemplFields m_pVecFieldsCurr { }; //Currently selected Fields vector.
+		PCVecTemplateField m_pVecFieldsCurr { }; //Currently selected Fields vector.
 		HTREEITEM m_hTreeCurrParent { };  //Currently selected Tree node's parent.
 		HBITMAP m_hBmpMin { };            //Bitmap for the min checkbox.
 		HBITMAP m_hBmpMax { };            //Bitmap for the max checkbox.
@@ -1377,7 +1377,7 @@ void CHexDlgTemplMgr::DisapplyByOffset(std::uint64_t u64Offset) {
 	}
 }
 
-auto CHexDlgTemplMgr::GetAllApplied()const->VecHexTemplatesApplied {
+auto CHexDlgTemplMgr::GetAllApplied()const->VecHexTemplateApplied {
 	return m_templates.GetAllApplied();
 }
 
@@ -1419,7 +1419,7 @@ bool CHexDlgTemplMgr::HasCurrent()const {
 	return m_Wnd.IsWindow() && HasTemplateFiles();
 }
 
-auto CHexDlgTemplMgr::HitTest(std::uint64_t u64Offset)const->PCHEXTEMPLFIELD {
+auto CHexDlgTemplMgr::HitTest(std::uint64_t u64Offset)const->PCTEMPLATEFIELD {
 	return m_templates.HitTest(u64Offset);
 }
 
@@ -1537,7 +1537,7 @@ auto CHexDlgTemplMgr::GetComboCurrTemplateFilePath()const->const wchar_t* {
 	return it != m_vecTemplFiles.end() ? it->wstrFilePath.data() : nullptr;
 }
 
-auto CHexDlgTemplMgr::GetTemplateFromTree(HTREEITEM hTreeItem)const->PCHEXTEMPLATE {
+auto CHexDlgTemplMgr::GetTemplateFromTree(HTREEITEM hTreeItem)const->PCTEMPLATE {
 	if (hTreeItem == nullptr) {
 		return nullptr;
 	}
@@ -1548,7 +1548,7 @@ auto CHexDlgTemplMgr::GetTemplateFromTree(HTREEITEM hTreeItem)const->PCHEXTEMPLA
 		hRoot = m_WndTree.GetNextItem(hTreeItem, TVGN_PARENT);
 	}
 
-	return reinterpret_cast<PCHEXTEMPLATE>(m_WndTree.GetItemData(hTreeItem));
+	return reinterpret_cast<PCTEMPLATE>(m_WndTree.GetItemData(hTreeItem));
 }
 
 auto CHexDlgTemplMgr::GetTreeItemFromListItem(int iListItem)const->HTREEITEM {
@@ -1560,7 +1560,7 @@ auto CHexDlgTemplMgr::GetTreeItemFromListItem(int iListItem)const->HTREEITEM {
 	return hChildItem;
 }
 
-auto CHexDlgTemplMgr::GetTreeSelectedTemplate()const->PCHEXTEMPLATE {
+auto CHexDlgTemplMgr::GetTreeSelectedTemplate()const->PCTEMPLATE {
 	return GetTemplateFromTree(m_WndTree.GetSelectedItem());
 }
 
@@ -1715,7 +1715,7 @@ auto CHexDlgTemplMgr::OnListExGetColors(HWND hWnd, int iItem, int iSubItem)->std
 
 	const auto& pField = (*m_pVecFieldsCurr)[iItem];
 	const auto eType = pField->eType;
-	using enum EHexTemplFieldType;
+	using enum ETemplFieldType;
 
 	//List items with nested structs colored separately with greyish bk.
 	if (!pField->vecNested.empty() && iSubItem != COL_COLORS) {
@@ -1741,7 +1741,7 @@ auto CHexDlgTemplMgr::OnListExGetColors(HWND hWnd, int iItem, int iSubItem)->std
 		}
 		break;
 	case COL_COLORS:
-		return LISTEX::LISTEXCOLOR { .clrBk { pField->stClr.clrBk }, .clrText { pField->stClr.clrText } };
+		return LISTEX::LISTEXCOLOR { .clrBk { pField->clr.clrBk }, .clrText { pField->clr.clrText } };
 	default:
 		break;
 	}
@@ -1773,14 +1773,14 @@ void CHexDlgTemplMgr::OnTemplateApplyDisapply(std::uint64_t u64TemplateID, bool 
 		//Tree root node.
 		TVINSERTSTRUCTW tvi { .hParent { TVI_ROOT }, .itemex { .mask { TVIF_CHILDREN | TVIF_TEXT | TVIF_PARAM },
 			.pszText { LPSTR_TEXTCALLBACK }, .cChildren { static_cast<int>(pTemplate->vecFields.size()) },
-			.lParam { reinterpret_cast<LPARAM>(pTemplate) } } }; //Tree root node has PCHEXTEMPLATE in lParam.
+			.lParam { reinterpret_cast<LPARAM>(pTemplate) } } }; //Tree root node has PCTEMPLATE in lParam.
 		const auto hTreeRootNode = m_WndTree.InsertItem(&tvi);
 
-		const auto lmbFill = [&](const auto& lmbSelf, HTREEITEM hTreeRoot, const VecHexTemplFields& vecFields)->void {
+		const auto lmbFill = [&](const auto& lmbSelf, HTREEITEM hTreeRoot, const VecTemplateField& vecFields)->void {
 			for (const auto& pField : vecFields) {
 				tvi.hParent = hTreeRoot;
 				tvi.itemex.cChildren = static_cast<int>(pField->vecNested.size());
-				tvi.itemex.lParam = reinterpret_cast<LPARAM>(pField.get()); //Tree child nodes have PCHEXTEMPLFIELD.
+				tvi.itemex.lParam = reinterpret_cast<LPARAM>(pField.get()); //Tree child nodes have PCTEMPLATEFIELD.
 				const auto hCurrentRoot = m_WndTree.InsertItem(&tvi);
 				if (tvi.itemex.cChildren > 0) {
 					lmbSelf(lmbSelf, hCurrentRoot, pField->vecNested);
@@ -2018,7 +2018,7 @@ void CHexDlgTemplMgr::SetDlgButtonsState() {
 	m_WndEditOffset.EnableWindow(fHasTempl);
 }
 
-void CHexDlgTemplMgr::SetHexSelByField(PCHEXTEMPLFIELD pField) {
+void CHexDlgTemplMgr::SetHexSelByField(PCTEMPLATEFIELD pField) {
 	const auto pTemplate = GetTreeSelectedTemplate();
 	if (!IsHighlight() || !m_pHexCtrl->IsDataSet() || pField == nullptr || pTemplate == nullptr)
 		return;
@@ -2454,7 +2454,7 @@ void CHexDlgTemplMgr::WMNotifyListEditBegin(NMHDR* pNMHDR) {
 		return;
 
 	const auto& pField = (*m_pVecFieldsCurr)[pLDI->iItem];
-	if (!pField->vecNested.empty() || (pField->eType == EHexTemplFieldType::custom_size
+	if (!pField->vecNested.empty() || (pField->eType == ETemplFieldType::custom_size
 		&& pField->u32Size != 1 && pField->u32Size != 2 && pField->u32Size != 4 && pField->u32Size != 8)) {
 		pLDI->fAllowEdit = false; //Do not show an edit-box if clicked on nested fields.
 	}
@@ -2486,12 +2486,12 @@ void CHexDlgTemplMgr::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 	const SpanWchar spnBuf { pItem->pszText, static_cast<std::size_t>(pItem->cchTextMax) };
 	const auto& pField = (*m_pVecFieldsCurr)[pItem->iItem];
 	const auto fShouldSwap = pField->fBigEndian == !IsSwapEndian();
-	using enum EHexTemplFieldType;
+	using enum ETemplFieldType;
 
-	//EHexTemplFieldType converter to actual wstring for the list.
+	//ETemplFieldType converter to actual wstring for the list.
 	//Hex representation is only available for integral and floating types.
 	//All Times and GUID types are always shown in human-readable format, aligned with the Data Interpreter.
-	static const std::unordered_map<EHexTemplFieldType, std::wstring_view> umapETypeToWstr {
+	static const std::unordered_map<ETemplFieldType, std::wstring_view> umapETypeToWstr {
 		{ custom_size, L"custom size" }, { type_custom, L"custom type" },
 		{ type_bool, L"bool" }, { type_int8, L"int8" }, { type_uint8, L"uint8" },
 		{ type_int16, L"int16" }, { type_uint16, L"uint16" }, { type_int32, L"int32" },
@@ -2511,7 +2511,7 @@ void CHexDlgTemplMgr::WMNotifyListGetDispInfo(NMHDR* pNMHDR) {
 		std::wstring_view wsvType = umapETypeToWstr.at(pField->eType);
 		if (pField->eType == type_custom) {
 			const auto& vecCT = pTemplateCurr->vecCustomType;
-			if (const auto it = std::ranges::find(vecCT, pField->u32CustomTypeID, &HEXTEMPLCT::u32TypeID); it != vecCT.end()) {
+			if (const auto it = std::ranges::find(vecCT, pField->u32CustomTypeID, &TEMPLATECT::u32TypeID); it != vecCT.end()) {
 				wsvType = it->wstrTypeName;
 			}
 		}
@@ -2720,7 +2720,7 @@ void CHexDlgTemplMgr::WMNotifyListLinkClick(NMHDR* pNMHDR) {
 		};
 
 	std::optional<std::uint64_t> optFieldData;
-	using enum EHexTemplFieldType;
+	using enum ETemplFieldType;
 	switch (pField->eType) {
 	case custom_size:
 		optFieldData = lmbReadJumpVal(pField->u32Size);
@@ -2757,8 +2757,8 @@ void CHexDlgTemplMgr::WMNotifyListLinkClick(NMHDR* pNMHDR) {
 	const auto pHex = GetHexCtrl();
 	constexpr auto u64Max = (std::numeric_limits<std::uint64_t>::max)();
 	std::uint64_t u64OffsetToJump { u64Max }; //Max value as a sentinel.
-	using enum EHexTemplJumpDirection;
-	using enum EHexTemplJumpAnchor;
+	using enum ETemplJumpDirection;
+	using enum ETemplJumpAnchor;
 	switch (jump->eAnchor) {
 	case DATA_START:
 		if (jump->eDirection == JUMP_FORWARD) {
@@ -2857,7 +2857,7 @@ void CHexDlgTemplMgr::WMNotifyListSetData(NMHDR* pNMHDR) {
 		const auto fShouldSwap = pField->fBigEndian == !IsSwapEndian();
 
 		bool fSetRet { };
-		using enum EHexTemplFieldType;
+		using enum ETemplFieldType;
 		switch (pField->eType) {
 		case custom_size:
 			switch (pField->u32Size) {
@@ -2947,14 +2947,14 @@ void CHexDlgTemplMgr::WMNotifyTreeGetDispInfo(NMHDR* pNMHDR) {
 	const std::wstring* pwstr { };
 	const auto uzItemData = m_WndTree.GetItemData(pItem->hItem);
 	if (m_WndTree.GetParentItem(pItem->hItem) == nullptr) { //Root node.
-		const auto pTemplate = reinterpret_cast<PCHEXTEMPLATE>(uzItemData);
+		const auto pTemplate = reinterpret_cast<PCTEMPLATE>(uzItemData);
 		if (pTemplate == nullptr) {
 			return;
 		}
 		pwstr = &pTemplate->wstrName;
 	}
 	else {
-		const auto pField = reinterpret_cast<PCHEXTEMPLFIELD>(uzItemData);
+		const auto pField = reinterpret_cast<PCTEMPLATEFIELD>(uzItemData);
 		if (pField == nullptr) {
 			return;
 		}
@@ -2975,7 +2975,7 @@ void CHexDlgTemplMgr::WMNotifyTreeItemChanged(NMHDR* pNMHDR) {
 
 	const auto pItemOld = &pTree->itemOld;
 	const auto hItemParent = m_WndTree.GetParentItem(pItemNew->hItem);
-	const auto pTemplateField = reinterpret_cast<PCHEXTEMPLFIELD>(m_WndTree.GetItemData(pItemNew->hItem));
+	const auto pTemplateField = reinterpret_cast<PCTEMPLATEFIELD>(m_WndTree.GetItemData(pItemNew->hItem));
 
 	//Item was changed by m_WndTree.SelectItem (from list) or by m_WndTree.DeleteItem.
 	//If hItemParent==nullptr and action==TVC_UNKNOWN, it was RClick on root node.
@@ -2997,8 +2997,8 @@ void CHexDlgTemplMgr::WMNotifyTreeItemChanged(NMHDR* pNMHDR) {
 
 	m_fListGuardEvent = true; //To not trigger OnListItemChanged on the way.
 	bool fRootNodeClick { false };
-	PCHEXTEMPLFIELD pFieldCurr { };
-	PCHexVecTemplFields pVecCurrFields { };
+	PCTEMPLATEFIELD pFieldCurr { };
+	PCVecTemplateField pVecCurrFields { };
 	const auto pTemplPrev = GetTemplateFromTree(pItemOld->hItem);
 	const auto pTemplCurr = GetTemplateFromTree(pItemNew->hItem);
 	const auto u64TemplateIDPrev = pTemplPrev != nullptr ? pTemplPrev->u64TemplateID : 0ULL;
