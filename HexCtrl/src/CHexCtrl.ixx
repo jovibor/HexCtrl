@@ -355,7 +355,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetCaretPosImpl(std::uint64_t u64Offset, bool fHighLow = true, bool fRedraw = true);
 		void SetCodepageImpl(int iCodepage, bool fRedraw = true, bool fNotify = true);
 		bool SetConfigImpl(std::wstring_view wsvPath);
-		void SetDataImpl(const HEXDATA& hd, bool fClearData);
+		void SetDataImpl(const HEXDATA& hd, bool fNewData);
 		void SetDateInfoImpl(std::uint32_t u32Format, wchar_t wchSepar);
 		void SetFontImpl(const LOGFONTW& lf, bool fMain, bool fRedraw = true, bool fNotify = true);
 		void SetFontSizeInPoints(float flSizePoints, bool fMain); //Set font size in points.
@@ -666,6 +666,7 @@ void CHexCtrl::ClearData() {
 	m_ScrollV.SetScrollSizes(0, 0, 0);
 	m_DlgBkmMgr.RemoveAll();
 	m_DlgDataInterp.ClearData();
+	m_DlgTemplMgr.DisapplyAll();
 	m_DlgSearch.ClearData();
 	m_Selection.ClearAll();
 	RedrawImpl();
@@ -1832,9 +1833,14 @@ void CHexCtrl::SetMemoryData(SpanByte spnData) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
 	if (!IsDataSetImpl()) { ut::DBG_REPORT_NO_DATA_SET(); return; }
 
+	if (m_Data.spnData.data() == spnData.data() && m_Data.spnData.size() == spnData.size()) {
+		return;
+	}
+
+	m_History.ClearAll();
 	auto hd = m_Data;
 	hd.spnData = spnData;
-	SetDataImpl(hd, true);
+	SetDataImpl(hd, false);
 }
 
 void CHexCtrl::SetMenuItem(EHexMenuItem eItem, const MENUITEMINFOW& mii) {
@@ -5685,39 +5691,65 @@ bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 	return true;
 }
 
-void CHexCtrl::SetDataImpl(const HEXDATA& hd, bool fClearData) {
+void CHexCtrl::SetDataImpl(const HEXDATA& hd, bool fNewData) {
 	//Allow initializing with a 0-byte buffer (e.g., "File -> New") only when Virtual Data Mode
 	//is enabled with both fMutable and fResizable, so the user can insert bytes into an empty buffer.
 	//In this case, Insert (INS) mode is forced automatically since there are no bytes to overwrite.
 	const bool fResizableEmpty = hd.spnData.empty() && hd.pHexVirtData != nullptr && hd.fMutable && hd.fResizable;
 	if (hd.spnData.empty() && !fResizableEmpty) {
-		if (fClearData) {
+		if (fNewData) {
 			ut::DBG_REPORT(L"Data size can't be zero.");
 		}
 		else {
 			ClearData();
 		}
+
 		return;
 	}
 
 	if (!hd.spnData.empty() && hd.spnData.data() == nullptr && hd.pHexVirtData == nullptr) {
-		if (fClearData) {
+		if (fNewData) {
 			ut::DBG_REPORT(L"Memory data pointer can't be null in non-virtual mode.");
 		}
 		else {
 			//Switching out of bufferless virtual mode without a backing memory pointer: clear safely.
 			ClearData();
 		}
+
 		return;
 	}
 
-	if (fClearData) {
+	if (fNewData) {
 		ClearData();
 	}
 
 	m_Data = hd;
 	m_Data.dwCacheSize = (std::max)(hd.dwCacheSize, s_u32CacheSizeMin);
 	m_fDataSet = true;
+
+	if (!fNewData) {
+		if (const auto u64NewSize = hd.spnData.size(); u64NewSize > 0) {
+			const auto u64MaxCaret = (IsInsertModeImpl() && IsResizableImpl()) ? u64NewSize : (u64NewSize - 1);
+			if (m_u64CaretPos > u64MaxCaret) {
+				m_u64CaretPos = u64MaxCaret;
+			}
+			if (m_u64CursorNow >= u64NewSize) {
+				m_u64CursorNow = u64NewSize - 1;
+			}
+			if (m_u64CursorPrev >= u64NewSize) {
+				m_u64CursorPrev = u64NewSize - 1;
+			}
+			if (HasSelection() && m_Selection.GetLastOffset() >= u64NewSize) {
+				m_Selection.ClearAll();
+			}
+		}
+		else {
+			m_u64CaretPos = 0;
+			m_u64CursorNow = 0;
+			m_u64CursorPrev = 0;
+			m_Selection.ClearAll();
+		}
+	}
 
 	if (fResizableEmpty || (!IsResizableImpl() && IsInsertModeImpl())) {
 		SetInsertMode(fResizableEmpty);
@@ -5727,6 +5759,7 @@ void CHexCtrl::SetDataImpl(const HEXDATA& hd, bool fClearData) {
 	RecalcLayout();
 	RedrawImpl();
 	m_DlgDataInterp.UpdateData();
+	m_DlgTemplMgr.UpdateData();
 }
 
 void CHexCtrl::SetDateInfoImpl(std::uint32_t u32Format, wchar_t wchSepar) {

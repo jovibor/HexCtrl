@@ -629,7 +629,7 @@ Sets Insert (`true`) or Overwrite (`false`) mode when [`IsResizable`](#isresizab
 ```cpp
 void SetMemoryData(SpanByte spnData);
 ```
-Sets a new memory buffer (or virtual data size when [`SetVirtualData`](#setvirtualdata) is active) while preserving existing [`HEXDATA`](#hexdata) flags and callbacks.  [`SetData`](#setdata) must be called first.
+Sets a new memory buffer (or virtual data size when [`SetVirtualData`](#setvirtualdata) is active) while preserving existing [`HEXDATA`](#hexdata) flags, callbacks, caret, selection, scroll position, bookmarks, and applied templates (clears undo/redo history). [`SetData`](#setdata) must be called first.
 
 ### [](#)SetMenuItem
 ```cpp
@@ -696,7 +696,7 @@ Sets a pointer to the [`IHexVirtColors`](#ihexvirtcolors) interface for custom c
 ```cpp
 void SetVirtualData(IHexVirtData* pHexVirtData);
 ```
-Sets a pointer to the [`IHexVirtData`](#ihexvirtdata) interface to enable [Virtual Data Mode](../README.md#virtual-data-mode), or `nullptr` to disable it. [`SetData`](#setdata) must be called first.
+Sets a pointer to the [`IHexVirtData`](#ihexvirtdata) interface to enable [Virtual Data Mode](../README.md#virtual-data-mode), or `nullptr` to disable it, while preserving current view state (caret, selection, scroll position, bookmarks, and applied templates; clears undo/redo history). [`SetData`](#setdata) must be called first.
 
 ### [](#)SetWindowPos
 ```cpp
