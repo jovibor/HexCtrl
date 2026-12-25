@@ -147,7 +147,6 @@ namespace HEXCTRL::INTERNAL {
 		bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent)override;
 		void Delete()override;
 		bool DeleteData(HEXSPAN hs)override;
-		void DestroyWindow()override;
 		void ExecuteCmd(EHexCmd eCmd)override;
 		[[nodiscard]] auto GetActualWidth()const -> int override;
 		[[nodiscard]] auto GetBaseAddress()const -> std::uint64_t override;
@@ -227,7 +226,6 @@ namespace HEXCTRL::INTERNAL {
 		void SetUnprintableChar(wchar_t wch)override;
 		void SetVirtualColors(IHexVirtColors* pHexVirtColors)override;
 		void SetVirtualData(IHexVirtData* pHexVirtData)override;
-		void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags)override;
 		void ShowInfoBar(bool fShow, HEXINFOBAR hib = { })override;
 	private:
 		enum class EClipboard : std::uint8_t;
@@ -776,7 +774,9 @@ bool CHexCtrl::CreateDialogCtrl(UINT uCtrlID, HWND hWndParent) {
 void CHexCtrl::Delete() {
 	//At this point the HexCtrl window should be destroyed anyway.
 	//This call is just to make sure it is.
-	DestroyWindow();
+	if (m_Wnd.IsWindow()) {
+		m_Wnd.DestroyWindow();
+	}
 
 	delete this;
 }
@@ -786,12 +786,6 @@ bool CHexCtrl::DeleteData(HEXSPAN hs) {
 	if (!IsResizableImpl()) { return false; }
 
 	return DeleteDataImpl(hs, true);
-}
-
-void CHexCtrl::DestroyWindow() {
-	if (m_Wnd.IsWindow()) {
-		m_Wnd.DestroyWindow();
-	}
 }
 
 void CHexCtrl::ExecuteCmd(EHexCmd eCmd) {
@@ -1944,12 +1938,6 @@ void CHexCtrl::SetVirtualData(IHexVirtData* pHexVirtData) {
 	auto hd = m_Data;
 	hd.pHexVirtData = pHexVirtData;
 	SetDataImpl(hd, false);
-}
-
-void CHexCtrl::SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags) {
-	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
-
-	m_Wnd.SetWindowPos(hWndAfter, iX, iY, iWidth, iHeight, uFlags);
 }
 
 void CHexCtrl::ShowInfoBar(bool fShow, HEXINFOBAR hib) {

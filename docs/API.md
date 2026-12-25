@@ -10,7 +10,6 @@
   * [CreateDialogCtrl](#createdialogctrl)
   * [Delete](#delete)
   * [DeleteData](#deletedata)
-  * [DestroyWindow](#destroywindow)
   * [ExecuteCmd](#executecmd)
   * [GetActualWidth](#getactualwidth)
   * [GetBaseAddress](#getbaseaddress)
@@ -89,7 +88,6 @@
   * [SetUnprintableChar](#setunprintablechar)
   * [SetVirtualColors](#setvirtualcolors)
   * [SetVirtualData](#setvirtualdata)
-  * [SetWindowPos](#setwindowpos)
   * [ShowInfoBar](#showinfobar)
    </details>
 * [Structures](#structures) <details><summary>_Expand_</summary>
@@ -191,12 +189,6 @@ You usually don't need to call this method unless you use the **HexCtrl** throug
 bool DeleteData(HEXSPAN hs);
 ```
 Deletes the specified byte range in resizable [Virtual Data Mode](../README.md#virtual-data-mode) via [`IHexVirtData::OnHexDeleteData`](#ihexvirtdata) and records an undo snapshot. Returns `true` on success.
-
-### [](#)DestroyWindow
-```cpp
-void DestroyWindow();
-```
-Destroys the **HexCtrl** main window.
 
 ### [](#)ExecuteCmd
 ```cpp
@@ -697,12 +689,6 @@ Sets a pointer to the [`IHexVirtColors`](#ihexvirtcolors) interface for custom c
 void SetVirtualData(IHexVirtData* pHexVirtData);
 ```
 Sets a pointer to the [`IHexVirtData`](#ihexvirtdata) interface to enable [Virtual Data Mode](../README.md#virtual-data-mode), or `nullptr` to disable it, while preserving current view state (caret, selection, scroll position, bookmarks, and applied templates; clears undo/redo history). [`SetData`](#setdata) must be called first.
-
-### [](#)SetWindowPos
-```cpp
-void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags = SWP_NOACTIVATE | SWP_NOZORDER);
-```
-Sets **HexCtrl** window position. This method replicates behavior of the [`SetWindowPos`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos) Windows function.
 
 ### [](#)ShowInfoBar
 ```cpp

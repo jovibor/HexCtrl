@@ -426,7 +426,6 @@ namespace HEXCTRL {
 		virtual bool CreateDialogCtrl(UINT uCtrlID, HWND hWndParent) = 0;      //Creates custom dialog control.
 		virtual void Delete() = 0;                                             //IHexCtrl object deleter.
 		virtual bool DeleteData(HEXSPAN hs) = 0;                               //Delete bytes in virtual resizable mode.
-		virtual void DestroyWindow() = 0;                                      //Destroy HexCtrl window.
 		virtual void ExecuteCmd(EHexCmd eCmd) = 0;                             //Execute a command within HexCtrl.
 		[[nodiscard]] virtual auto GetActualWidth()const -> int = 0;           //Working area actual width.
 		[[nodiscard]] virtual auto GetBaseAddress()const -> std::uint64_t = 0;
@@ -505,7 +504,6 @@ namespace HEXCTRL {
 		virtual void SetUnprintableChar(wchar_t wch) = 0;      //Set unprintable replacement character.
 		virtual void SetVirtualColors(IHexVirtColors* pHexVirtColors) = 0; //Set virtual colors pointer, or nullptr to disable.
 		virtual void SetVirtualData(IHexVirtData* pHexVirtData) = 0; //Set virtual data pointer, or nullptr to disable.	
-		virtual void SetWindowPos(HWND hWndAfter, int iX, int iY, int iWidth, int iHeight, UINT uFlags = SWP_NOACTIVATE | SWP_NOZORDER) = 0;
 		virtual void ShowInfoBar(bool fShow, HEXINFOBAR hib = { }) = 0; //Show/hide InfoBar, and set what data to show.
 	};
 

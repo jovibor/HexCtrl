@@ -230,7 +230,7 @@ void CMFCDialogDlg::CreateHexPopup() {
 	const auto iHeight = rcHex.Height() - rcHex.Height() / 3;
 	const auto iPosX = (::GetSystemMetrics(SM_CXSCREEN) / 2 - iWidth / 2) + 300; //+300 to the right from center.
 	const auto iPosY = ::GetSystemMetrics(SM_CYSCREEN) / 2 - iHeight / 2;
-	m_pHexPopup->SetWindowPos(m_hWnd, iPosX, iPosY, iWidth, iHeight, SWP_NOACTIVATE);
+	::SetWindowPos(m_pHexPopup->GetHWND(), m_hWnd, iPosX, iPosY, iWidth, iHeight, SWP_NOACTIVATE);
 
 	const auto hIconSmall = static_cast<HICON>(::LoadImageW(AfxGetInstanceHandle(),
 		MAKEINTRESOURCEW(IDR_MAINFRAME), IMAGE_ICON, 0, 0, 0));
