@@ -345,21 +345,21 @@ BEGIN
         END
         POPUP "Clipboard"
         BEGIN
-            MENUITEM "Copy as Hex Bytes",           IDM_HEXCTRL_CLPBRD_COPYHEX
-            MENUITEM "Copy as Hex Bytes (LE)",      IDM_HEXCTRL_CLPBRD_COPYHEXLE
-            MENUITEM "Copy as Hex Formatted",       IDM_HEXCTRL_CLPBRD_COPYHEXFMT
+            MENUITEM "Copy Hex Bytes",              IDM_HEXCTRL_CLPBRD_COPYHEX
+            MENUITEM "Copy Hex Bytes (LE)",         IDM_HEXCTRL_CLPBRD_COPYHEXLE
+            MENUITEM "Copy Hex Formatted",          IDM_HEXCTRL_CLPBRD_COPYHEXFMT
             MENUITEM SEPARATOR
-            MENUITEM "Copy as Text CP",             IDM_HEXCTRL_CLPBRD_COPYTEXTCP
-            MENUITEM "Copy as Base64",              IDM_HEXCTRL_CLPBRD_COPYBASE64
-            MENUITEM "Copy as ""C"" Array",         IDM_HEXCTRL_CLPBRD_COPYCARR
-            MENUITEM "Copy as Grep Hex",            IDM_HEXCTRL_CLPBRD_COPYGREPHEX
-            MENUITEM "Copy as Print Screen",        IDM_HEXCTRL_CLPBRD_COPYPRNTSCRN
+            MENUITEM "Copy Text",                   IDM_HEXCTRL_CLPBRD_COPYTEXT
+            MENUITEM "Copy Base64",                 IDM_HEXCTRL_CLPBRD_COPYBASE64
+            MENUITEM "Copy ""C"" Array",            IDM_HEXCTRL_CLPBRD_COPYCARR
+            MENUITEM "Copy Grep Hex",               IDM_HEXCTRL_CLPBRD_COPYGREPHEX
+            MENUITEM "Copy Print Screen",           IDM_HEXCTRL_CLPBRD_COPYPRNTSCRN
             MENUITEM SEPARATOR
-            MENUITEM "Copy Caret Offset",           IDM_HEXCTRL_CLPBRD_COPYCAROFF
+            MENUITEM "Copy Caret Offset",           IDM_HEXCTRL_CLPBRD_COPYCAROFFSET
             MENUITEM SEPARATOR
-            MENUITEM "Paste as Hex Bytes",          IDM_HEXCTRL_CLPBRD_PASTEHEX
-            MENUITEM "Paste as Text UTF-16",        IDM_HEXCTRL_CLPBRD_PASTEUTF16
-            MENUITEM "Paste as Text CP",            IDM_HEXCTRL_CLPBRD_PASTETEXTCP
+            MENUITEM "Paste Hex Bytes",             IDM_HEXCTRL_CLPBRD_PASTEHEX
+            MENUITEM "Paste Text",                  IDM_HEXCTRL_CLPBRD_PASTETEXT
+            MENUITEM "Paste Text (UTF-16)",         IDM_HEXCTRL_CLPBRD_PASTETEXTUTF16
         END
         POPUP "Modify"
         BEGIN

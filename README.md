@@ -25,6 +25,11 @@
 * View and edit data up to **16EB** (exabyte)
 * Two working modes: **Memory** and [**Virtual Data Mode**](#virtual-data-mode)
 * Resizable virtual buffers with **Insert (`INS`) / Overwrite (`OVR`)** modes and full **Undo/Redo**
+* Modified ("dirty") bytes tracking and highlighting
+* Non-contiguous and rectangular block selection
+* Auto-fit capacity to window width
+* Custom base address and flat-to-virtual address mapping
+* Customizable bottom **Info Bar**
 * Fully-featured **Bookmarks Manager**
 * Fully-featured **Search and Replace**
 * Fully-featured **Data Interpreter**
@@ -32,7 +37,6 @@
 * Changeable codepage for the text area
 * Many options to **Copy/Paste** to/from clipboard
 * Modify data with **Filling** and many predefined **Operations** options
-* **Undo/Redo**
 * Ability to visually divide data into [pages](docs/API.md#setpagesize)
 * Print whole document/pages range/selection
 * Customizable colors for data with [**Custom Colors**](#custom-colors)

@@ -112,10 +112,11 @@ private:
 	void DoDataExchange(CDataExchange* pDX)override;
 	void FileOpen(std::wstring_view wsvPath, bool fResolveLnk = true);
 	void FileClose();
-	[[nodiscard]] bool IsRW()const;
-	[[nodiscard]] bool IsResolveLNK()const;
 	[[nodiscard]] bool IsAutoFitCapacity()const;
 	[[nodiscard]] bool IsDarkMode()const;
+	[[nodiscard]] bool IsHglModified()const;
+	[[nodiscard]] bool IsResolveLNK()const;
+	[[nodiscard]] bool IsRW()const;
 	afx_msg void OnBnClearData();
 	afx_msg void OnBnFileOpen();
 	afx_msg void OnBnPopup();
@@ -130,7 +131,9 @@ private:
 	afx_msg void OnDropFiles(HDROP hDropInfo);
 	auto OnGetDPIScaledSize(WPARAM wParam, LPARAM lParam) -> LRESULT;
 	BOOL OnInitDialog()override;
+	afx_msg void OnNotifyHexAutoFitCapacity(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnNotifyHexContextMenu(NMHDR* pNMHDR, LRESULT* pResult);
+	afx_msg void OnNotifyHexHglModified(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnNotifyHexTemplLimit(NMHDR* pNMHDR, LRESULT* pResult);
 	[[nodiscard]] bool IsFileOpen()const;
 	BOOL PreTranslateMessage(MSG* pMsg)override;
@@ -164,7 +167,7 @@ private:
 	CButton m_chkDRLNK; //"Don't resolve lnk" check-box.
 	CButton m_chkAutoFitCapacity;
 	CButton m_chkDarkTheme;
-	CButton m_chkHglM; //Highlight modified.
+	CButton m_chkHglModified; //Highlight modified.
 	CEdit m_editDataSize;
 	CToolTipCtrl m_ttRW;
 	std::vector<HEXMENUICON> m_vecHexIcons; //Icons for the HexCtrl's menu.
@@ -187,8 +190,10 @@ BEGIN_MESSAGE_MAP(CMFCDialogDlg, CDialogEx)
 	ON_BN_CLICKED(IDC_CHK_AUTOFITCAPACITY, &CMFCDialogDlg::OnChkAutoFitCapacity)
 	ON_BN_CLICKED(IDC_CHK_DARKTHEME, &CMFCDialogDlg::OnChkDarkMode)
 	ON_BN_CLICKED(IDC_CHK_HIGHLIGHTMODIFIED, &CMFCDialogDlg::OnChkHglModified)
+	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_AUTOFITCAPACITY, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexAutoFitCapacity)
 	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_CONTEXTMENU, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexContextMenu)
-	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_TEMPL_LIMIT, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexTemplLimit)
+	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_HGLMODIFIED, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexHglModified)
+	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_TEMPLATELIMIT, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexTemplLimit)
 	ON_WM_DROPFILES()
 END_MESSAGE_MAP()
 
@@ -268,7 +273,7 @@ void CMFCDialogDlg::DoDataExchange(CDataExchange* pDX) {
 	DDX_Control(pDX, IDC_CHK_LNK, m_chkDRLNK);
 	DDX_Control(pDX, IDC_CHK_AUTOFITCAPACITY, m_chkAutoFitCapacity);
 	DDX_Control(pDX, IDC_CHK_DARKTHEME, m_chkDarkTheme);
-	DDX_Control(pDX, IDC_CHK_HIGHLIGHTMODIFIED, m_chkHglM);
+	DDX_Control(pDX, IDC_CHK_HIGHLIGHTMODIFIED, m_chkHglModified);
 	DDX_Control(pDX, IDC_EDIT_DATASIZE, m_editDataSize);
 }
 
@@ -343,16 +348,20 @@ bool CMFCDialogDlg::IsFileOpen()const {
 	return m_fFileOpen;
 }
 
-bool CMFCDialogDlg::IsResolveLNK()const {
-	return m_chkDRLNK.GetCheck() == BST_UNCHECKED;
-}
-
 bool CMFCDialogDlg::IsAutoFitCapacity() const {
 	return m_chkAutoFitCapacity.GetCheck() == BST_CHECKED;
 }
 
 bool CMFCDialogDlg::IsDarkMode()const {
 	return m_chkDarkTheme.GetCheck() == BST_CHECKED;
+}
+
+bool CMFCDialogDlg::IsHglModified()const {
+	return m_chkHglModified.GetCheck() == BST_CHECKED;
+}
+
+bool CMFCDialogDlg::IsResolveLNK()const {
+	return m_chkDRLNK.GetCheck() == BST_UNCHECKED;
 }
 
 bool CMFCDialogDlg::IsRW()const {
@@ -557,7 +566,7 @@ void CMFCDialogDlg::OnChkDarkMode() {
 }
 
 void CMFCDialogDlg::OnChkHglModified() {
-	m_pHexDlg->SetHighlightModified(m_chkHglM.GetCheck() == BST_CHECKED);
+	m_pHexDlg->SetHighlightModified(IsHglModified());
 }
 
 void CMFCDialogDlg::OnClose() {
@@ -638,7 +647,7 @@ BOOL CMFCDialogDlg::OnInitDialog() {
 	m_ttRW.AddTool(&m_chkRW, L"In RW mode all modifications are reflected into the open file immediately.");
 	m_ttRW.Activate(TRUE);
 
-	m_chkHglM.SetCheck(m_pHexDlg->IsHighlightModified());
+	m_chkHglModified.SetCheck(m_pHexDlg->IsHighlightModified());
 
 	if (!m_wstrStartupFile.empty()) {
 		FileOpen(m_wstrStartupFile, IsResolveLNK());
@@ -652,9 +661,21 @@ BOOL CMFCDialogDlg::OnInitDialog() {
 	return FALSE;
 }
 
+void CMFCDialogDlg::OnNotifyHexAutoFitCapacity(NMHDR* /*pNMHDR*/, LRESULT* /*pResult*/) {
+	if (const auto fCheck = m_pHexDlg->IsAutoFitCapacity(); fCheck != IsAutoFitCapacity()) {
+		m_chkAutoFitCapacity.SetCheck(fCheck ? BST_CHECKED : BST_UNCHECKED);
+	}
+}
+
 void CMFCDialogDlg::OnNotifyHexContextMenu([[maybe_unused]] NMHDR* pNMHDR, LRESULT* /*pResult*/) {
 	//const auto pHMI = reinterpret_cast<PHEXMENUINFO>(pNMHDR);
 	//pHMI->fShow = false; //Ability to disable HexCtrl's context menu.
+}
+
+void CMFCDialogDlg::OnNotifyHexHglModified(NMHDR* /*pNMHDR*/, LRESULT* /*pResult*/) {
+	if (const auto fCheck = m_pHexDlg->IsHighlightModified(); fCheck != IsHglModified()) {
+		m_chkHglModified.SetCheck(fCheck ? BST_CHECKED : BST_UNCHECKED);
+	}
 }
 
 void CMFCDialogDlg::OnNotifyHexTemplLimit(NMHDR* pNMHDR, LRESULT* /*pResult*/) {

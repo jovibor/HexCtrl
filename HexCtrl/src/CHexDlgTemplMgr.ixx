@@ -844,7 +844,7 @@ auto CHexTemplates::JSONProcess_limit(const rapidjson::Value* pValue, std::uint6
 		{
 			const GDIUT::CWnd wndHex = pf.pHexCtrl->GetWndHandle(EHexWnd::WND_MAIN);
 			const HEXTEMPLATELIMIT htl {
-				.hdr { .hwndFrom { wndHex }, .idFrom { static_cast<UINT>(wndHex.GetDlgCtrlID()) }, .code { HEXCTRL_MSG_TEMPL_LIMIT } },
+				.hdr { .hwndFrom { wndHex }, .idFrom { static_cast<UINT>(wndHex.GetDlgCtrlID()) }, .code { HEXCTRL_MSG_TEMPLATELIMIT } },
 				.wstrTemplateName { pf.pTemplate->wstrName }, .wstrSizeFieldName { wstrSizeFieldName },
 				.u64LimitMin { u32LimitMin }, .u64LimitMax { u32LimitMax }, .u64ActualData { u64ActualData } };
 			ut::ParentNotify(wndHex, htl);

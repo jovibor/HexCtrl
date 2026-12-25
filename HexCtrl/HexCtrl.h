@@ -40,9 +40,9 @@ namespace HEXCTRL {
 		CMD_GROUPDATA_DEC, CMD_NAV_GOTO_DLG, CMD_NAV_REPFWD, CMD_NAV_REPBKW, CMD_NAV_DATABEG,
 		CMD_NAV_DATAEND, CMD_NAV_PAGEBEG, CMD_NAV_PAGEEND, CMD_NAV_LINEBEG, CMD_NAV_LINEEND,
 		CMD_BKM_ADD, CMD_BKM_REMOVE, CMD_BKM_NEXT, CMD_BKM_PREV, CMD_BKM_REMOVEALL, CMD_BKM_DLG_MGR,
-		CMD_CLPBRD_COPY_HEX, CMD_CLPBRD_COPY_HEXLE, CMD_CLPBRD_COPY_HEXFMT, CMD_CLPBRD_COPY_TEXTCP,
+		CMD_CLPBRD_COPY_HEX, CMD_CLPBRD_COPY_HEXLE, CMD_CLPBRD_COPY_HEXFMT, CMD_CLPBRD_COPY_TEXT,
 		CMD_CLPBRD_COPY_BASE64, CMD_CLPBRD_COPY_CARR, CMD_CLPBRD_COPY_GREPHEX, CMD_CLPBRD_COPY_PRNTSCRN,
-		CMD_CLPBRD_COPY_OFFSET, CMD_CLPBRD_PASTE_HEX, CMD_CLPBRD_PASTE_TEXTUTF16, CMD_CLPBRD_PASTE_TEXTCP,
+		CMD_CLPBRD_COPY_CAROFFSET, CMD_CLPBRD_PASTE_HEX, CMD_CLPBRD_PASTE_TEXT, CMD_CLPBRD_PASTE_TEXTUTF16,
 		CMD_MODIFY_OPERS_DLG, CMD_MODIFY_FILLZEROS, CMD_MODIFY_FILLDATA_DLG, CMD_MODIFY_UNDO,
 		CMD_MODIFY_REDO, CMD_SEL_MARKSTARTEND, CMD_SEL_ALL, CMD_SEL_ADDLEFT, CMD_SEL_ADDRIGHT,
 		CMD_SEL_ADDUP, CMD_SEL_ADDDOWN, CMD_DATAINTERP_DLG, CMD_CODEPAGE_DLG, CMD_APPEAR_FONT_DLG,
@@ -74,7 +74,7 @@ namespace HEXCTRL {
 	/********************************************************************************************
 	* EHexMenuItem: HexCtrl's menu items.                                                       *
 	********************************************************************************************/
-	enum class EHexMenuItem :std::uint8_t {
+	enum class EHexMenuItem : std::uint8_t {
 		IDM_SEARCH_POPUP = 0x01, IDM_SEARCH_SEARCH, IDM_SEARCH_NEXT, IDM_SEARCH_PREV,
 		IDM_GROUPDATA_POPUP, IDM_GROUPDATA_1BYTE, IDM_GROUPDATA_2BYTE, IDM_GROUPDATA_4BYTE,
 		IDM_GROUPDATA_8BYTE, IDM_GROUPDATA_INC, IDM_GROUPDATA_DEC, IDM_NAV_POPUP,
@@ -82,9 +82,9 @@ namespace HEXCTRL {
 		IDM_NAV_PAGEBEG, IDM_NAV_PAGEEND, IDM_NAV_LINEBEG, IDM_NAV_LINEEND, IDM_BKM_POPUP,
 		IDM_BKM_ADD, IDM_BKM_REMOVE, IDM_BKM_GONEXT, IDM_BKM_GOPREV, IDM_BKM_REMOVEALL,
 		IDM_BKM_BKMMGR, IDM_CLPBRD_POPUP, IDM_CLPBRD_COPYHEX, IDM_CLPBRD_COPYHEXLE,
-		IDM_CLPBRD_COPYHEXFMT, IDM_CLPBRD_COPYTEXTCP, IDM_CLPBRD_COPYBASE64, IDM_CLPBRD_COPYCARR,
-		IDM_CLPBRD_COPYGREPHEX, IDM_CLPBRD_COPYPRNTSCRN, IDM_CLPBRD_COPYCAROFF, IDM_CLPBRD_PASTEHEX,
-		IDM_CLPBRD_PASTEUTF16, IDM_CLPBRD_PASTETEXTCP, IDM_MODIFY_POPUP, IDM_MODIFY_OPERS,
+		IDM_CLPBRD_COPYHEXFMT, IDM_CLPBRD_COPYTEXT, IDM_CLPBRD_COPYBASE64, IDM_CLPBRD_COPYCARR,
+		IDM_CLPBRD_COPYGREPHEX, IDM_CLPBRD_COPYPRNTSCRN, IDM_CLPBRD_COPYCAROFFSET, IDM_CLPBRD_PASTEHEX,
+		IDM_CLPBRD_PASTETEXT, IDM_CLPBRD_PASTETEXTUTF16, IDM_MODIFY_POPUP, IDM_MODIFY_OPERS,
 		IDM_MODIFY_FILLZEROS, IDM_MODIFY_FILLDATA, IDM_MODIFY_UNDO, IDM_MODIFY_REDO, IDM_SEL_POPUP,
 		IDM_SEL_MARKSTARTEND, IDM_SEL_SELALL, IDM_TEMPL_POPUP, IDM_TEMPL_APPLYCURR,
 		IDM_TEMPL_DISAPPLY, IDM_TEMPL_DISAPPLYALL, IDM_TEMPL_TEMPLMGR, IDM_DATAVIEW_POPUP,
@@ -220,7 +220,7 @@ namespace HEXCTRL {
 	};
 
 	/********************************************************************************************
-	* HEXTEMPLATELIMIT: Struct is used in conjunction with the HEXCTRL_MSG_TEMPL_LIMIT message. *
+	* HEXTEMPLATELIMIT: Struct is used in conjunction with the HEXCTRL_MSG_TEMPLATELIMIT message. *
 	********************************************************************************************/
 	struct HEXTEMPLATELIMIT {
 		NMHDR         hdr { };           //Standard Windows header.
@@ -518,27 +518,29 @@ namespace HEXCTRL {
 	* These codes are used to notify parent window about HexCtrl's states.    *
 	**************************************************************************/
 
-	constexpr auto HEXCTRL_MSG_BKMCLICK { 0x0100U };      //Bookmark is clicked.
-	constexpr auto HEXCTRL_MSG_CONTEXTMENU { 0x0101U };   //Context menu has been invoked.
-	constexpr auto HEXCTRL_MSG_DESTROY { 0x0102U };       //Indicates that the HexCtrl is being destroyed.
-	constexpr auto HEXCTRL_MSG_DLGBKMMGR { 0x0103U };     //"Bookmark manager" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGCODEPAGE { 0x0104U };   //"Codepage" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGDATAINTERP { 0x0105U }; //"Data Interpreter" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGGOTO { 0x0106U };       //"GoTo" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGMODIFY { 0x0107U };     //"Modify Data" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGSEARCH { 0x0108U };     //"Search" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGTEMPLMGR { 0x0109U };   //"Template manager" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_MENUCLICK { 0x010AU };     //User defined custom menu has clicked.
-	constexpr auto HEXCTRL_MSG_SETCAPACITY { 0x010BU };   //Capacity has changed.
-	constexpr auto HEXCTRL_MSG_SETCARET { 0x010CU };      //Caret position has changed.
-	constexpr auto HEXCTRL_MSG_SETCODEPAGE { 0x010DU };   //Codepage has changed.
-	constexpr auto HEXCTRL_MSG_SETDATA { 0x010EU };       //Indicates that the data has changed.
-	constexpr auto HEXCTRL_MSG_SETDATASIZE { 0x010FU };   //Data size has changed (virtual insert/delete).
-	constexpr auto HEXCTRL_MSG_SETFONT { 0x0110U };       //Font has changed.
-	constexpr auto HEXCTRL_MSG_SETGROUPSIZE { 0x0111U };  //Data grouping size has changed.
-	constexpr auto HEXCTRL_MSG_SETOFFSETMODE { 0x0112U }; //Offset display mode (Hex/Decimal) has changed.
-	constexpr auto HEXCTRL_MSG_SETSELECTION { 0x0113U };  //Selection has been made.
-	constexpr auto HEXCTRL_MSG_TEMPL_LIMIT { 0x0114U };   //Actual data is beyond limit, when applying a template.
+	constexpr auto HEXCTRL_MSG_AUTOFITCAPACITY { 0x0100U }; //Auto fit capacity toggled.
+	constexpr auto HEXCTRL_MSG_BKMCLICK { 0x0101U };        //Bookmark is clicked.
+	constexpr auto HEXCTRL_MSG_CONTEXTMENU { 0x0102U };     //Context menu has been invoked.
+	constexpr auto HEXCTRL_MSG_DESTROY { 0x0103U };         //Indicates that the HexCtrl is being destroyed.
+	constexpr auto HEXCTRL_MSG_DLGBKMMGR { 0x0104U };       //"Bookmark manager" dialog is about to be displayed.
+	constexpr auto HEXCTRL_MSG_DLGCODEPAGE { 0x0105U };     //"Codepage" dialog is about to be displayed.
+	constexpr auto HEXCTRL_MSG_DLGDATAINTERP { 0x0106U };   //"Data Interpreter" dialog is about to be displayed.
+	constexpr auto HEXCTRL_MSG_DLGGOTO { 0x0107U };         //"GoTo" dialog is about to be displayed.
+	constexpr auto HEXCTRL_MSG_DLGMODIFY { 0x0108U };       //"Modify Data" dialog is about to be displayed.
+	constexpr auto HEXCTRL_MSG_DLGSEARCH { 0x0109U };       //"Search" dialog is about to be displayed.
+	constexpr auto HEXCTRL_MSG_DLGTEMPLMGR { 0x010AU };     //"Template manager" dialog is about to be displayed.
+	constexpr auto HEXCTRL_MSG_HGLMODIFIED { 0x010BU };     //Highlight modified toggled.
+	constexpr auto HEXCTRL_MSG_MENUCLICK { 0x010CU };       //User defined custom menu has clicked.
+	constexpr auto HEXCTRL_MSG_SETCAPACITY { 0x010DU };     //Capacity has changed.
+	constexpr auto HEXCTRL_MSG_SETCARET { 0x010EU };        //Caret position has changed.
+	constexpr auto HEXCTRL_MSG_SETCODEPAGE { 0x010FU };     //Codepage has changed.
+	constexpr auto HEXCTRL_MSG_SETDATA { 0x0110U };         //Indicates that the data has changed.
+	constexpr auto HEXCTRL_MSG_SETDATASIZE { 0x0111U };     //Data size has changed (virtual insert/delete).
+	constexpr auto HEXCTRL_MSG_SETFONT { 0x0112U };         //Font has changed.
+	constexpr auto HEXCTRL_MSG_SETGROUPSIZE { 0x0113U };    //Data grouping size has changed.
+	constexpr auto HEXCTRL_MSG_SETOFFSETMODE { 0x0114U };   //Offset display mode (Hex/Decimal) has changed.
+	constexpr auto HEXCTRL_MSG_SETSELECTION { 0x0115U };    //Selection has been made.
+	constexpr auto HEXCTRL_MSG_TEMPLATELIMIT { 0x0116U };   //Actual data is beyond limit, when applying a template.
 
 	/**************************************************************************
 	* Flags for the internal dialogs, used with the SetDlgProperties method.  *

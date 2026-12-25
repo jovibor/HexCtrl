@@ -125,6 +125,7 @@
   * [EHexWnd](#ehexwnd)
    </details>
 * [Notification Messages](#notification-messages) <details><summary>_Expand_</summary>
+  * [HEXCTRL_MSG_AUTOFITCAPACITY](#hexctrl_msg_autofitcapacity)
   * [HEXCTRL_MSG_BKMCLICK](#hexctrl_msg_bkmclick) 
   * [HEXCTRL_MSG_CONTEXTMENU](#hexctrl_msg_contextmenu)
   * [HEXCTRL_MSG_DESTROY](#hexctrl_msg_destroy)
@@ -135,6 +136,7 @@
   * [HEXCTRL_MSG_DLGMODIFY](#hexctrl_msg_dlgmodify)
   * [HEXCTRL_MSG_DLGSEARCH](#hexctrl_msg_dlgsearch)
   * [HEXCTRL_MSG_DLGTEMPLMGR](#hexctrl_msg_dlgtemplmgr)
+  * [HEXCTRL_MSG_HGLMODIFIED](#hexctrl_msg_hglmodified)
   * [HEXCTRL_MSG_MENUCLICK](#hexctrl_msg_menuclick)
   * [HEXCTRL_MSG_SETCAPACITY](#hexctrl_msg_setcapacity)
   * [HEXCTRL_MSG_SETCARET](#hexctrl_msg_setcaret)
@@ -145,7 +147,7 @@
   * [HEXCTRL_MSG_SETGROUPSIZE](#hexctrl_msg_setgroupsize)
   * [HEXCTRL_MSG_SETOFFSETMODE](#hexctrl_msg_setoffsetmode)
   * [HEXCTRL_MSG_SETSELECTION](#hexctrl_msg_setselection)
-  * [HEXCTRL_MSG_TEMPL_LIMIT](#hexctrl_msg_templ_limit)
+  * [HEXCTRL_MSG_TEMPLATELIMIT](#hexctrl_msg_templatelimit)
    </details>
 
 ## [](#)Methods
@@ -306,7 +308,7 @@ Returns HWND of the HexCtrl main window.
 [[nodiscard]] auto GetMenuHandle()const->HMENU;
 ```
 Returns a `HMENU` handle of the **HexCtrl** context menu. You can use this handle to customize menu for your needs.  
-**HexCtrl**'s internal menu uses `ID`s starting from `0x8001`. So if you wish to add your own new menu, assign menu `ID` starting from `0x9000` to not interfere.  
+**HexCtrl**'s internal menu uses `ID`s in the `0x8000` range. So, if you wish to add your own new menu, assign menu `ID` starting from `0x9000` to not interfere.  
 When the user clicks custom menu, control sends `WM_NOTIFY` message to its parent window with `LPARAM` pointing to [`HEXMENUINFO`](#hexmenuinfo) with its `hdr.code` member set to `HEXCTRL_MSG_MENUCLICK` and `wMenuID` field containing `ID` of the menu clicked.
 
 ### [](#)GetPagesCount
@@ -874,7 +876,7 @@ using VecHexTemplateApplied = std::vector<HEXTEMPLATEAPPLIED>;
 ```
 
 ### [](#)HEXTEMPLATELIMIT
-This struct is used in conjunction with the [`HEXCTRL_MSG_TEMPL_LIMIT`](#hexctrl_msg_templ_limit) message.  
+This struct is used in conjunction with the [`HEXCTRL_MSG_TEMPLATELIMIT`](#hexctrl_msg_templatelimit) message.  
 The `u64ActualData` field must be set in response to this message, initially it contains actual data from the **HexCtrl**. If the `fCancel` field is set to `true`, any further template processing will be canceled.  
 If this message is not processed, the actual data from the **HexCtrl** will be used.
 ```cpp
@@ -1186,6 +1188,9 @@ Enum of all **HexCtrl**'s internal windows, used in the [`GetWndHandle`](#getwnd
 During its work the **HexCtrl** sends notification messages to its parent window through **[WM_NOTIFY](https://docs.microsoft.com/en-us/windows/win32/controls/wm-notify)** mechanism.  
 The `LPARAM` of the `WM_NOTIFY` message contains a pointer to the **[NMHDR](https://docs.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-nmhdr)** standard Windows struct. Depending on the notification message `LPARAM` can then be casted to a pointer to another struct, see the messages description for details.
 
+### [](#)HEXCTRL_MSG_AUTOFITCAPACITY
+Sent when auto-fit capacity mode has been toggled, `LPARAM` contains a pointer to the `NMHDR` struct.
+
 ### [](#)HEXCTRL_MSG_BKMCLICK
 Sent if a bookmark is clicked, `LPARAM` contains a pointer to the [`HEXBKMINFO`](#hexbkminfo) struct.
 
@@ -1215,6 +1220,9 @@ Sent to indicate that the **Search** dialog is about to be displayed, `LPARAM` c
 
 ### [](#)HEXCTRL_MSG_DLGTEMPLMGR
 Sent to indicate that the **Template Manager** dialog is about to be displayed, `LPARAM` contains a pointer to the `NMHDR` struct.
+
+### [](#)HEXCTRL_MSG_HGLMODIFIED
+Sent when modified ("dirty") bytes highlighting has been toggled, `LPARAM` contains a pointer to the `NMHDR` struct.
 
 ### [](#)HEXCTRL_MSG_MENUCLICK
 Sent when a user-defined custom menu has been clicked, `LPARAM` contains a pointer to the [`HEXMENUINFO`](#hexmenuinfo) struct.
@@ -1246,6 +1254,5 @@ Sent when offset mode has changed, `LPARAM` contains a pointer to the `NMHDR` st
 ### [](#)HEXCTRL_MSG_SETSELECTION
 Sent when a selection has been made, `LPARAM` contains a pointer to the `NMHDR` struct.
 
-### [](#)HEXCTRL_MSG_TEMPL_LIMIT
-This message is sent when applying a template which has a `limit` field with the `onbeyond` property set to `ask`, and the actual data in the **HexCtrl** is beyond the limit (larger or smaller). 
-The `LPARAM` contains a pointer to the [`HEXTEMPLATELIMIT`](#hextemplatelimit) struct.
+### [](#)HEXCTRL_MSG_TEMPLATELIMIT
+This message is sent when applying a template which has a `limit` field with the `onbeyond` property set to `ask`, and the actual data in the **HexCtrl** is beyond the limit (larger or smaller). The `LPARAM` contains a pointer to the [`HEXTEMPLATELIMIT`](#hextemplatelimit) struct.
