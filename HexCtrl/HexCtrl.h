@@ -557,30 +557,30 @@ namespace HEXCTRL {
 	* These codes are used to notify parent window about HexCtrl's states.    *
 	**************************************************************************/
 
-	constexpr auto HEXCTRL_MSG_AUTOFITCAPACITY { 0x0100U }; //Auto fit capacity toggled.
-	constexpr auto HEXCTRL_MSG_BKMCLICK { 0x0101U };        //Bookmark is clicked.
-	constexpr auto HEXCTRL_MSG_CONTEXTMENU { 0x0102U };     //Context menu has been invoked.
-	constexpr auto HEXCTRL_MSG_DESTROY { 0x0103U };         //Indicates that the HexCtrl is being destroyed.
-	constexpr auto HEXCTRL_MSG_DLGBKMMGR { 0x0104U };       //"Bookmark manager" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGCODEPAGE { 0x0105U };     //"Codepage" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGDATAINTERP { 0x0106U };   //"Data Interpreter" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGGOTO { 0x0107U };         //"GoTo" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGMODIFY { 0x0108U };       //"Modify Data" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGSEARCH { 0x0109U };       //"Search" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_DLGTEMPLMGR { 0x010AU };     //"Template manager" dialog is about to be displayed.
-	constexpr auto HEXCTRL_MSG_HGLMODIFIED { 0x010BU };     //Highlight modified toggled.
-	constexpr auto HEXCTRL_MSG_MENUCLICK { 0x010CU };       //User defined custom menu has clicked.
-	constexpr auto HEXCTRL_MSG_SETCAPACITY { 0x010DU };     //Capacity has changed.
-	constexpr auto HEXCTRL_MSG_SETCARET { 0x010EU };        //Caret position has changed.
-	constexpr auto HEXCTRL_MSG_SETCODEPAGE { 0x010FU };     //Codepage has changed.
-	constexpr auto HEXCTRL_MSG_SETCOLORTHEME { 0x0110U };   //Color theme has changed.
-	constexpr auto HEXCTRL_MSG_SETDATA { 0x0111U };         //Indicates that the data has changed.
-	constexpr auto HEXCTRL_MSG_SETDATASIZE { 0x0112U };     //Data size has changed (virtual insert/delete).
-	constexpr auto HEXCTRL_MSG_SETFONT { 0x0113U };         //Font has changed.
-	constexpr auto HEXCTRL_MSG_SETGROUPSIZE { 0x0114U };    //Data grouping size has changed.
-	constexpr auto HEXCTRL_MSG_SETOFFSETMODE { 0x0115U };   //Offset display mode (Hex/Decimal) has changed.
-	constexpr auto HEXCTRL_MSG_SETSELECTION { 0x0116U };    //Selection has been made.
-	constexpr auto HEXCTRL_MSG_TEMPLATELIMIT { 0x0117U };   //Actual data is beyond limit, when applying a template.
+	constexpr std::uint32_t HEXCTRL_MSG_BKMCLICK { 0x0100U };             //Bookmark is clicked.
+	constexpr std::uint32_t HEXCTRL_MSG_CONTEXTMENU { 0x0101U };          //Context menu has been invoked.
+	constexpr std::uint32_t HEXCTRL_MSG_DESTROY { 0x0102U };              //Indicates that the HexCtrl is being destroyed.
+	constexpr std::uint32_t HEXCTRL_MSG_DLGBKMMGR { 0x0103U };            //"Bookmark manager" dialog is about to be displayed.
+	constexpr std::uint32_t HEXCTRL_MSG_DLGCODEPAGE { 0x0104U };          //"Codepage" dialog is about to be displayed.
+	constexpr std::uint32_t HEXCTRL_MSG_DLGDATAINTERP { 0x0105U };        //"Data Interpreter" dialog is about to be displayed.
+	constexpr std::uint32_t HEXCTRL_MSG_DLGGOTO { 0x0106U };              //"GoTo" dialog is about to be displayed.
+	constexpr std::uint32_t HEXCTRL_MSG_DLGMODIFY { 0x0107U };            //"Modify Data" dialog is about to be displayed.
+	constexpr std::uint32_t HEXCTRL_MSG_DLGSEARCH { 0x0108U };            //"Search" dialog is about to be displayed.
+	constexpr std::uint32_t HEXCTRL_MSG_DLGTEMPLMGR { 0x0109U };          //"Template manager" dialog is about to be displayed.
+	constexpr std::uint32_t HEXCTRL_MSG_MENUCLICK { 0x010AU };            //User defined custom menu has clicked.
+	constexpr std::uint32_t HEXCTRL_MSG_SETAUTOFITCAPACITY { 0x010BU };   //Auto fit capacity toggled.
+	constexpr std::uint32_t HEXCTRL_MSG_SETCAPACITY { 0x010CU };          //Capacity has changed.
+	constexpr std::uint32_t HEXCTRL_MSG_SETCARET { 0x010DU };             //Caret position has changed.
+	constexpr std::uint32_t HEXCTRL_MSG_SETCODEPAGE { 0x010EU };          //Codepage has changed.
+	constexpr std::uint32_t HEXCTRL_MSG_SETCOLORTHEME { 0x010FU };        //Color theme has changed.
+	constexpr std::uint32_t HEXCTRL_MSG_SETDATA { 0x0110U };              //Indicates that the data has changed.
+	constexpr std::uint32_t HEXCTRL_MSG_SETDATASIZE { 0x0111U };          //Data size has changed (virtual insert/delete).
+	constexpr std::uint32_t HEXCTRL_MSG_SETFONT { 0x0112U };              //Font has changed.
+	constexpr std::uint32_t HEXCTRL_MSG_SETGROUPSIZE { 0x0113U };         //Data grouping size has changed.
+	constexpr std::uint32_t HEXCTRL_MSG_SETHIGHLIGHTMODIFIED { 0x0114U }; //Highlight modified toggled.
+	constexpr std::uint32_t HEXCTRL_MSG_SETOFFSETMODE { 0x0115U };        //Offset display mode (Hex/Decimal) has changed.
+	constexpr std::uint32_t HEXCTRL_MSG_SETSELECTION { 0x0116U };         //Selection has been made.
+	constexpr std::uint32_t HEXCTRL_MSG_TEMPLATELIMIT { 0x0117U };        //Actual data is beyond limit, when applying a template.
 
 	/**************************************************************************
 	* Flags for the internal dialogs, used with the SetDlgProperties method.  *

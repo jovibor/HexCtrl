@@ -1689,7 +1689,7 @@ void CHexCtrl::SetAutoFitCapacity(bool fAutoFit) {
 		SetCapacityImpl(GetCapacityImpl());
 	}
 
-	ParentNotify(HEXCTRL_MSG_AUTOFITCAPACITY);
+	ParentNotify(HEXCTRL_MSG_SETAUTOFITCAPACITY);
 }
 
 void CHexCtrl::SetBaseAddress(std::uint64_t u64BaseAddr) {
@@ -1908,7 +1908,7 @@ void CHexCtrl::SetHighlightModified(bool fHighlight) {
 
 	m_fHighlightModified = fHighlight;
 	RedrawImpl();
-	ParentNotify(HEXCTRL_MSG_HGLMODIFIED);
+	ParentNotify(HEXCTRL_MSG_SETHIGHLIGHTMODIFIED);
 }
 
 void CHexCtrl::SetInsertMode(bool fInsert) {

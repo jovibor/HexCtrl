@@ -127,7 +127,6 @@
   * [EHexWnd](#ehexwnd)
    </details>
 * [Notification Messages](#notification-messages) <details><summary>_Expand_</summary>
-  * [HEXCTRL_MSG_AUTOFITCAPACITY](#hexctrl_msg_autofitcapacity)
   * [HEXCTRL_MSG_BKMCLICK](#hexctrl_msg_bkmclick) 
   * [HEXCTRL_MSG_CONTEXTMENU](#hexctrl_msg_contextmenu)
   * [HEXCTRL_MSG_DESTROY](#hexctrl_msg_destroy)
@@ -138,8 +137,8 @@
   * [HEXCTRL_MSG_DLGMODIFY](#hexctrl_msg_dlgmodify)
   * [HEXCTRL_MSG_DLGSEARCH](#hexctrl_msg_dlgsearch)
   * [HEXCTRL_MSG_DLGTEMPLMGR](#hexctrl_msg_dlgtemplmgr)
-  * [HEXCTRL_MSG_HGLMODIFIED](#hexctrl_msg_hglmodified)
   * [HEXCTRL_MSG_MENUCLICK](#hexctrl_msg_menuclick)
+  * [HEXCTRL_MSG_SETAUTOFITCAPACITY](#hexctrl_msg_setautofitcapacity)  
   * [HEXCTRL_MSG_SETCAPACITY](#hexctrl_msg_setcapacity)
   * [HEXCTRL_MSG_SETCARET](#hexctrl_msg_setcaret)
   * [HEXCTRL_MSG_SETCODEPAGE](#hexctrl_msg_setcodepage)
@@ -148,6 +147,7 @@
   * [HEXCTRL_MSG_SETDATASIZE](#hexctrl_msg_setdatasize)
   * [HEXCTRL_MSG_SETFONT](#hexctrl_msg_setfont)
   * [HEXCTRL_MSG_SETGROUPSIZE](#hexctrl_msg_setgroupsize)
+  * [HEXCTRL_MSG_SETHIGHLIGHTMODIFIED](#hexctrl_msg_sethighlightmodified)
   * [HEXCTRL_MSG_SETOFFSETMODE](#hexctrl_msg_setoffsetmode)
   * [HEXCTRL_MSG_SETSELECTION](#hexctrl_msg_setselection)
   * [HEXCTRL_MSG_TEMPLATELIMIT](#hexctrl_msg_templatelimit)
@@ -1200,9 +1200,6 @@ Enum of all **HexCtrl**'s internal windows, used in the [`GetWndHandle`](#getwnd
 During its work the **HexCtrl** sends notification messages to its parent window through **[WM_NOTIFY](https://docs.microsoft.com/en-us/windows/win32/controls/wm-notify)** mechanism.  
 The `LPARAM` of the `WM_NOTIFY` message contains a pointer to the **[NMHDR](https://docs.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-nmhdr)** standard Windows struct. Depending on the notification message `LPARAM` can then be casted to a pointer to another struct, see the messages description for details.
 
-### [](#)HEXCTRL_MSG_AUTOFITCAPACITY
-Sent when auto-fit capacity mode has been toggled, `LPARAM` contains a pointer to the `NMHDR` struct.
-
 ### [](#)HEXCTRL_MSG_BKMCLICK
 Sent if a bookmark is clicked, `LPARAM` contains a pointer to the [`HEXBKMINFO`](#hexbkminfo) struct.
 
@@ -1233,11 +1230,11 @@ Sent to indicate that the **Search** dialog is about to be displayed, `LPARAM` c
 ### [](#)HEXCTRL_MSG_DLGTEMPLMGR
 Sent to indicate that the **Template Manager** dialog is about to be displayed, `LPARAM` contains a pointer to the `NMHDR` struct.
 
-### [](#)HEXCTRL_MSG_HGLMODIFIED
-Sent when modified ("dirty") bytes highlighting has been toggled, `LPARAM` contains a pointer to the `NMHDR` struct.
-
 ### [](#)HEXCTRL_MSG_MENUCLICK
 Sent when a user-defined custom menu has been clicked, `LPARAM` contains a pointer to the [`HEXMENUINFO`](#hexmenuinfo) struct.
+
+### [](#)HEXCTRL_MSG_SETAUTOFITCAPACITY
+Sent when auto-fit capacity mode has been toggled, `LPARAM` contains a pointer to the `NMHDR` struct.
 
 ### [](#)HEXCTRL_MSG_SETCAPACITY
 Sent when the capacity has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
@@ -1262,6 +1259,9 @@ Sent when font has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
 
 ### [](#)HEXCTRL_MSG_SETGROUPSIZE
 Sent when the data grouping size has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
+
+### [](#)HEXCTRL_MSG_SETHIGHLIGHTMODIFIED
+Sent when modified ("dirty") bytes highlighting has been toggled, `LPARAM` contains a pointer to the `NMHDR` struct.
 
 ### [](#)HEXCTRL_MSG_SETOFFSETMODE
 Sent when offset mode has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
