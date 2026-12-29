@@ -11,6 +11,9 @@ module;
 #include <ShObjIdl.h>
 #include <commctrl.h>
 #include <intrin.h>
+#include <dwmapi.h>
+#include <uxtheme.h>
+#include <vssym32.h>
 #include <algorithm>
 #include <bit>
 #include <cassert>
@@ -29,6 +32,8 @@ export module HEXCTRL:HexUtility;
 
 #pragma comment(lib, "MSImg32")  //AlphaBlend.
 #pragma comment(lib, "Comctl32") //SetWindowSubclass
+#pragma comment(lib, "Dwmapi")   //DwmSetWindowAttribute
+#pragma comment(lib, "UxTheme")  //SetWindowTheme
 
 export import HexCtrl_StrToNum;
 export import HexCtrl_ListEx;
@@ -2183,6 +2188,331 @@ namespace HEXCTRL::INTERNAL::GDIUT { //Windows GDI related stuff.
 		}
 	private:
 		HMENU m_hMenu { }; //Windows menu handle.
+	};
+
+	//Class for Windows Dialogs color theming.
+	class CColorTheming final {
+	public:
+		CColorTheming() = default;
+		CColorTheming(const CColorTheming&) = delete;
+		CColorTheming& operator=(const CColorTheming&) = delete;
+		~CColorTheming() { Release(); }
+		void Apply(HWND hWndDlg, const HEXTHEMECOLORS* pTheme) {
+			if (pTheme != nullptr) {
+				::DeleteObject(m_hBrushBk);
+				::DeleteObject(m_hBrushEdit);
+				m_hBrushBk = ::CreateSolidBrush(pTheme->clrDlgBk);
+				m_hBrushEdit = ::CreateSolidBrush(pTheme->clrDlgCtrlBk);
+			}
+			m_pTheme = pTheme;
+
+			if (!::IsWindow(hWndDlg)) {
+				return;
+			}
+
+			//Explicitly override title bar and 1px window border colors on Windows 11+ (Build 22000+);
+			//DWMWA_COLOR_DEFAULT restores standard active/inactive system frame colors in default mode.
+			const COLORREF clrCaption = m_pTheme != nullptr ? m_pTheme->clrDlgBk : DWMWA_COLOR_DEFAULT;
+			const COLORREF clrText = m_pTheme != nullptr ? m_pTheme->clrDlgText : DWMWA_COLOR_DEFAULT;
+			const COLORREF clrBorder = m_pTheme != nullptr ? m_pTheme->clrDlgBorder : DWMWA_COLOR_DEFAULT;
+			::DwmSetWindowAttribute(hWndDlg, DWMWA_CAPTION_COLOR, &clrCaption, sizeof(clrCaption));
+			::DwmSetWindowAttribute(hWndDlg, DWMWA_TEXT_COLOR, &clrText, sizeof(clrText));
+			::DwmSetWindowAttribute(hWndDlg, DWMWA_BORDER_COLOR, &clrBorder, sizeof(clrBorder));
+			::EnumChildWindows(hWndDlg, [](HWND hWndChild, LPARAM lParam) -> BOOL {
+				const auto pClr = reinterpret_cast<const HEXTHEMECOLORS*>(lParam);
+				wchar_t wszClass[32];
+				::GetClassNameW(hWndChild, wszClass, static_cast<int>(std::size(wszClass)));
+				if (::lstrcmpiW(wszClass, L"Button") == 0) {
+					const auto dwStyle = static_cast<DWORD>(::GetWindowLongW(hWndChild, GWL_STYLE));
+					const auto lStyle = dwStyle & BS_TYPEMASK;
+
+					//Apply pwszThemeExplorer to standard checkboxes/radios so their vector glyph box renders dark,
+					//while excluding BS_PUSHLIKE buttons which are fully custom-drawn in OnCustomDraw.
+					if ((dwStyle & BS_PUSHLIKE) == 0 && (lStyle == BS_CHECKBOX || lStyle == BS_AUTOCHECKBOX
+						|| lStyle == BS_RADIOBUTTON || lStyle == BS_AUTORADIOBUTTON)) {
+						::SetWindowTheme(hWndChild, pClr != nullptr ? pClr->pwszThemeExplorer : nullptr, nullptr);
+					}
+					else if (lStyle == BS_GROUPBOX) {
+						//GroupBox ignores WM_CTLCOLORSTATIC text color when visual styles are active
+						//and does not send NM_CUSTOMDRAW; disabling visual styles lets WM_CTLCOLORSTATIC color its caption.
+						::SetWindowTheme(hWndChild, pClr != nullptr ? L"" : nullptr, pClr != nullptr ? L"" : nullptr);
+					}
+				}
+				else if (::lstrcmpiW(wszClass, L"ComboBox") == 0) {
+					//pwszThemeCFD themes the closed CBS_DROPDOWNLIST face and arrow button, which ignore WM_CTLCOLOR*;
+					//cbi.hwndList themes the popup ComboLBox scrollbar as well.
+					::SetWindowTheme(hWndChild, pClr != nullptr ? pClr->pwszThemeCFD : nullptr, nullptr);
+					COMBOBOXINFO cbi { .cbSize { sizeof(COMBOBOXINFO) } };
+					if (::GetComboBoxInfo(hWndChild, &cbi) != FALSE && cbi.hwndList != nullptr) {
+						::SetWindowTheme(cbi.hwndList, pClr != nullptr ? pClr->pwszThemeExplorer : nullptr, nullptr);
+					}
+				}
+				else if (::lstrcmpiW(wszClass, WC_TABCONTROLW) == 0) {
+					//SysTabControl32 ignores WM_CTLCOLOR* and paints a light body/strip; subclass its WM_PAINT when themed.
+					if (pClr != nullptr) {
+						::SetWindowSubclass(hWndChild, SubclassProcTabctrl, 1, reinterpret_cast<DWORD_PTR>(pClr));
+					}
+					else {
+						::RemoveWindowSubclass(hWndChild, SubclassProcTabctrl, 1);
+					}
+				}
+
+				return TRUE; }, reinterpret_cast<LPARAM>(m_pTheme));
+			::RedrawWindow(hWndDlg, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
+		}
+		[[nodiscard]] auto GetTheme()const noexcept -> const HEXTHEMECOLORS* {
+			return m_pTheme;
+		}
+		[[nodiscard]] bool ProcessMsg(const MSG& msg, INT_PTR& lRes)const {
+			if (m_pTheme == nullptr) {
+				return false;
+			}
+
+			switch (msg.message) {
+			case WM_CTLCOLORDLG:
+				lRes = reinterpret_cast<INT_PTR>(m_hBrushBk);
+				return true;
+			case WM_CTLCOLORSTATIC: {
+				const auto hDC = reinterpret_cast<HDC>(msg.wParam);
+				::SetTextColor(hDC, m_pTheme->clrDlgText);
+				::SetBkColor(hDC, m_pTheme->clrDlgBk);
+				lRes = reinterpret_cast<INT_PTR>(m_hBrushBk);
+				return true;
+			}
+			case WM_CTLCOLOREDIT:
+			case WM_CTLCOLORLISTBOX: {
+				const auto hDC = reinterpret_cast<HDC>(msg.wParam);
+				::SetTextColor(hDC, m_pTheme->clrDlgEditText);
+				::SetBkColor(hDC, m_pTheme->clrDlgCtrlBk);
+				lRes = reinterpret_cast<INT_PTR>(m_hBrushEdit);
+				return true;
+			}
+			case WM_NOTIFY: {
+				const auto pNMHDR = reinterpret_cast<NMHDR*>(msg.lParam);
+				if (pNMHDR != nullptr && pNMHDR->code == NM_CUSTOMDRAW) {
+					const auto lCustomRes = OnCustomDraw(reinterpret_cast<NMCUSTOMDRAW*>(msg.lParam));
+					if (lCustomRes != CDRF_DODEFAULT) {
+						::SetWindowLongPtrW(msg.hwnd, DWLP_MSGRESULT, lCustomRes);
+						lRes = TRUE;
+						return true;
+					}
+				}
+				return false;
+			}
+			default:
+				return false;
+			}
+		}
+		void Release() {
+			if (m_hBrushBk != nullptr) {
+				::DeleteObject(m_hBrushBk);
+				m_hBrushBk = nullptr;
+			}
+			if (m_hBrushEdit != nullptr) {
+				::DeleteObject(m_hBrushEdit);
+				m_hBrushEdit = nullptr;
+			}
+		}
+		[[nodiscard]] static constexpr auto GetListExColors(const HEXTHEMECOLORS* pTheme) -> LISTEX::LISTEXCOLORS {
+			return pTheme != nullptr ? LISTEX::LISTEXCOLORS {
+				.clrListText { pTheme->clrDlgText }, .clrListTextLink { pTheme->clrDlgAccent },
+				.clrListTextSel { pTheme->HexColors.clrFontSel }, .clrListTextLinkSel { pTheme->HexColors.clrFontSel },
+				.clrListBkOdd { pTheme->clrDlgListBkOdd }, .clrListBkEven { pTheme->clrDlgListBkEven },
+				.clrListBkSel { pTheme->clrDlgListBkSel }, .clrListGrid { pTheme->clrDlgListGrid },
+				.clrHdrText { pTheme->clrDlgText }, .clrHdrBk { pTheme->clrDlgListHdrBk },
+				.clrHdrHglInact { pTheme->clrDlgListHdrHglInact }, .clrHdrHglAct { pTheme->clrDlgListHdrHglAct },
+				.clrNWABk { pTheme->clrDlgBk }
+			} : LISTEX::LISTEXCOLORS { };
+		}
+	private:
+		[[nodiscard]] auto OnCustomDraw(NMCUSTOMDRAW* pNMCD)const -> INT_PTR {
+			if (pNMCD == nullptr || pNMCD->dwDrawStage != CDDS_PREPAINT || m_pTheme == nullptr) {
+				return CDRF_DODEFAULT;
+			}
+
+			const auto hWndCtrl = pNMCD->hdr.hwndFrom;
+			wchar_t wszClass[32];
+			::GetClassNameW(hWndCtrl, wszClass, static_cast<int>(std::size(wszClass)));
+			if (::lstrcmpiW(wszClass, L"Button") != 0) {
+				return CDRF_DODEFAULT;
+			}
+
+			const auto dwStyle = static_cast<DWORD>(::GetWindowLongW(hWndCtrl, GWL_STYLE));
+			const auto lStyle = dwStyle & BS_TYPEMASK;
+			//BS_PUSHLIKE checkboxes/radios (such as the TemplMgr minimize toggle) look and behave like pushbuttons.
+			const bool fPushLike = (lStyle == BS_PUSHBUTTON || lStyle == BS_DEFPUSHBUTTON || (dwStyle & BS_PUSHLIKE) != 0);
+			const bool fDisabled = (pNMCD->uItemState & CDIS_DISABLED) != 0;
+			const bool fHot = (pNMCD->uItemState & CDIS_HOT) != 0;
+			const bool fSelected = (pNMCD->uItemState & CDIS_SELECTED) != 0;
+			const bool fChecked = (pNMCD->uItemState & CDIS_CHECKED) != 0;
+			const bool fFocus = (pNMCD->uItemState & CDIS_FOCUS) != 0;
+
+			wchar_t wszText[256];
+			::GetWindowTextW(hWndCtrl, wszText, static_cast<int>(std::size(wszText)));
+
+			const auto hDC = pNMCD->hdc;
+			const auto hFont = reinterpret_cast<HFONT>(::SendMessageW(hWndCtrl, WM_GETFONT, 0, 0));
+			const auto hOldFont = ::SelectObject(hDC, hFont);
+			::SetBkMode(hDC, TRANSPARENT);
+			::SetTextColor(hDC, fDisabled ? m_pTheme->clrDlgTextDisabled : m_pTheme->clrDlgText);
+
+			if (fPushLike) {
+				const COLORREF clrBk = (fSelected || fChecked) ? m_pTheme->clrDlgCtrlPressed
+					: (fHot ? m_pTheme->clrDlgCtrlHot : m_pTheme->clrDlgCtrlBk);
+				const COLORREF clrBorder = (fFocus || lStyle == BS_DEFPUSHBUTTON || fChecked)
+					? m_pTheme->clrDlgAccent : m_pTheme->clrDlgBtnBorder;
+
+				//Fill full control rect with dialog background first so outer corners outside RoundRect stay clean.
+				RECT rcBtn = pNMCD->rc;
+				::SetBkColor(hDC, m_pTheme->clrDlgBk);
+				::ExtTextOutW(hDC, 0, 0, ETO_OPAQUE, &rcBtn, nullptr, 0, nullptr);
+				::InflateRect(&rcBtn, -1, -1);
+
+				//Odd 7px ellipse diameter aligns symmetrically around GDI pixel centers to minimize corner aliasing.
+				const auto iCorner = static_cast<int>(std::lround(7 * GDIUT::GetDPIScaleForHWND(hWndCtrl)));
+				const auto hBr = ::CreateSolidBrush(clrBk);
+				const auto hPen = ::CreatePen(PS_SOLID, 1, clrBorder);
+				const auto hOldBr = ::SelectObject(hDC, hBr);
+				const auto hOldPen = ::SelectObject(hDC, hPen);
+				::RoundRect(hDC, rcBtn.left, rcBtn.top, rcBtn.right, rcBtn.bottom, iCorner, iCorner);
+				::SelectObject(hDC, hOldPen);
+				::SelectObject(hDC, hOldBr);
+				::DeleteObject(hPen);
+				::DeleteObject(hBr);
+
+				if ((dwStyle & BS_BITMAP) != 0) {
+					//When CDRF_SKIPDEFAULT is returned, Windows skips drawing BM_SETIMAGE bitmaps;
+					//TransparentBlt keys out clrDlgBk so the glyph blends over normal/hot/pressed button fills.
+					if (const auto hBmp = reinterpret_cast<HBITMAP>(::SendMessageW(hWndCtrl, BM_GETIMAGE, IMAGE_BITMAP, 0));
+						hBmp != nullptr) {
+						BITMAP bm { };
+						if (::GetObjectW(hBmp, sizeof(BITMAP), &bm) > 0) {
+							const int iX = rcBtn.left + ((rcBtn.right - rcBtn.left) - bm.bmWidth) / 2;
+							const int iY = rcBtn.top + ((rcBtn.bottom - rcBtn.top) - bm.bmHeight) / 2;
+							const auto hdcMem = ::CreateCompatibleDC(hDC);
+							const auto hOldBmp = ::SelectObject(hdcMem, hBmp);
+							::TransparentBlt(hDC, iX, iY, bm.bmWidth, bm.bmHeight, hdcMem, 0, 0, bm.bmWidth, bm.bmHeight, m_pTheme->clrDlgBk);
+							::SelectObject(hdcMem, hOldBmp);
+							::DeleteDC(hdcMem);
+						}
+					}
+				}
+				else {
+					::DrawTextW(hDC, wszText, -1, &rcBtn, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+				}
+
+				::SelectObject(hDC, hOldFont);
+				return CDRF_SKIPDEFAULT;
+			}
+
+			if (lStyle == BS_CHECKBOX || lStyle == BS_AUTOCHECKBOX || lStyle == BS_RADIOBUTTON || lStyle == BS_AUTORADIOBUTTON) {
+				//Preserve the native themed glyph on the left; match comctl32's exact text offset
+				//(glyph width + SM_CXEDGE) so label placement stays consistent across DPI scales.
+				const auto uDpi = ::GetDpiForWindow(hWndCtrl);
+				const auto flDPIScale = static_cast<float>(uDpi) / USER_DEFAULT_SCREEN_DPI;
+				SIZE sizeGlyph { std::lround(13 * flDPIScale), std::lround(13 * flDPIScale) };
+
+				if (const auto hTheme = ::OpenThemeData(hWndCtrl, L"Button"); hTheme != nullptr) {
+					const int iPartId = (lStyle == BS_RADIOBUTTON || lStyle == BS_AUTORADIOBUTTON) ? BP_RADIOBUTTON : BP_CHECKBOX;
+					::GetThemePartSize(hTheme, hDC, iPartId, CBS_UNCHECKEDNORMAL, nullptr, TS_DRAW, &sizeGlyph);
+					::CloseThemeData(hTheme);
+				}
+
+				const int iGap = ::GetSystemMetricsForDpi(SM_CXEDGE, uDpi);
+				RECT rcText = pNMCD->rc;
+				rcText.left += sizeGlyph.cx + iGap;
+				::SetBkColor(hDC, m_pTheme->clrDlgBk);
+				::ExtTextOutW(hDC, 0, 0, ETO_OPAQUE, &rcText, nullptr, 0, nullptr);
+				::DrawTextW(hDC, wszText, -1, &rcText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+				::SelectObject(hDC, hOldFont);
+
+				return CDRF_SKIPDEFAULT;
+			}
+
+			::SelectObject(hDC, hOldFont);
+			return CDRF_DODEFAULT;
+		}
+		static auto CALLBACK SubclassProcTabctrl(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+			UINT_PTR uIDSubclass, DWORD_PTR dwRefData) -> LRESULT {
+			switch (uMsg) {
+			case WM_ERASEBKGND:
+				return TRUE;
+			case WM_PAINT: {
+				const auto pClr = reinterpret_cast<const HEXTHEMECOLORS*>(dwRefData);
+				if (pClr == nullptr) { break; }
+
+				PAINTSTRUCT ps { };
+				const auto hDC = ::BeginPaint(hWnd, &ps);
+				RECT rcClient { };
+				::GetClientRect(hWnd, &rcClient);
+				::SetBkColor(hDC, pClr->clrDlgBk);
+				::ExtTextOutW(hDC, 0, 0, ETO_OPAQUE, &rcClient, nullptr, 0, nullptr);
+
+				const auto iCount = static_cast<int>(::SendMessageW(hWnd, TCM_GETITEMCOUNT, 0, 0));
+				const auto iCurSel = static_cast<int>(::SendMessageW(hWnd, TCM_GETCURSEL, 0, 0));
+				const auto hFont = reinterpret_cast<HFONT>(::SendMessageW(hWnd, WM_GETFONT, 0, 0));
+				const auto hOldFont = ::SelectObject(hDC, hFont);
+				const auto hPenBorder = ::CreatePen(PS_SOLID, 1, pClr->clrDlgBorder);
+				const auto hOldPen = ::SelectObject(hDC, hPenBorder);
+				::SetBkMode(hDC, TRANSPARENT);
+
+				RECT rcFirstTab { };
+				if (iCount > 0) {
+					::SendMessageW(hWnd, TCM_GETITEMRECT, 0, reinterpret_cast<LPARAM>(&rcFirstTab));
+				}
+
+				//Draw pane border right below the tab strip.
+				const int iPaneTop = iCount > 0 ? rcFirstTab.bottom : rcClient.top;
+				const RECT rcPane { rcClient.left, iPaneTop, rcClient.right, rcClient.bottom };
+				::SelectObject(hDC, ::GetStockObject(NULL_BRUSH));
+				::Rectangle(hDC, rcPane.left, rcPane.top, rcPane.right, rcPane.bottom);
+
+				//Draw each tab item.
+				for (int i = 0; i < iCount; ++i) {
+					RECT rcTab { };
+					::SendMessageW(hWnd, TCM_GETITEMRECT, i, reinterpret_cast<LPARAM>(&rcTab));
+					const bool fSel = (i == iCurSel);
+					if (fSel) {
+						rcTab.top -= 2;
+						rcTab.bottom += 1; //Overlap top pane border seamlessly.
+					}
+
+					::SetBkColor(hDC, fSel ? pClr->clrDlgCtrlBk : pClr->clrDlgBk);
+					::ExtTextOutW(hDC, 0, 0, ETO_OPAQUE, &rcTab, nullptr, 0, nullptr);
+
+					//Top and side borders of the tab.
+					::MoveToEx(hDC, rcTab.left, rcTab.bottom - 1, nullptr);
+					::LineTo(hDC, rcTab.left, rcTab.top);
+					::LineTo(hDC, rcTab.right - 1, rcTab.top);
+					::LineTo(hDC, rcTab.right - 1, rcTab.bottom);
+
+					wchar_t wszText[128];
+					TCITEMW tci { .mask { TCIF_TEXT }, .pszText { wszText }, .cchTextMax { static_cast<int>(std::size(wszText)) } };
+					::SendMessageW(hWnd, TCM_GETITEMW, i, reinterpret_cast<LPARAM>(&tci));
+
+					::SetTextColor(hDC, fSel ? pClr->clrDlgEditText : pClr->clrDlgText);
+					::DrawTextW(hDC, wszText, -1, &rcTab, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+				}
+
+				::SelectObject(hDC, hOldPen);
+				::DeleteObject(hPenBorder);
+				::SelectObject(hDC, hOldFont);
+				::EndPaint(hWnd, &ps);
+				return 0;
+			}
+			case WM_NCDESTROY:
+				::RemoveWindowSubclass(hWnd, SubclassProcTabctrl, uIDSubclass);
+				break;
+			default:
+				break;
+			}
+
+			return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+		}
+	private:
+		const HEXTHEMECOLORS* m_pTheme { };
+		HBRUSH m_hBrushBk { };
+		HBRUSH m_hBrushEdit { };
 	};
 };
 

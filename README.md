@@ -14,6 +14,7 @@
 * [Virtual Data Mode](#virtual-data-mode)
 * [Virtual Bookmarks](#virtual-bookmarks)
 * [Custom Colors](#custom-colors)
+* [Themes](#themes)
 * [Templates](#templates)
 * [Documentation](#documentation)
 * [Licensing](#licensing)
@@ -39,10 +40,11 @@
 * Modify data with **Filling** and many predefined **Operations** options
 * Ability to visually divide data into [pages](docs/API.md#setpagesize)
 * Print whole document/pages range/selection
-* Customizable colors for data with [**Custom Colors**](#custom-colors)
-* Powerful system of [Templates](#templates)
-* [Assignable keyboard shortcuts](docs/API.md#setconfig) via external config file
+* [Customizable colors for data](#custom-colors)
+* [Powerful system of templates](#templates)
+* [Assignable keyboard shortcuts via external config file](docs/API.md#setconfig)
 * Customizable look and appearance, font, colors
+* [Built-in **Dark Theme** and full custom theming support for control and its dialogs](#themes)
 * **Per-Monitor V2 High-DPI Awareness** compliant
 * Utilizes **AVX/AVX2** instruction set for best performance
 * Supports compiling for the **ARM64** architecture
@@ -168,6 +170,11 @@ You can assign a pointer to your implementation either through [`HEXDATA::pHexVi
 
 The `OnHexGetColor` method of this interface takes the control's `HWND` and the requested byte offset (`u64Offset`), and returns `std::optional<HEXCOLOR>`.  
 Return `std::nullopt` to use the default control colors for the given offset, or return a [`HEXCOLOR`](docs/API.md#hexcolor) structure with custom `clrBk` and/or `clrText` values (setting either member to `CLR_INVALID` preserves the control's default background or text color while overriding the other).
+
+## [](#)Themes
+**HexCtrl** supports both a built-in dark theme and full custom theming for the main control and all internal dialogs.
+* Call [`SetDarkTheme`](docs/API.md#setdarktheme) (or toggle it via the context menu / `CMD_APPEAR_DARKTHEME`) to switch between the default light and dark themes.
+* Call [`SetColorTheme`](docs/API.md#setcolortheme) with a [`HEXTHEMECOLORS`](docs/API.md#hexthemecolors) struct to apply a completely custom color palette across the hex view, dialogs, lists, and buttons.
 
 ## [](#)Templates
 ![](docs/img/HexCtrl_Templates.jpg)  

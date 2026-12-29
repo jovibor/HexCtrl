@@ -43,6 +43,7 @@
   * [IsAutoFitCapacity](#isautofitcapacity)
   * [IsCmdAvail](#iscmdavail)
   * [IsCreated](#iscreated)
+  * [IsDarkTheme](#isdarktheme)
   * [IsDataSet](#isdataset)
   * [IsHexCharsUpper](#ishexcharsupper)
   * [IsHighlightModified](#ishighlightmodified)
@@ -67,7 +68,9 @@
   * [SetCharsExtraSpace](#setcharsextraspace)
   * [SetCodepage](#setcodepage)
   * [SetColors](#setcolors)
+  * [SetColorTheme](#setcolortheme)
   * [SetConfig](#setconfig)
+  * [SetDarkTheme](#setdarktheme)
   * [SetData](#setdata)
   * [SetDateInfo](#setdateinfo)
   * [SetDlgProperties](#setdlgproperties)
@@ -104,6 +107,7 @@
   * [HEXSPAN](#hexspan)
   * [HEXTEMPLATEAPPLIED](#hextemplateapplied)
   * [HEXTEMPLATELIMIT](#hextemplatelimit)
+  * [HEXTHEMECOLORS](#hexthemecolors)
   * [HEXVISION](#hexvision)
   </details>
 * [Interfaces](#interfaces) <details><summary>_Expand_</summary>
@@ -139,6 +143,7 @@
   * [HEXCTRL_MSG_SETCAPACITY](#hexctrl_msg_setcapacity)
   * [HEXCTRL_MSG_SETCARET](#hexctrl_msg_setcaret)
   * [HEXCTRL_MSG_SETCODEPAGE](#hexctrl_msg_setcodepage)
+  * [HEXCTRL_MSG_SETCOLORTHEME](#hexctrl_msg_setcolortheme)
   * [HEXCTRL_MSG_SETDATA](#hexctrl_msg_setdata)
   * [HEXCTRL_MSG_SETDATASIZE](#hexctrl_msg_setdatasize)
   * [HEXCTRL_MSG_SETFONT](#hexctrl_msg_setfont)
@@ -396,6 +401,12 @@ Returns `true` if the given command can be executed at the moment, `false` other
 ```
 Shows whether **HexCtrl** is created or not.
 
+### [](#)IsDarkTheme
+```cpp
+[[nodiscard]] bool IsDarkTheme()const;
+```
+Returns `true` if built-in dark theme is currently active, `false` otherwise.
+
 ### [](#)IsDataSet
 ```cpp
 [[nodiscard]] bool IsDataSet()const;
@@ -426,17 +437,17 @@ Whether the bottom info bar is currently shown or not.
 ```
 Returns `true` if the caret is currently in Insert (`INS`) mode, or `false` if in Overwrite (`OVR`) mode.
 
-### [](#)IsMutable
-```cpp
-[[nodiscard]] bool IsMutable()const;
-```
-Shows whether **HexCtrl** is currently in edit mode or not.
-
 ### [](#)IsModified
 ```cpp
 [[nodiscard]] bool IsModified()const;
 ```
 Returns `true` if data has been modified since [`SetData`](#setdata) or [`ClearModified`](#clearmodified), `false` otherwise.
+
+### [](#)IsMutable
+```cpp
+[[nodiscard]] bool IsMutable()const;
+```
+Shows whether **HexCtrl** is currently in edit mode or not.
 
 ### [](#)IsOffsetAsHex
 ```cpp
@@ -551,6 +562,12 @@ void SetColors(const HEXCOLORS& hc);
 ```
 Sets all the colors for the control. Takes [`HEXCOLORS`](#hexcolors) as the argument.
 
+### [](#)SetColorTheme
+```cpp
+void SetColorTheme(const HEXTHEMECOLORS* pColors);
+```
+Sets a custom color theme for the **HexCtrl** and its internal dialogs, or `nullptr` to reset to the default light theme. Takes a pointer to [`HEXTHEMECOLORS`](#hexthemecolors) as the argument.
+
 ### [](#)SetConfig
 ```cpp
 bool SetConfig(std::wstring_view wsvPath);
@@ -564,6 +581,12 @@ Sets the path to a JSON config file with keybindings to use in **HexCtrl**, or e
 }
 ```
 For default values see the [`IDR_HEXCTRL_JSON_KEYBIND.json`](https://github.com/jovibor/HexCtrl/blob/master/HexCtrl/res/IDR_HEXCTRL_JSON_KEYBIND.json) file from the project sources.
+
+### [](#)SetDarkTheme
+```cpp
+void SetDarkTheme(bool fDark);
+```
+Enables (`true`) or disables (`false`) the built-in dark theme for the **HexCtrl** and all its internal dialogs.
 
 ### [](#)SetData
 ```cpp
@@ -877,6 +900,9 @@ struct HEXTEMPLATELIMIT {
 };
 using PHEXTEMPLATELIMIT = HEXTEMPLATELIMIT*;
 ```
+
+### [](#)HEXTHEMECOLORS
+This structure defines custom colors and Windows theme settings for **HexCtrl** and its internal dialogs, lists, and buttons, used in the [`SetColorTheme`](#setcolortheme) method.
 
 ### [](#)HEXVISION
 This struct is returned from [`IsOffsetVisible`](#isoffsetvisible) method. Two members `i8Vert` and `i8Horz` represent vertical and horizontal visibility respectively. These members can be in three different states:
@@ -1221,6 +1247,9 @@ Sent when the caret position has changed, `LPARAM` contains a pointer to the `NM
 
 ### [](#)HEXCTRL_MSG_SETCODEPAGE
 Sent when the codepage of the text area has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
+
+### [](#)HEXCTRL_MSG_SETCOLORTHEME
+Sent when the color theme has changed, `LPARAM` contains a pointer to the `NMHDR` struct.
 
 ### [](#)HEXCTRL_MSG_SETDATA
 Sent to indicate that the data has changed, `LPARAM` contains a pointer to the `NMHDR` struct.

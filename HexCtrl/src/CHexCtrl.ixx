@@ -51,8 +51,11 @@ using namespace HEXCTRL::INTERNAL;
 namespace HEXCTRL::INTERNAL {
 	class CHexDlgAbout final {
 	public:
-		CHexDlgAbout(HINSTANCE hInstRes) { assert(hInstRes != nullptr); m_hInstRes = hInstRes; }
-		auto DoModal(HWND hWndParent = nullptr) -> INT_PTR;
+		CHexDlgAbout(HINSTANCE hInstRes, const HEXTHEMECOLORS* pColors = nullptr)
+			: m_hInstRes { hInstRes }, m_pThemeColors { pColors } {
+			assert(hInstRes != nullptr);
+		}
+		auto DoModal(HWND hWndParent) -> INT_PTR;
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
 	private:
 		void CreateRes();
@@ -62,9 +65,11 @@ namespace HEXCTRL::INTERNAL {
 		auto WMInitDialog(const MSG& msg) -> INT_PTR;
 	private:
 		GDIUT::CLinkCtrl m_LinkGithub;
+		GDIUT::CColorTheming m_ColorTheme;
 		GDIUT::CWnd m_Wnd;      //Main window.
 		HINSTANCE m_hInstRes { };
 		HBITMAP m_hBmpLogo { }; //Logo bitmap.
+		const HEXTHEMECOLORS* m_pThemeColors { };
 	};
 }
 
@@ -74,6 +79,10 @@ auto CHexDlgAbout::DoModal(HWND hWndParent)->INT_PTR {
 }
 
 auto CHexDlgAbout::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_COMMAND: return WMCommand(msg);
 	case WM_DESTROY: return WMDestroy();
@@ -106,6 +115,7 @@ auto CHexDlgAbout::WMCommand(const MSG& msg)->INT_PTR {
 }
 
 auto CHexDlgAbout::WMDestroy()->INT_PTR {
+	m_ColorTheme.Release();
 	::DeleteObject(m_hBmpLogo);
 
 	return TRUE;
@@ -119,12 +129,19 @@ auto CHexDlgAbout::WMDPIChanged([[maybe_unused]] const MSG& msg)->INT_PTR {
 
 auto CHexDlgAbout::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_Wnd.Attach(msg.hwnd);
-	m_LinkGithub.Initialize(m_Wnd, IDC_HEXCTRL_ABOUT_STAT_LINKGH);
 	CreateRes();
-
-	const auto wstrVersion = std::format(L"Hex Control for Windows apps, v{}.{}.{}\r\nCopyright © 2018-present Jovibor",
+	const auto wstrVersion = std::format(L"Version {}.{}.{}",
 		HEXCTRL_VERSION_MAJOR, HEXCTRL_VERSION_MINOR, HEXCTRL_VERSION_PATCH);
 	::SetWindowTextW(m_Wnd.GetDlgItem(IDC_HEXCTRL_ABOUT_STAT_VERSION), wstrVersion.data());
+
+	if (m_pThemeColors != nullptr) {
+		m_LinkGithub.Initialize(m_Wnd, IDC_HEXCTRL_ABOUT_STAT_LINKGH, { }, m_pThemeColors->clrDlgBk,
+			m_pThemeColors->clrDlgAccent);
+		m_ColorTheme.Apply(m_Wnd, m_pThemeColors);
+	}
+	else {
+		m_LinkGithub.Initialize(m_Wnd, IDC_HEXCTRL_ABOUT_STAT_LINKGH);
+	}
 
 	return TRUE;
 }
@@ -180,6 +197,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool IsAutoFitCapacity()const override;
 		[[nodiscard]] bool IsCmdAvail(EHexCmd eCmd)const override;
 		[[nodiscard]] bool IsCreated()const override;
+		[[nodiscard]] bool IsDarkTheme()const override;
 		[[nodiscard]] bool IsDataSet()const override;
 		[[nodiscard]] bool IsHexCharsUpper()const override;
 		[[nodiscard]] bool IsHighlightModified()const override;
@@ -205,7 +223,9 @@ namespace HEXCTRL::INTERNAL {
 		void SetCharsExtraSpace(std::uint32_t u32Space)override;
 		void SetCodepage(int iCodepage)override;
 		void SetColors(const HEXCOLORS& hc)override;
+		void SetColorTheme(const HEXTHEMECOLORS* pColors)override;
 		bool SetConfig(std::wstring_view wsvPath)override;
+		void SetDarkTheme(bool fDark)override;
 		void SetData(const HEXDATA& hd)override;
 		void SetDateInfo(std::uint32_t u32Format, wchar_t wchSepar)override;
 		void SetDlgProperties(EHexWnd eWnd, std::uint64_t u64Flags)override;
@@ -352,6 +372,7 @@ namespace HEXCTRL::INTERNAL {
 		void SetCapacityImpl(std::uint32_t dwCapacity, bool fRedraw = true, bool fNotify = true);
 		void SetCaretPosImpl(std::uint64_t u64Offset, bool fHighLow = true, bool fRedraw = true);
 		void SetCodepageImpl(int iCodepage, bool fRedraw = true, bool fNotify = true);
+		void SetColorThemeImpl(const HEXTHEMECOLORS* pColors, bool fDark);
 		bool SetConfigImpl(std::wstring_view wsvPath);
 		void SetDataImpl(const HEXDATA& hd, bool fNewData);
 		void SetDateInfoImpl(std::uint32_t u32Format, wchar_t wchSepar);
@@ -423,6 +444,7 @@ namespace HEXCTRL::INTERNAL {
 		CHexScroll m_ScrollV;                 //Vertical scroll bar.
 		CHexScroll m_ScrollH;                 //Horizontal scroll bar.
 		HEXCOLORS m_Colors;                   //All HexCtrl colors.
+		HEXTHEMECOLORS m_ThemeColors;         //Current custom theme colors.
 		HEXDATA m_Data;                       //Main data struct.
 		HINSTANCE m_hInstRes { };             //Hinstance of the HexCtrl resources.
 		GDIUT::CBackBufferDC m_BackBufferDC;
@@ -500,6 +522,8 @@ namespace HEXCTRL::INTERNAL {
 		bool m_fAutoFitCapacity { false };    //Auto fit capacity to current view width.
 		bool m_fInsertMode { false };         //Insert (true) vs Overwrite (false) mode.
 		bool m_fHighlightModified { true };   //Highlight modified bytes or not.
+		bool m_fDarkTheme { false };          //Internal dark theme is enabled/set.
+		bool m_fColorTheme { false };         //Custom color theme is set (not the built-in dark theme).
 	};
 }
 
@@ -586,6 +610,7 @@ const CHexCtrl::CMDENTRY CHexCtrl::s_arrCommands[] {
 	{ .svName { "CMD_APPEAR_CAPACDEC" }, .u16MenuID { IDM_HEXCTRL_APPEAR_DECCAPAC }, .eMenuItem { IDM_APPEAR_DECCAPAC }, .eCmd { CMD_APPEAR_CAPACDEC } },
 	{ .svName { "CMD_APPEAR_AUTOFITCAPAC" }, .u16MenuID { IDM_HEXCTRL_APPEAR_AUTOFITCAPAC }, .eMenuItem { IDM_APPEAR_AUTOFITCAPAC }, .eCmd { CMD_APPEAR_AUTOFITCAPAC } },
 	{ .svName { "CMD_APPEAR_HGLMODIFIED" }, .u16MenuID { IDM_HEXCTRL_APPEAR_HGLMODIFIED }, .eMenuItem { IDM_APPEAR_HGLMODIFIED }, .eCmd { CMD_APPEAR_HGLMODIFIED } },
+	{ .svName { "CMD_APPEAR_DARKTHEME" }, .u16MenuID { IDM_HEXCTRL_APPEAR_DARKTHEME }, .eMenuItem { IDM_APPEAR_DARKTHEME }, .eCmd { CMD_APPEAR_DARKTHEME } },
 	{ .svName { "CMD_PRINT_DLG" }, .u16MenuID { IDM_HEXCTRL_OTHER_PRINT }, .eMenuItem { IDM_OTHER_PRINT }, .eCmd { CMD_PRINT_DLG } },
 	{ .svName { "CMD_ABOUT_DLG" }, .u16MenuID { IDM_HEXCTRL_OTHER_ABOUT }, .eMenuItem { IDM_OTHER_ABOUT }, .eCmd { CMD_ABOUT_DLG } },
 
@@ -717,8 +742,10 @@ bool CHexCtrl::Create(const HEXCREATE& hc) {
 	m_fHighlightModified = hc.fHighlightModified;
 
 	//Actual scroll sizes are set in the RecalcAll.
-	m_ScrollV.Create(m_Wnd, m_hInstRes, true, m_Colors.clrScrollBar, m_Colors.clrScrollThumb, m_Colors.clrScrollArrow);
-	m_ScrollH.Create(m_Wnd, m_hInstRes, false, m_Colors.clrScrollBar, m_Colors.clrScrollThumb, m_Colors.clrScrollArrow, &m_ScrollV);
+	m_ScrollV.Create(m_Wnd, m_hInstRes, true, m_Colors.clrScrollBar, m_Colors.clrScrollThumb,
+		m_Colors.clrScrollArrow, ::GetSysColor(COLOR_3DFACE));
+	m_ScrollH.Create(m_Wnd, m_hInstRes, false, m_Colors.clrScrollBar, m_Colors.clrScrollThumb,
+		m_Colors.clrScrollArrow, ::GetSysColor(COLOR_3DFACE), &m_ScrollV);
 
 	//Tooltips.
 	m_WndTT.Attach(::CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, TTS_ALWAYSTIP | TTS_NOPREFIX,
@@ -987,11 +1014,14 @@ void CHexCtrl::ExecuteCmd(EHexCmd eCmd) {
 	case CMD_APPEAR_HGLMODIFIED:
 		SetHighlightModified(!IsHighlightModified());
 		break;
+	case CMD_APPEAR_DARKTHEME:
+		SetDarkTheme(!IsDarkTheme());
+		break;
 	case CMD_PRINT_DLG:
 		Print();
 		break;
 	case CMD_ABOUT_DLG: {
-		CHexDlgAbout dlgAbout(m_hInstRes);
+		CHexDlgAbout dlgAbout(m_hInstRes, m_fColorTheme ? &m_ThemeColors : nullptr);
 		dlgAbout.DoModal(m_Wnd);
 		break;
 	}
@@ -1434,6 +1464,12 @@ bool CHexCtrl::IsCreated()const {
 	return m_fCreated;
 }
 
+bool CHexCtrl::IsDarkTheme()const {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
+
+	return m_fDarkTheme;
+}
+
 bool CHexCtrl::IsDataSet()const {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
 
@@ -1712,15 +1748,97 @@ void CHexCtrl::SetColors(const HEXCOLORS& hc) {
 
 	m_Colors = hc;
 	CreatePens();
-	m_ScrollV.SetColors(hc.clrScrollBar, hc.clrScrollThumb, hc.clrScrollArrow);
-	m_ScrollH.SetColors(hc.clrScrollBar, hc.clrScrollThumb, hc.clrScrollArrow);
+
+	const auto clrScrollCorner = m_fColorTheme ? m_ThemeColors.clrDlgBk : ::GetSysColor(COLOR_3DFACE);
+	m_ScrollV.SetColors(hc.clrScrollBar, hc.clrScrollThumb, hc.clrScrollArrow, clrScrollCorner);
+	m_ScrollH.SetColors(hc.clrScrollBar, hc.clrScrollThumb, hc.clrScrollArrow, clrScrollCorner);
 	RedrawImpl();
+}
+
+void CHexCtrl::SetColorTheme(const HEXTHEMECOLORS* pColors) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+
+	SetColorThemeImpl(pColors, false);
 }
 
 bool CHexCtrl::SetConfig(std::wstring_view wsvPath) {
 	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return false; }
 
 	return SetConfigImpl(wsvPath);
+}
+
+void CHexCtrl::SetDarkTheme(bool fDark) {
+	if (!IsCreated()) { ut::DBG_REPORT_NOT_CREATED(); return; }
+
+	if (m_fDarkTheme == fDark) { return; }
+
+	if (fDark) {
+		const HEXTHEMECOLORS clrDark {
+			.HexColors {
+				.clrFontCaption { RGB(150, 150, 150) },
+				.clrFontHex { RGB(212, 212, 212) },
+				.clrFontText { RGB(204, 204, 204) },
+				.clrFontOffset { RGB(110, 180, 230) },
+				.clrFontSel { RGB(255, 255, 255) },
+				.clrFontBkm { RGB(255, 255, 255) },
+				.clrFontDataInterp { RGB(255, 255, 255) },
+				.clrFontInfoParam { RGB(160, 160, 160) },
+				.clrFontInfoData { RGB(230, 230, 230) },
+				.clrFontCaret { RGB(30, 30, 30) },
+				.clrFontModified { RGB(255, 110, 110) },
+				.clrBk { RGB(30, 30, 30) },
+				.clrBkHex { RGB(30, 30, 30) },
+				.clrBkText { RGB(37, 37, 38) },
+				.clrBkOffset { RGB(37, 37, 38) },
+				.clrBkSel { RGB(38, 79, 120) },
+				.clrBkBkm { RGB(130, 50, 50) },
+				.clrBkDataInterp { RGB(92, 62, 130) },
+				.clrBkInfoBar { RGB(37, 37, 38) },
+				.clrBkCaret { RGB(220, 220, 220) },
+				.clrBkCaretSel { RGB(240, 190, 80) },
+				.clrBkModified { RGB(55, 42, 42) },
+				.clrLinesMain { RGB(65, 65, 68) },
+				.clrLinesTempl { RGB(180, 130, 70) },
+				.clrScrollBar { RGB(37, 37, 38) },
+				.clrScrollThumb { RGB(90, 90, 95) },
+				.clrScrollArrow { RGB(180, 180, 185) }
+		},
+			.clrDlgBk { RGB(30, 30, 30) },
+			.clrDlgCtrlBk { RGB(45, 45, 48) },
+			.clrDlgCtrlHot { RGB(62, 62, 66) },
+			.clrDlgCtrlPressed { RGB(35, 35, 38) },
+			.clrDlgText { RGB(212, 212, 212) },
+			.clrDlgTextDisabled { RGB(110, 110, 110) },
+			.clrDlgEditText { RGB(220, 220, 220) },
+			.clrDlgBorder { RGB(65, 65, 68) },
+			.clrDlgBtnBorder { RGB(75, 75, 80) },
+			.clrDlgAccent { RGB(110, 180, 230) },
+			.clrDlgStatusOK { RGB(80, 220, 100) },
+			.clrDlgStatusErr { RGB(255, 95, 95) },
+			.clrDlgListBkOdd { RGB(30, 30, 30) },
+			.clrDlgListBkEven { RGB(37, 37, 38) },
+			.clrDlgListBkSel { RGB(38, 79, 120) },
+			.clrDlgListGrid { RGB(55, 55, 58) },
+			.clrDlgListHdrBk { RGB(42, 42, 45) },
+			.clrDlgListHdrHglInact { RGB(55, 55, 60) },
+			.clrDlgListHdrHglAct { RGB(70, 70, 75) },
+			.clrCPListPinnedBk { RGB(45, 45, 48) },
+			.clrCPListPinnedText { RGB(230, 230, 230) },
+			.clrDIListSpecialBk { RGB(35, 50, 55) },
+			.clrDIListSpecialText { RGB(212, 212, 212) },
+			.clrDIListDisabledBk { RGB(45, 45, 48) },
+			.clrDIListDisabledText { RGB(140, 140, 140) },
+			.clrTMListNestedBk { RGB(45, 45, 48) },
+			.clrTMListTypeText { RGB(110, 180, 230) },
+			.clrTMListCustomTypeText { RGB(110, 210, 130) },
+			.pwszThemeExplorer { L"DarkMode_Explorer" },
+			.pwszThemeCFD { L"DarkMode_CFD" }
+		};
+		SetColorThemeImpl(&clrDark, true);
+	}
+	else {
+		SetColorThemeImpl(nullptr, false);
+	}
 }
 
 void CHexCtrl::SetData(const HEXDATA& hd) {
@@ -4758,7 +4876,7 @@ bool CHexCtrl::ModifyWorker(const HEXMODIFY& hm, const auto& FuncWorker, const S
 	constexpr auto uSizeToRunThread { 1024U * 1024U * 50U }; //50MB.
 	if (u64TotalSize > uSizeToRunThread) { //Spawning new thread only if data size is big enough.
 		bool fCompleted { true };
-		CHexDlgProgress dlgProg(L"Modifying...", L"", 0ULL, u64TotalSize);
+		CHexDlgProgress dlgProg(L"Modifying...", L"", 0ULL, u64TotalSize, m_fColorTheme ? &m_ThemeColors : nullptr);
 		std::thread thrd([&]() {
 			fCompleted = lmbModify.template operator() < true > (&dlgProg);
 			dlgProg.OnCancel(); });
@@ -5508,6 +5626,27 @@ void CHexCtrl::SetCodepageImpl(int iCodepage, bool fRedraw, bool fNotify) {
 	if (fNotify) { ParentNotify(HEXCTRL_MSG_SETCODEPAGE); }
 }
 
+void CHexCtrl::SetColorThemeImpl(const HEXTHEMECOLORS* pColors, bool fDark) {
+	m_fDarkTheme = fDark;
+	m_fColorTheme = (pColors != nullptr);
+	if (m_fColorTheme) {
+		m_ThemeColors = *pColors;
+	}
+
+	const auto pActive = m_fColorTheme ? &m_ThemeColors : nullptr;
+	SetColors(pActive != nullptr ? pActive->HexColors : HEXCOLORS { });
+
+	m_DlgBkmMgr.SetColorTheme(pActive);
+	m_DlgCodepage.SetColorTheme(pActive);
+	m_DlgDataInterp.SetColorTheme(pActive);
+	m_DlgGoTo.SetColorTheme(pActive);
+	m_DlgModify.SetColorTheme(pActive);
+	m_DlgSearch.SetColorTheme(pActive);
+	m_DlgTemplMgr.SetColorTheme(pActive);
+
+	ParentNotify(HEXCTRL_MSG_SETCOLORTHEME);
+}
+
 bool CHexCtrl::SetConfigImpl(std::wstring_view wsvPath) {
 	//Mapping between JSON-data commands and actual keyboard codes, with names that appear in the menu.
 	const std::unordered_map<std::string_view, std::pair<std::uint16_t, std::wstring_view>> umapKeys {
@@ -5977,6 +6116,8 @@ auto CHexCtrl::WMDestroy()->LRESULT {
 	DeleteGDIObjects();
 	m_ScrollV.DestroyWindow(); //Not a child of the IHexCtrl.
 	m_ScrollH.DestroyWindow(); //Not a child of the IHexCtrl.
+	m_fDarkTheme = false;
+	m_fColorTheme = false;
 	ParentNotify(HEXCTRL_MSG_DESTROY);
 
 	//If Delete() is called while the parent dialog is still alive (destroying the CHexCtrl C++ object 
@@ -6046,6 +6187,7 @@ auto CHexCtrl::WMInitMenuPopup(const MSG& msg)->LRESULT {
 	case IDM_HEXCTRL_APPEAR_POPUP:
 		menuPopup.SetItemCheck(IDM_HEXCTRL_APPEAR_AUTOFITCAPAC, IsAutoFitCapacityImpl());
 		menuPopup.SetItemCheck(IDM_HEXCTRL_APPEAR_HGLMODIFIED, IsHighlightModified());
+		menuPopup.SetItemCheck(IDM_HEXCTRL_APPEAR_DARKTHEME, IsDarkTheme());
 		break;
 	default:
 		break;
@@ -6054,7 +6196,7 @@ auto CHexCtrl::WMInitMenuPopup(const MSG& msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMKeyDown(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMKeyDown(const MSG& msg)->LRESULT {
 	const auto wVKey = LOWORD(msg.wParam); //Virtual-key code (both: WM_KEYDOWN/WM_SYSKEYDOWN).
 
 	//LORE: If some key combinations (e.g. Ctrl+Alt+Num Plus) do not work for seemingly no reason,
@@ -6118,7 +6260,7 @@ auto CHexCtrl::WMKeyDown(const MSG & msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMKeyUp([[maybe_unused]] const MSG & msg)->LRESULT {
+auto CHexCtrl::WMKeyUp([[maybe_unused]] const MSG& msg)->LRESULT {
 	if (!IsDataSetImpl())
 		return 0;
 
@@ -6127,7 +6269,7 @@ auto CHexCtrl::WMKeyUp([[maybe_unused]] const MSG & msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMLButtonDblClk(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMLButtonDblClk(const MSG& msg)->LRESULT {
 	const POINT pt { .x { ut::GetXLPARAM(msg.lParam) }, .y { ut::GetYLPARAM(msg.lParam) } };
 
 	if ((pt.x + static_cast<long>(m_ScrollH.GetScrollPos())) < m_iSecondVertLinePx) { //DblClick on "Offset" area.
@@ -6167,7 +6309,7 @@ auto CHexCtrl::WMLButtonDblClk(const MSG & msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMLButtonDown(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMLButtonDown(const MSG& msg)->LRESULT {
 	const POINT pt { .x { ut::GetXLPARAM(msg.lParam) }, .y { ut::GetYLPARAM(msg.lParam) } };
 
 	m_Wnd.SetFocus(); //SetFocus is vital to give proper keyboard input to the main HexCtrl window.
@@ -6234,7 +6376,7 @@ auto CHexCtrl::WMLButtonUp()->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMMButtonDown(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMMButtonDown(const MSG& msg)->LRESULT {
 	m_Wnd.SetFocus();
 	const auto wFlags = GET_KEYSTATE_WPARAM(msg.wParam);
 
@@ -6246,7 +6388,7 @@ auto CHexCtrl::WMMButtonDown(const MSG & msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMMouseMove(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMMouseMove(const MSG& msg)->LRESULT {
 	const POINT pt { .x { ut::GetXLPARAM(msg.lParam) }, .y { ut::GetYLPARAM(msg.lParam) } };
 
 	if (m_fLMousePressed) {
@@ -6386,7 +6528,7 @@ auto CHexCtrl::WMMouseMove(const MSG & msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMMouseWheel(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMMouseWheel(const MSG& msg)->LRESULT {
 	const auto uwDelta = GET_WHEEL_DELTA_WPARAM(msg.wParam);
 	const auto wFlags = GET_KEYSTATE_WPARAM(msg.wParam);
 
@@ -6398,14 +6540,14 @@ auto CHexCtrl::WMMouseWheel(const MSG & msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMNCActivate([[maybe_unused]] const MSG & msg)->LRESULT {
+auto CHexCtrl::WMNCActivate([[maybe_unused]] const MSG& msg)->LRESULT {
 	m_ScrollV.WMNCActivate();
 	m_ScrollH.WMNCActivate();
 
 	return TRUE;
 }
 
-auto CHexCtrl::WMNCCalcSize(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMNCCalcSize(const MSG& msg)->LRESULT {
 	GDIUT::DefWndProc(msg);
 	const auto pNCSP = reinterpret_cast<LPNCCALCSIZE_PARAMS>(msg.lParam);
 	m_ScrollV.WMNCCalcSize(pNCSP);
@@ -6414,7 +6556,7 @@ auto CHexCtrl::WMNCCalcSize(const MSG & msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMNCPaint(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMNCPaint(const MSG& msg)->LRESULT {
 	GDIUT::DefWndProc(msg);
 	m_ScrollV.WMNCPaint();
 	m_ScrollH.WMNCPaint();
@@ -6477,7 +6619,7 @@ auto CHexCtrl::WMPaint()->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMRButtonDown([[maybe_unused]] const MSG & msg)->LRESULT {
+auto CHexCtrl::WMRButtonDown([[maybe_unused]] const MSG& msg)->LRESULT {
 	if (IsScrollCursor()) {
 		SetScrollCursor(false);
 		return 0;
@@ -6486,7 +6628,7 @@ auto CHexCtrl::WMRButtonDown([[maybe_unused]] const MSG & msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMSetCursor(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMSetCursor(const MSG& msg)->LRESULT {
 	if (IsScrollCursor()) {
 		static const auto hCurScroll = static_cast<HCURSOR>(::LoadImageW(nullptr, MAKEINTRESOURCEW(32654),
 			IMAGE_CURSOR, 0, 0, LR_DEFAULTSIZE | LR_SHARED)); //Standard Windows scrolling cursor.
@@ -6502,13 +6644,13 @@ auto CHexCtrl::WMSetCursor(const MSG & msg)->LRESULT {
 	return GDIUT::DefWndProc(msg); //To set the default cursor.
 }
 
-auto CHexCtrl::WMSetFocus([[maybe_unused]] const MSG & msg)->LRESULT {
+auto CHexCtrl::WMSetFocus([[maybe_unused]] const MSG& msg)->LRESULT {
 	m_DlgDataInterp.DisableHighlight();
 
 	return 0;
 }
 
-auto CHexCtrl::WMSize(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMSize(const MSG& msg)->LRESULT {
 	if (!IsCreated()) {
 		return 0;
 	}
@@ -6525,7 +6667,7 @@ auto CHexCtrl::WMSize(const MSG & msg)->LRESULT {
 	return 0;
 }
 
-auto CHexCtrl::WMTimer(const MSG & msg)->LRESULT {
+auto CHexCtrl::WMTimer(const MSG& msg)->LRESULT {
 	const auto uIDTimer = msg.wParam;
 
 	if (uIDTimer == s_uIDTTooltip) {
@@ -6569,7 +6711,7 @@ auto CHexCtrl::WMTimer(const MSG & msg)->LRESULT {
 	return GDIUT::DefWndProc(msg);
 }
 
-auto CHexCtrl::WMVScroll([[maybe_unused]] const MSG & msg)->LRESULT {
+auto CHexCtrl::WMVScroll([[maybe_unused]] const MSG& msg)->LRESULT {
 	bool fRedraw { true };
 	if (m_Data.fHighLatency) {
 		fRedraw = m_ScrollV.IsThumbReleased();
@@ -6598,7 +6740,7 @@ bool CHexCtrl::WriteDataChunked(HEXSPAN hs, SpanCByte spnSrc)const {
 	}, 1);
 }
 
-bool CHexCtrl::IsOperationSafe(const HEXMODIFY & hm) {
+bool CHexCtrl::IsOperationSafe(const HEXMODIFY& hm) {
 	const auto u32TypeSize = OperDataTypeToSize(hm.eDataType);
 	if (u32TypeSize == 0) {
 		return false;
@@ -6635,7 +6777,7 @@ auto CHexCtrl::OperDataTypeToSize(EHexDataType eDataType)->std::uint32_t {
 	}
 }
 
-void CHexCtrl::ModifyOperScalar(std::byte * pData, const HEXMODIFY & hm, [[maybe_unused]] SpanCByte) {
+void CHexCtrl::ModifyOperScalar(std::byte* pData, const HEXMODIFY& hm, [[maybe_unused]] SpanCByte) {
 	assert(pData != nullptr);
 	assert(IsOperationSafe(hm));
 

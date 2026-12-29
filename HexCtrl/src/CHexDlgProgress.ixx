@@ -8,6 +8,8 @@ module;
 #include <SDKDDKVer.h>
 #include "res/HexCtrlRes.h"
 #include <Windows.h>
+#include <commctrl.h>
+#include <uxtheme.h>
 #include <atomic>
 #include <cassert>
 #include <format>
@@ -21,7 +23,7 @@ namespace HEXCTRL::INTERNAL {
 	class CHexDlgProgress final {
 	public:
 		explicit CHexDlgProgress(std::wstring_view wsvOperName, std::wstring_view wsvCountName,
-			std::uint64_t ullMin, std::uint64_t ullMax);
+			std::uint64_t u64Min, std::uint64_t u64Max, const HEXTHEMECOLORS* pTheme = nullptr);
 		auto DoModal(HWND hWndParent, HINSTANCE hInstRes) -> INT_PTR;
 		[[nodiscard]] bool IsCanceled()const;
 		void OnCancel();
@@ -32,6 +34,7 @@ namespace HEXCTRL::INTERNAL {
 		auto WMClose() -> INT_PTR;
 		auto WMCommand(const MSG& msg) -> INT_PTR;
 		auto WMCtlColorStatic(const MSG& msg) -> INT_PTR;
+		auto WMDestroy() -> INT_PTR;
 		auto WMInitDialog(const MSG& msg) -> INT_PTR;
 		auto WMTimer(const MSG& msg) -> INT_PTR;
 	private:
@@ -39,25 +42,28 @@ namespace HEXCTRL::INTERNAL {
 		static constexpr UINT_PTR m_uIDTCancelCheck { 0x1 };
 		static constexpr auto m_uElapse { 100U }; //Milliseconds for the timer.
 		GDIUT::CWnd m_Wnd;
-		GDIUT::CWnd m_WndOper;          //Static Operation.
-		GDIUT::CWnd m_WndCount;         //Static Count.
-		GDIUT::CWndProgBar m_stProgBar; //Progress bar.
+		GDIUT::CWnd m_WndOper;            //Static Operation.
+		GDIUT::CWnd m_WndCount;           //Static Count.
+		GDIUT::CWndProgBar m_ProgBar;     //Progress bar.
+		GDIUT::CColorTheming m_ColorTheme;
 		std::wstring m_wstrOperName;
 		std::wstring m_wstrCountName;     //Count name (e.g. Found, Replaced, etc...).
-		std::uint64_t m_ullMin { };       //Minimum data amount. 
-		std::uint64_t m_ullPrev { };      //Previous data in bytes.
-		std::uint64_t m_ullMax { };       //Max data amount.
-		std::uint64_t m_ullThousands { }; //How many thousands in the whole data diapason.
+		std::uint64_t m_u64Min { };       //Minimum data amount. 
+		std::uint64_t m_u64Prev { };      //Previous data in bytes.
+		std::uint64_t m_u64Max { };       //Max data amount.
+		std::uint64_t m_u64Thousands { }; //How many thousands in the whole data diapason.
 		std::atomic<std::uint64_t> m_atomCurr { };  //Current data amount processed.
 		std::atomic<std::uint64_t> m_atomCount { }; //Count of found/replaced items.
 		std::atomic<bool> m_fatomCancel { false };  //"Cancel" button pressed.
+		const HEXTHEMECOLORS* m_pThemeColors { };
 	};
 }
 
 CHexDlgProgress::CHexDlgProgress(std::wstring_view wsvOperName, std::wstring_view wsvCountName,
-	std::uint64_t ullMin, std::uint64_t ullMax) : m_wstrOperName(wsvOperName), m_wstrCountName(wsvCountName),
-	m_ullMin(ullMin), m_ullPrev(ullMin), m_atomCurr(ullMin), m_ullMax(ullMax) {
-	assert(ullMin <= ullMax);
+	std::uint64_t u64Min, std::uint64_t u64Max, const HEXTHEMECOLORS* pTheme) : m_wstrOperName(wsvOperName),
+	m_wstrCountName(wsvCountName), m_u64Min(u64Min), m_u64Prev(u64Min), m_atomCurr(u64Min),
+	m_u64Max(u64Max), m_pThemeColors(pTheme) {
+	assert(u64Min <= u64Max);
 }
 
 auto CHexDlgProgress::DoModal(HWND hWndParent, HINSTANCE hInstRes)->INT_PTR {
@@ -74,10 +80,18 @@ void CHexDlgProgress::OnCancel() {
 }
 
 auto CHexDlgProgress::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		if (msg.message == WM_CTLCOLORSTATIC && reinterpret_cast<HWND>(msg.lParam) == m_WndCount) {
+			::SetTextColor(reinterpret_cast<HDC>(msg.wParam), m_ColorTheme.GetTheme()->clrDlgStatusOK);
+		}
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_CLOSE: return WMClose();
 	case WM_COMMAND: return WMCommand(msg);
 	case WM_CTLCOLORSTATIC: return WMCtlColorStatic(msg);
+	case WM_DESTROY: return WMDestroy();
 	case WM_INITDIALOG: return WMInitDialog(msg);
 	case WM_TIMER: return WMTimer(msg);
 	default:
@@ -125,6 +139,11 @@ auto CHexDlgProgress::WMCtlColorStatic(const MSG& msg)->INT_PTR {
 	return FALSE; //Default handler.
 }
 
+auto CHexDlgProgress::WMDestroy()->INT_PTR {
+	m_ColorTheme.Release();
+	return TRUE;
+}
+
 auto CHexDlgProgress::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_Wnd.Attach(msg.hwnd);
 
@@ -136,7 +155,7 @@ auto CHexDlgProgress::WMInitDialog(const MSG& msg)->INT_PTR {
 		return TRUE;
 	}
 
-	m_stProgBar.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_CALLBACK_PROGBAR));
+	m_ProgBar.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_CALLBACK_PROGBAR));
 	m_Wnd.SetWndText(m_wstrOperName.data());
 	m_WndOper.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_CALLBACK_STAT_OPER));
 	m_WndOper.SetWndText(m_wstrOperName.data());
@@ -144,12 +163,19 @@ auto CHexDlgProgress::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_WndCount.SetWndText(L"");
 	m_Wnd.SetTimer(m_uIDTCancelCheck, m_uElapse, nullptr);
 
-	m_stProgBar.SetRange(0, m_iRange1000);
-	m_stProgBar.SetPos(0);
+	m_ProgBar.SetRange(0, m_iRange1000);
+	m_ProgBar.SetPos(0);
 
 	//How many thousands in the whole diapason.
-	const auto ullDiapason = m_ullMax - m_ullMin;
-	m_ullThousands = ullDiapason >= m_iRange1000 ? ullDiapason / m_iRange1000 : 1;
+	const auto ullDiapason = m_u64Max - m_u64Min;
+	m_u64Thousands = ullDiapason >= m_iRange1000 ? ullDiapason / m_iRange1000 : 1;
+
+	if (m_pThemeColors != nullptr) {
+		m_ColorTheme.Apply(m_Wnd, m_pThemeColors);
+		::SetWindowTheme(m_ProgBar, L"", L"");
+		m_ProgBar.SendMsg(PBM_SETBKCOLOR, 0, static_cast<LPARAM>(m_pThemeColors->clrDlgCtrlBk));
+		m_ProgBar.SendMsg(PBM_SETBARCOLOR, 0, static_cast<LPARAM>(m_pThemeColors->clrDlgAccent));
+	}
 
 	return TRUE;
 }
@@ -165,19 +191,19 @@ auto CHexDlgProgress::WMTimer(const MSG& msg)->INT_PTR {
 	}
 
 	const auto u64CurrRaw = m_atomCurr.load(std::memory_order_relaxed);
-	const auto u64Curr = (u64CurrRaw > m_ullMin) ? (u64CurrRaw - m_ullMin) : 0ULL;
+	const auto u64Curr = (u64CurrRaw > m_u64Min) ? (u64CurrRaw - m_u64Min) : 0ULL;
 
 	//How many thousandth parts have already been passed.
-	const auto iPos = static_cast<int>((std::min)(u64Curr / m_ullThousands, static_cast<std::uint64_t>(m_iRange1000)));
-	m_stProgBar.SetPos(iPos);
+	const auto iPos = static_cast<int>((std::min)(u64Curr / m_u64Thousands, static_cast<std::uint64_t>(m_iRange1000)));
+	m_ProgBar.SetPos(iPos);
 
 	constexpr auto uBInKB { 1024U };          //Bytes in KB.
 	constexpr auto uBInMB { uBInKB * 1024U }; //Bytes in MB.
 	constexpr auto uBInGB { uBInMB * 1024U }; //Bytes in GB.
 	constexpr auto uTicksInSec = 1000U / m_uElapse;
-	const auto u64Delta = (u64CurrRaw > m_ullPrev) ? (u64CurrRaw - m_ullPrev) : 0ULL;
+	const auto u64Delta = (u64CurrRaw > m_u64Prev) ? (u64CurrRaw - m_u64Prev) : 0ULL;
 	const auto u64SpeedBS = u64Delta * uTicksInSec;
-	m_ullPrev = u64CurrRaw;
+	m_u64Prev = u64CurrRaw;
 
 	std::wstring wstrDisplay;
 	if (u64SpeedBS < uBInMB) { //Less than 1 MB/s.

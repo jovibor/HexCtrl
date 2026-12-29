@@ -25,6 +25,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg);
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
 		void Repeat(bool fFwd = true); //fFwd: true - forward, false - backward.
+		void SetColorTheme(const HEXTHEMECOLORS* pTheme);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void ShowWindow(int iCmdShow);
 	private:
@@ -46,6 +47,7 @@ namespace HEXCTRL::INTERNAL {
 		HINSTANCE m_hInstRes { };
 		GDIUT::CWnd m_Wnd;
 		GDIUT::CWndCombo m_WndCmbMode;
+		GDIUT::CColorTheming m_ColorTheme;
 		IHexCtrl* m_pHexCtrl { };
 		std::uint64_t m_u64Flags { }; //Data from SetDlgProperties.
 		bool m_fRepeat { false }; //Is repeat available.
@@ -62,7 +64,7 @@ enum class CHexDlgGoTo::EGoMode : std::uint8_t {
 void CHexDlgGoTo::CreateDlg()const {
 	//m_Wnd is set in the WMInitDialog().
 	if (const auto hWnd = ::CreateDialogParamW(m_hInstRes, MAKEINTRESOURCEW(IDD_HEXCTRL_GOTO),
-		m_pHexCtrl->GetWndHandle(EHexWnd::WND_MAIN), GDIUT::DlgProc<CHexDlgGoTo>, reinterpret_cast<LPARAM>(this));
+		m_pHexCtrl->GetHWND(), GDIUT::DlgProc<CHexDlgGoTo>, reinterpret_cast<LPARAM>(this));
 		hWnd == nullptr) {
 		ut::DBG_REPORT(L"CreateDialogParamW failed.");
 	}
@@ -92,6 +94,10 @@ bool CHexDlgGoTo::PreTranslateMsg(MSG* pMsg) {
 }
 
 auto CHexDlgGoTo::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_ACTIVATE: return WMActivate(msg);
 	case WM_CLOSE: return WMClose();
@@ -110,6 +116,10 @@ void CHexDlgGoTo::Repeat(bool fFwd) {
 	}
 
 	GoTo(fFwd);
+}
+
+void CHexDlgGoTo::SetColorTheme(const HEXTHEMECOLORS* pTheme) {
+	m_ColorTheme.Apply(m_Wnd, pTheme);
 }
 
 void CHexDlgGoTo::SetDlgProperties(std::uint64_t u64Flags) {
@@ -379,7 +389,8 @@ auto CHexDlgGoTo::WMCommand(const MSG& msg)->INT_PTR {
 
 auto CHexDlgGoTo::WMDestroy()->INT_PTR {
 	m_u64Flags = { };
-	m_pHexCtrl = nullptr;
+	m_ColorTheme.Release();
+	m_Wnd.Detach();
 	m_fRepeat = false;
 
 	return TRUE;
@@ -390,6 +401,10 @@ auto CHexDlgGoTo::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_Wnd.Attach(msg.hwnd);
 	m_WndCmbMode.Attach(m_Wnd.GetDlgItem(IDC_HEXCTRL_GOTO_COMBO_MODE));
 	UpdateComboMode();
+
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		SetColorTheme(pTheme);
+	}
 
 	return TRUE;
 }

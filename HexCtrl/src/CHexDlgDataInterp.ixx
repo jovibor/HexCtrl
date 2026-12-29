@@ -10,6 +10,7 @@ module;
 #include "res/HexCtrlRes.h"
 #include <Windows.h>
 #include <commctrl.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <bit>
 #include <concepts>
@@ -33,6 +34,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool HasHighlight()const;
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg);
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
+		void SetColorTheme(const HEXTHEMECOLORS* pTheme);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void ShowWindow(int iCmdShow);
 		void UpdateData(); //Public method with window visibility check.
@@ -72,7 +74,6 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool SetDataUTF16(std::wstring_view wsv)const;
 		template <ut::TSize1248 T>
 		void SetTData(T tData)const;
-		void SetHighlightSize(std::uint32_t u32Size);
 		void ShowListDataBinary(SpanCByte spn);
 		template<ut::TSize1248 T>
 		void ShowListDataNUMBER(EName eName, SpanCByte spn);
@@ -113,15 +114,17 @@ namespace HEXCTRL::INTERNAL {
 		GDIUT::CWndBtn m_WndBtnHex; //Check-box "Hex numbers".
 		GDIUT::CWndBtn m_WndBtnBE;  //Check-box "Big endian".
 		GDIUT::CDynLayout m_DynLayout;
+		GDIUT::CColorTheming m_ColorTheme;
 		LISTEX::CListEx m_ListEx;
 		std::vector<LISTDATA> m_vecData;
 		IHexCtrl* m_pHexCtrl { };
 		std::uint64_t m_u64Offset { };
 		std::uint64_t m_u64Flags { }; //Data from SetDlgProperties.
-		std::uint32_t m_dwHighlightSize { };  //Size of the data to highlight in the HexCtrl.
-		std::uint32_t m_u32DateFormat { };     //Date format.
-		wchar_t m_wchDateSepar { };   //Date separator.
-		EName m_eCurrField { };       //Currently selected field in the list.
+		std::uint32_t m_u32HighlightSize { }; //Size of the data to highlight in the HexCtrl.
+		std::uint32_t m_u32DateFormat { };    //Date format.
+		wchar_t m_wchDateSepar { }; //Date separator.
+		EName m_eCurrField { };     //Currently selected field in the list.
+		bool m_fHighlight { false };
 	};
 }
 
@@ -178,14 +181,15 @@ void CHexDlgDataInterp::ClearData() {
 		field.fAllowEdit = false;
 	}
 
-	SetHighlightSize(0);
+	m_u32HighlightSize = 0;
+	m_fHighlight = false;
 	m_ListEx.RedrawWindow();
 }
 
 void CHexDlgDataInterp::CreateDlg()const {
 	//m_Wnd is set in the WMInitDialog().
 	if (const auto hWnd = ::CreateDialogParamW(m_hInstRes, MAKEINTRESOURCEW(IDD_HEXCTRL_DATAINTERP),
-		m_pHexCtrl->GetWndHandle(EHexWnd::WND_MAIN), GDIUT::DlgProc<CHexDlgDataInterp>, reinterpret_cast<LPARAM>(this));
+		m_pHexCtrl->GetHWND(), GDIUT::DlgProc<CHexDlgDataInterp>, reinterpret_cast<LPARAM>(this));
 		hWnd == nullptr) {
 		ut::DBG_REPORT(L"CreateDialogParamW failed.");
 	}
@@ -199,7 +203,7 @@ void CHexDlgDataInterp::DestroyDlg() {
 
 void CHexDlgDataInterp::DisableHighlight() {
 	if (HasHighlight()) {
-		SetHighlightSize(0);
+		m_fHighlight = false;
 		RedrawHexCtrl();
 	}
 }
@@ -221,7 +225,7 @@ auto CHexDlgDataInterp::GetDlgItemHandle(EHexDlgItem eItem)const->HWND {
 }
 
 auto CHexDlgDataInterp::GetHighlightSize()const->std::uint32_t {
-	return m_dwHighlightSize;
+	return m_u32HighlightSize;
 }
 
 auto CHexDlgDataInterp::GetHWND()const->HWND {
@@ -234,7 +238,7 @@ void CHexDlgDataInterp::Initialize(IHexCtrl &HexCtrl, HINSTANCE hInstRes) {
 }
 
 bool CHexDlgDataInterp::HasHighlight()const {
-	return GetHighlightSize() > 0;
+	return m_fHighlight && m_u32HighlightSize > 0;
 }
 
 bool CHexDlgDataInterp::PreTranslateMsg(MSG* pMsg) {
@@ -242,6 +246,10 @@ bool CHexDlgDataInterp::PreTranslateMsg(MSG* pMsg) {
 }
 
 auto CHexDlgDataInterp::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_ACTIVATE: return WMActivate(msg);
 	case WM_COMMAND: return WMCommand(msg);
@@ -254,6 +262,15 @@ auto CHexDlgDataInterp::ProcessMsg(const MSG& msg)->INT_PTR {
 	case WM_NOTIFY: return WMNotify(msg);
 	default:
 		return 0;
+	}
+}
+
+void CHexDlgDataInterp::SetColorTheme(const HEXTHEMECOLORS* pTheme) {
+	m_ColorTheme.Apply(m_Wnd, pTheme);
+
+	if (m_ListEx.IsCreated()) {
+		m_ListEx.SetColors(GDIUT::CColorTheming::GetListExColors(pTheme));
+		::SetWindowTheme(m_ListEx, pTheme != nullptr ? pTheme->pwszThemeExplorer : nullptr, nullptr);
 	}
 }
 
@@ -342,12 +359,19 @@ auto CHexDlgDataInterp::OnListExGetColors(HWND hWnd, int iItem, int iSubItem)->s
 	}
 
 	const auto pField = GetListData(iItem);
+	const auto pTheme = m_ColorTheme.GetTheme();
 
 	if (pField->eName == EName::NAME_BINARY) {
+		if (pTheme != nullptr) {
+			return LISTEX::LISTEXCOLOR { .clrBk { pTheme->clrDIListSpecialBk }, .clrText { pTheme->clrDIListSpecialText } };
+		}
 		return LISTEX::LISTEXCOLOR { .clrBk { RGB(240, 255, 255) } };
 	}
 
 	if (!pField->fAllowEdit) {
+		if (pTheme != nullptr) {
+			return LISTEX::LISTEXCOLOR { .clrBk { pTheme->clrDIListDisabledBk }, .clrText { pTheme->clrDIListDisabledText } };
+		}
 		return LISTEX::LISTEXCOLOR { .clrBk { RGB(245, 245, 245) } };
 	}
 
@@ -674,10 +698,6 @@ bool CHexDlgDataInterp::SetDataUTF16(std::wstring_view wsv)const {
 template<ut::TSize1248 T>
 void CHexDlgDataInterp::SetTData(T tData)const {
 	ut::SetIHexTData(*m_pHexCtrl, m_u64Offset, IsBigEndian() ? ut::ByteSwap(tData) : tData);
-}
-
-void CHexDlgDataInterp::SetHighlightSize(std::uint32_t u32Size) {
-	m_dwHighlightSize = u32Size;
 }
 
 void CHexDlgDataInterp::ShowListDataBinary(SpanCByte spn) {
@@ -1143,14 +1163,15 @@ void CHexDlgDataInterp::UpdateDateTimeFormat() {
 
 void CHexDlgDataInterp::UpdateHighlightSize() {
 	if (m_pHexCtrl == nullptr || !m_pHexCtrl->IsCreated() || !m_pHexCtrl->IsDataSet()) {
-		SetHighlightSize(0);
+		m_u32HighlightSize = 0;
+		m_fHighlight = false;
 		return;
 	}
 
 	const auto u64DataSize = m_pHexCtrl->GetDataSize();
 	const auto u64Avail = m_u64Offset < u64DataSize ? (u64DataSize - m_u64Offset) : 0ULL;
 	const auto u32Size = static_cast<std::uint32_t>((std::min)(u64Avail, static_cast<std::uint64_t>(GetCurrFieldSize())));
-	SetHighlightSize(u32Size);
+	m_u32HighlightSize = u32Size;
 }
 
 void CHexDlgDataInterp::UpdateListData() {
@@ -1228,8 +1249,11 @@ auto CHexDlgDataInterp::WMCommand(const MSG& msg)->INT_PTR {
 auto CHexDlgDataInterp::WMDestroy()->INT_PTR {
 	m_vecData.clear();
 	m_u64Flags = { };
-	m_pHexCtrl = nullptr;
 	m_DynLayout.Uninitialize();
+	m_ColorTheme.Release();
+	m_Wnd.Detach();
+	m_u32HighlightSize = 0;
+	m_fHighlight = false;
 
 	return TRUE;
 }
@@ -1290,6 +1314,10 @@ auto CHexDlgDataInterp::WMInitDialog(const MSG& msg)->INT_PTR {
 
 	UpdateDateTimeFormat();
 	UpdateListData();
+
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		SetColorTheme(pTheme);
+	}
 
 	return TRUE;
 }
@@ -1388,9 +1416,10 @@ void CHexDlgDataInterp::WMNotifyListItemChanged(NMHDR* pNMHDR) {
 	const auto u64Avail = m_u64Offset < u64DataSize ? (u64DataSize - m_u64Offset) : 0ULL;
 	const auto u32SizeToGet = static_cast<std::uint32_t>((std::min)(u64Avail, static_cast<std::uint64_t>(pField->u8Size)));
 	const auto spnData = u32SizeToGet > 0 ? m_pHexCtrl->GetData({ .ullOffset { m_u64Offset }, .ullSize { u32SizeToGet } }) : SpanByte { };
-	SetHighlightSize(u32SizeToGet);
+	m_u32HighlightSize = u32SizeToGet;
 	ShowListDataBinary(spnData);
 	m_ListEx.RedrawWindow();
+	m_fHighlight = true;
 	RedrawHexCtrl();
 }
 

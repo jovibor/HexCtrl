@@ -10,6 +10,7 @@ module;
 #include "res/HexCtrlRes.h"
 #include <Windows.h>
 #include <commctrl.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <format>
 #include <string>
@@ -28,6 +29,7 @@ namespace HEXCTRL::INTERNAL {
 		void Initialize(IHexCtrl &HexCtrl, HINSTANCE hInstRes);
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg);
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
+		void SetColorTheme(const HEXTHEMECOLORS* pTheme);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void ShowWindow(int iCmdShow);
 	private:
@@ -60,6 +62,7 @@ namespace HEXCTRL::INTERNAL {
 		HINSTANCE m_hInstRes { };
 		GDIUT::CWnd m_Wnd;
 		GDIUT::CDynLayout m_DynLayout;
+		GDIUT::CColorTheming m_ColorTheme;
 		LISTEX::CListEx m_ListEx;
 		std::vector<CODEPAGE> m_vecCodePage;
 		IHexCtrl* m_pHexCtrl { };
@@ -80,7 +83,7 @@ void CHexDlgCodepage::AddCP(std::wstring_view wsv) {
 void CHexDlgCodepage::CreateDlg()const {
 	//m_Wnd is set in the WMInitDialog().
 	if (const auto hWnd = ::CreateDialogParamW(m_hInstRes, MAKEINTRESOURCEW(IDD_HEXCTRL_CODEPAGE),
-		GetHexCtrl()->GetWndHandle(EHexWnd::WND_MAIN), GDIUT::DlgProc<CHexDlgCodepage>, reinterpret_cast<LPARAM>(this));
+		GetHexCtrl()->GetHWND(), GDIUT::DlgProc<CHexDlgCodepage>, reinterpret_cast<LPARAM>(this));
 		hWnd == nullptr) {
 		ut::DBG_REPORT(L"CreateDialogParamW failed.");
 	}
@@ -106,6 +109,10 @@ bool CHexDlgCodepage::PreTranslateMsg(MSG* pMsg) {
 }
 
 auto CHexDlgCodepage::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_ACTIVATE: return WMActivate(msg);
 	case WM_CLOSE: return WMClose();
@@ -118,6 +125,15 @@ auto CHexDlgCodepage::ProcessMsg(const MSG& msg)->INT_PTR {
 	case WM_NOTIFY: return WMNotify(msg);
 	default:
 		return 0;
+	}
+}
+
+void CHexDlgCodepage::SetColorTheme(const HEXTHEMECOLORS* pTheme) {
+	m_ColorTheme.Apply(m_Wnd, pTheme);
+
+	if (m_ListEx.IsCreated()) {
+		m_ListEx.SetColors(GDIUT::CColorTheming::GetListExColors(pTheme));
+		::SetWindowTheme(m_ListEx, pTheme != nullptr ? pTheme->pwszThemeExplorer : nullptr, nullptr);
 	}
 }
 
@@ -165,9 +181,13 @@ void CHexDlgCodepage::OnCancel() {
 	WMClose();
 }
 
-auto CHexDlgCodepage::OnListExGetColors(HWND hWnd, int iItem, [[maybe_unused]] int iSubItem)-> std::optional<LISTEX::LISTEXCOLOR> {
+auto CHexDlgCodepage::OnListExGetColors(HWND hWnd, int iItem, [[maybe_unused]] int iSubItem)->std::optional<LISTEX::LISTEXCOLOR> {
 	if (iItem > 1 || hWnd != m_ListEx || static_cast<std::size_t>(iItem) >= m_vecCodePage.size()) {
 		return std::nullopt;
+	}
+
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		return LISTEX::LISTEXCOLOR { .clrBk { pTheme->clrCPListPinnedBk }, .clrText { pTheme->clrCPListPinnedText } };
 	}
 
 	return LISTEX::LISTEXCOLOR { .clrBk { RGB(245, 245, 245) }, .clrText { RGB(0, 0, 0) } };
@@ -213,8 +233,9 @@ auto CHexDlgCodepage::WMCommand(const MSG& msg)->INT_PTR {
 auto CHexDlgCodepage::WMDestroy()->INT_PTR {
 	m_vecCodePage.clear();
 	m_u64Flags = { };
-	m_pHexCtrl = nullptr;
 	m_DynLayout.Uninitialize();
+	m_ColorTheme.Release();
+	m_Wnd.Detach();
 
 	return TRUE;
 }
@@ -252,6 +273,10 @@ auto CHexDlgCodepage::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_DynLayout.Initialize(m_Wnd);
 	m_DynLayout.AddItem(IDC_HEXCTRL_CODEPAGE_LIST, GDIUT::CDynLayout::MoveNone(), GDIUT::CDynLayout::SizeHorzAndVert(100, 100));
 	m_DynLayout.Enable(true);
+
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		SetColorTheme(pTheme);
+	}
 
 	UpdateListSelection();
 

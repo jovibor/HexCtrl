@@ -24,8 +24,8 @@ namespace HEXCTRL::INTERNAL {
 		~CHexScroll();
 		CHexScroll& operator=(const CHexScroll&) = delete;
 		CHexScroll& operator=(CHexScroll&&) = delete;
-		bool Create(HWND hWndParent, HINSTANCE hInstance, bool fVert, COLORREF clrBar, COLORREF clrThumb, COLORREF clrArrow,
-			CHexScroll* pSibling = nullptr);
+		bool Create(HWND hWndParent, HINSTANCE hInstance, bool fVert, COLORREF clrBar, COLORREF clrThumb,
+			COLORREF clrArrow, COLORREF clrCorner, CHexScroll* pSibling = nullptr);
 		void DestroyWindow();
 		[[nodiscard]] auto GetScrollPos()const -> std::uint64_t;
 		[[nodiscard]] auto GetScrollLineSize()const -> std::uint64_t;
@@ -33,7 +33,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto IsThumbReleased()const -> bool;
 		[[nodiscard]] auto IsVisible()const -> bool;
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> LRESULT;
-		void SetColors(COLORREF clrBar, COLORREF clrThumb, COLORREF clrArrow);
+		void SetColors(COLORREF clrBar, COLORREF clrThumb, COLORREF clrArrow, COLORREF clrCorner);
 		auto SetScrollPos(std::uint64_t u64NewPos) -> std::uint64_t;
 		auto SetScrollPos(std::int64_t i64NewPos) -> std::uint64_t;
 		auto SetScrollPos(std::int32_t iNewPos) -> std::uint64_t;
@@ -117,6 +117,7 @@ namespace HEXCTRL::INTERNAL {
 		COLORREF m_clrBar { };        //Scroll bar color.
 		COLORREF m_clrThumb { };      //Scroll thumb color.
 		COLORREF m_clrArrow { };      //Scroll arrow color.
+		COLORREF m_clrCorner { };     //Color of the "dead" corner between two scrollbars.
 		EState m_eState { };          //Current state.
 		bool m_fCreated { false };    //Main creation flag.
 		bool m_fVisible { false };    //Is visible at the moment or not.
@@ -142,7 +143,7 @@ CHexScroll::~CHexScroll() {
 }
 
 bool CHexScroll::Create(HWND hWndParent, HINSTANCE hInstance, bool fVert,
-	COLORREF clrBar, COLORREF clrThumb, COLORREF clrArrow, CHexScroll* pSibling) {
+	COLORREF clrBar, COLORREF clrThumb, COLORREF clrArrow, COLORREF clrCorner, CHexScroll* pSibling) {
 	assert(!m_fCreated);
 	assert(::IsWindow(hWndParent) != FALSE);
 	if (m_fCreated || ::IsWindow(hWndParent) == FALSE) { return false; }
@@ -170,6 +171,8 @@ bool CHexScroll::Create(HWND hWndParent, HINSTANCE hInstance, bool fVert,
 	m_clrBar = clrBar;
 	m_clrThumb = clrThumb;
 	m_clrArrow = clrArrow;
+	m_clrCorner = clrCorner;
+
 	if (pSibling != nullptr && pSibling != this) {
 		m_pSibling = pSibling;
 		assert(pSibling->m_pSibling == nullptr);
@@ -229,15 +232,18 @@ auto CHexScroll::ProcessMsg(const MSG& msg)->LRESULT {
 	}
 }
 
-void CHexScroll::SetColors(COLORREF clrBar, COLORREF clrThumb, COLORREF clrArrow) {
+void CHexScroll::SetColors(COLORREF clrBar, COLORREF clrThumb, COLORREF clrArrow, COLORREF clrCorner) {
 	assert(m_fCreated);
 	if (!m_fCreated) { return; }
 
 	m_clrBar = clrBar;
 	m_clrThumb = clrThumb;
 	m_clrArrow = clrArrow;
+	m_clrCorner = clrCorner;
 	CreateArrows();
-	DrawScrollBar();
+	if (IsVisible()) {
+		WMNCPaint();
+	}
 }
 
 auto CHexScroll::SetScrollPos(std::uint64_t u64NewPos)->std::uint64_t {
@@ -474,7 +480,7 @@ void CHexScroll::WMNCPaint() {
 		const auto rcVert = GetScrollRect();
 		const GDIUT::CRect rcCorner(rcVert.left, rcVert.bottom, rcVert.right,
 			rcVert.bottom + static_cast<LONG>(m_pSibling->m_dwBarSizeWH));
-		dcParent.FillSolidRect(rcCorner, ::GetSysColor(COLOR_3DFACE));
+		dcParent.FillSolidRect(rcCorner, m_clrCorner);
 	}
 
 	wndParent.ReleaseDC(dcParent);

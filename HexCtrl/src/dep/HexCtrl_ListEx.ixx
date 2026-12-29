@@ -740,6 +740,14 @@ void CListExHdr::SetColors(const LISTEXCOLORS& lcs) {
 	m_clrHglInactive = lcs.clrHdrHglInact;
 	m_clrHglActive = lcs.clrHdrHglAct;
 
+	for (auto& col : m_vecColumnData) {
+		col.clr.clrText = m_clrText;
+		col.clr.clrBk = m_clrBk;
+	}
+
+	::DeleteObject(m_hPenGrid);
+	m_hPenGrid = ::CreatePen(PS_SOLID, 2, lcs.clrListGrid);
+
 	RedrawWindow();
 }
 

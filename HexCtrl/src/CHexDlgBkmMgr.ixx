@@ -10,6 +10,7 @@ module;
 #include "res/HexCtrlRes.h"
 #include <Windows.h>
 #include <commctrl.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <format>
 #include <numeric>
@@ -47,6 +48,7 @@ namespace HEXCTRL::INTERNAL {
 		void RemoveAll()override;
 		void RemoveByID(std::uint64_t u64ID)override;
 		void RemoveByOffset(std::uint64_t u64Offset);
+		void SetColorTheme(const HEXTHEMECOLORS* pTheme);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void SetVirtualBkm(IHexVirtBookmarks* pVirtBkm)override;
 		void ShowWindow(int iCmdShow);
@@ -84,6 +86,7 @@ namespace HEXCTRL::INTERNAL {
 		GDIUT::CWndBtn m_WndBtnTT;  //Check-box "Show tooltips".
 		GDIUT::CMenu m_menuList;
 		GDIUT::CDynLayout m_DynLayout;
+		GDIUT::CColorTheming m_ColorTheme;
 		std::vector<HEXBKM> m_vecBookmarks; //Bookmarks data.
 		LISTEX::CListEx m_ListEx;
 		IHexCtrl* m_pHexCtrl { };
@@ -119,7 +122,7 @@ auto CHexDlgBkmMgr::AddBkm(const HEXBKM& bkm)->std::uint64_t {
 void CHexDlgBkmMgr::CreateDlg()const {
 	//m_Wnd is set in the WMInitDialog().
 	if (const auto hWnd = ::CreateDialogParamW(m_hInstRes, MAKEINTRESOURCEW(IDD_HEXCTRL_BKMMGR),
-		m_pHexCtrl->GetWndHandle(EHexWnd::WND_MAIN), GDIUT::DlgProc<CHexDlgBkmMgr>, reinterpret_cast<LPARAM>(this));
+		m_pHexCtrl->GetHWND(), GDIUT::DlgProc<CHexDlgBkmMgr>, reinterpret_cast<LPARAM>(this));
 		hWnd == nullptr) {
 		ut::DBG_REPORT(L"CreateDialogParamW failed.");
 	}
@@ -264,6 +267,10 @@ bool CHexDlgBkmMgr::PreTranslateMsg(MSG* pMsg) {
 }
 
 auto CHexDlgBkmMgr::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_CLOSE: return WMClose();
 	case WM_COMMAND: return WMCommand(msg);
@@ -320,6 +327,15 @@ void CHexDlgBkmMgr::RemoveByOffset(std::uint64_t u64Offset) {
 	}
 
 	UpdateListCount();
+}
+
+void CHexDlgBkmMgr::SetColorTheme(const HEXTHEMECOLORS* pTheme) {
+	m_ColorTheme.Apply(m_Wnd, pTheme);
+
+	if (m_ListEx.IsCreated()) {
+		m_ListEx.SetColors(GDIUT::CColorTheming::GetListExColors(pTheme));
+		::SetWindowTheme(m_ListEx, pTheme != nullptr ? pTheme->pwszThemeExplorer : nullptr, nullptr);
+	}
 }
 
 void CHexDlgBkmMgr::SetDlgProperties(std::uint64_t u64Flags) {
@@ -497,6 +513,7 @@ auto CHexDlgBkmMgr::WMDestroy()->INT_PTR {
 	m_vecBookmarks.clear();
 	m_menuList.DestroyMenu();
 	m_DynLayout.Uninitialize();
+	m_ColorTheme.Release();
 	m_Wnd.Detach();
 	m_u64NextBkmID = 1;
 	m_u64IndexCurr = 0;
@@ -550,6 +567,10 @@ auto CHexDlgBkmMgr::WMInitDialog(const MSG& msg)->INT_PTR {
 	m_DynLayout.AddItem(IDC_HEXCTRL_BKMMGR_CHK_HEX, GDIUT::CDynLayout::MoveVert(100), GDIUT::CDynLayout::SizeNone());
 	m_DynLayout.AddItem(IDC_HEXCTRL_BKMMGR_CHK_TT, GDIUT::CDynLayout::MoveVert(100), GDIUT::CDynLayout::SizeNone());
 	m_DynLayout.Enable(true);
+
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		SetColorTheme(pTheme);
+	}
 
 	UpdateListCount();
 

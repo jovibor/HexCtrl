@@ -8,6 +8,7 @@ module;
 #include <SDKDDKVer.h>
 #include "Resource.h"
 #include <afxcontrolbars.h>
+#include <vssym32.h>
 #include "../../HexCtrl/HexCtrl.h"
 #include <filesystem>
 #include <memory>
@@ -18,7 +19,7 @@ export module CMFCDialogDlg;
 
 import HexCtrl_StrToNum;
 import GDIUtility;
-
+#pragma comment(lib, "Dwmapi")
 namespace stn = HEXCTRL::stn;
 
 #ifdef _DEBUG
@@ -113,7 +114,7 @@ private:
 	void FileOpen(std::wstring_view wsvPath, bool fResolveLnk = true);
 	void FileClose();
 	[[nodiscard]] bool IsAutoFitCapacity()const;
-	[[nodiscard]] bool IsDarkMode()const;
+	[[nodiscard]] bool IsDarkTheme()const;
 	[[nodiscard]] bool IsHglModified()const;
 	[[nodiscard]] bool IsResolveLNK()const;
 	[[nodiscard]] bool IsRW()const;
@@ -124,15 +125,19 @@ private:
 	afx_msg void OnBnSetRndData();
 	afx_msg void OnChkRW();
 	afx_msg void OnChkAutoFitCapacity();
-	afx_msg void OnChkDarkMode();
+	afx_msg void OnChkDarkTheme();
 	afx_msg void OnChkHglModified();
+	afx_msg HBRUSH OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor);
 	afx_msg void OnClose();
 	auto OnDPIChanged(WPARAM wParam, LPARAM lParam) -> LRESULT;
 	afx_msg void OnDropFiles(HDROP hDropInfo);
 	auto OnGetDPIScaledSize(WPARAM wParam, LPARAM lParam) -> LRESULT;
 	BOOL OnInitDialog()override;
+	BOOL OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult)override;
+	afx_msg void OnNotifyCustomDraw(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnNotifyHexAutoFitCapacity(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnNotifyHexContextMenu(NMHDR* pNMHDR, LRESULT* pResult);
+	afx_msg void OnNotifyHexDarkTheme(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnNotifyHexHglModified(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void OnNotifyHexTemplLimit(NMHDR* pNMHDR, LRESULT* pResult);
 	[[nodiscard]] bool IsFileOpen()const;
@@ -170,6 +175,8 @@ private:
 	CButton m_chkHglModified; //Highlight modified.
 	CEdit m_editDataSize;
 	CToolTipCtrl m_ttRW;
+	CBrush m_brDarkBk { RGB(30, 30, 30) };
+	CBrush m_brDarkEdit { RGB(45, 45, 48) };
 	std::vector<HEXMENUICON> m_vecHexIcons; //Icons for the HexCtrl's menu.
 	bool m_fFileOpen { false };
 };
@@ -180,6 +187,7 @@ constexpr const auto WstrTextRW { L"Random data: RW" };
 BEGIN_MESSAGE_MAP(CMFCDialogDlg, CDialogEx)
 	ON_MESSAGE(WM_DPICHANGED, &CMFCDialogDlg::OnDPIChanged)
 	ON_MESSAGE(WM_GETDPISCALEDSIZE, &CMFCDialogDlg::OnGetDPIScaledSize)
+	ON_WM_CTLCOLOR()
 	ON_WM_CLOSE()
 	ON_BN_CLICKED(IDC_SETDATARND, &CMFCDialogDlg::OnBnSetRndData)
 	ON_BN_CLICKED(IDC_CLEARDATA, &CMFCDialogDlg::OnBnClearData)
@@ -188,10 +196,11 @@ BEGIN_MESSAGE_MAP(CMFCDialogDlg, CDialogEx)
 	ON_BN_CLICKED(IDC_HEXPOPUP, &CMFCDialogDlg::OnBnPopup)
 	ON_BN_CLICKED(IDC_CHK_RW, &CMFCDialogDlg::OnChkRW)
 	ON_BN_CLICKED(IDC_CHK_AUTOFITCAPACITY, &CMFCDialogDlg::OnChkAutoFitCapacity)
-	ON_BN_CLICKED(IDC_CHK_DARKTHEME, &CMFCDialogDlg::OnChkDarkMode)
+	ON_BN_CLICKED(IDC_CHK_DARKTHEME, &CMFCDialogDlg::OnChkDarkTheme)
 	ON_BN_CLICKED(IDC_CHK_HIGHLIGHTMODIFIED, &CMFCDialogDlg::OnChkHglModified)
 	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_AUTOFITCAPACITY, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexAutoFitCapacity)
 	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_CONTEXTMENU, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexContextMenu)
+	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_SETCOLORTHEME, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexDarkTheme)
 	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_HGLMODIFIED, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexHglModified)
 	ON_NOTIFY(HEXCTRL::HEXCTRL_MSG_TEMPLATELIMIT, IDC_MY_HEX, &CMFCDialogDlg::OnNotifyHexTemplLimit)
 	ON_WM_DROPFILES()
@@ -222,7 +231,7 @@ void CMFCDialogDlg::CreateHexPopup() {
 
 	SetIconsForHexCtrl(*m_pHexPopup);
 
-	const auto hWndHex = m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN);
+	const auto hWndHex = m_pHexPopup->GetHWND();
 	const auto iWidthActual = m_pHexPopup->GetActualWidth() + ::GetSystemMetrics(SM_CXVSCROLL);
 	CRect rcHex(0, 0, iWidthActual, iWidthActual); //Square window.
 	::AdjustWindowRectEx(rcHex, dwStyle, FALSE, dwExStyle);
@@ -230,7 +239,7 @@ void CMFCDialogDlg::CreateHexPopup() {
 	const auto iHeight = rcHex.Height() - rcHex.Height() / 3;
 	const auto iPosX = (::GetSystemMetrics(SM_CXSCREEN) / 2 - iWidth / 2) + 300; //+300 to the right from center.
 	const auto iPosY = ::GetSystemMetrics(SM_CYSCREEN) / 2 - iHeight / 2;
-	::SetWindowPos(m_pHexPopup->GetHWND(), m_hWnd, iPosX, iPosY, iWidth, iHeight, SWP_NOACTIVATE);
+	::SetWindowPos(hWndHex, m_hWnd, iPosX, iPosY, iWidth, iHeight, SWP_NOACTIVATE);
 
 	const auto hIconSmall = static_cast<HICON>(::LoadImageW(AfxGetInstanceHandle(),
 		MAKEINTRESOURCEW(IDR_MAINFRAME), IMAGE_ICON, 0, 0, 0));
@@ -318,7 +327,7 @@ void CMFCDialogDlg::FileOpen(std::wstring_view wsvPath, bool fResolveLnk) {
 
 	if (m_pHexPopup->IsCreated()) {
 		m_pHexPopup->SetData(m_hds);
-		::SetWindowTextW(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), wstrPath.data());
+		::SetWindowTextW(m_pHexPopup->GetHWND(), wstrPath.data());
 	}
 
 	m_pData.reset();
@@ -352,7 +361,7 @@ bool CMFCDialogDlg::IsAutoFitCapacity() const {
 	return m_chkAutoFitCapacity.GetCheck() == BST_CHECKED;
 }
 
-bool CMFCDialogDlg::IsDarkMode()const {
+bool CMFCDialogDlg::IsDarkTheme()const {
 	return m_chkDarkTheme.GetCheck() == BST_CHECKED;
 }
 
@@ -373,7 +382,7 @@ void CMFCDialogDlg::OnBnClearData() {
 	m_pHexDlg->ClearData();
 	if (m_pHexPopup->IsCreated()) {
 		m_pHexPopup->ClearData();
-		::SetWindowTextW(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), L"");
+		::SetWindowTextW(m_pHexPopup->GetHWND(), L"");
 	}
 
 	m_HexVirtHandler.ClearData();
@@ -418,7 +427,7 @@ void CMFCDialogDlg::OnBnSetRndData() {
 
 	if (m_pHexPopup->IsCreated()) {
 		m_pHexPopup->SetData(m_hds);
-		::SetWindowTextW(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), IsRW() ? WstrTextRW : WstrTextRO);
+		::SetWindowTextW(m_pHexPopup->GetHWND(), IsRW() ? WstrTextRW : WstrTextRO);
 	}
 }
 
@@ -487,7 +496,7 @@ void CMFCDialogDlg::OnBnVirtualResize() {
 	if (m_pHexPopup->IsCreated()) {
 		m_pHexPopup->SetData(m_hds);
 		m_pHexPopup->SetInsertMode(true);
-		::SetWindowTextW(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), L"Virtual Resizable Data (Insert Mode)");
+		::SetWindowTextW(m_pHexPopup->GetHWND(), L"Virtual Resizable Data (Insert Mode)");
 	}
 }
 
@@ -495,10 +504,10 @@ void CMFCDialogDlg::OnBnPopup() {
 	if (!m_pHexPopup->IsCreated()) {
 		CreateHexPopup();
 		LoadTemplates(&*m_pHexPopup);
-		::ShowWindow(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), SW_SHOWNORMAL);
+		::ShowWindow(m_pHexPopup->GetHWND(), SW_SHOWNORMAL);
 	}
 	else {
-		const auto hWnd = m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN);
+		const auto hWnd = m_pHexPopup->GetHWND();
 		::ShowWindow(hWnd, ::IsWindowVisible(hWnd) ? SW_HIDE : SW_SHOWNORMAL);
 	}
 }
@@ -513,7 +522,7 @@ void CMFCDialogDlg::OnChkRW() {
 		if (m_pHexPopup->IsCreated() && m_pHexPopup->IsDataSet()) {
 			m_pHexPopup->SetMutable(IsRW());
 			if (!IsFileOpen()) {
-				::SetWindowTextW(m_pHexPopup->GetWndHandle(EHexWnd::WND_MAIN), IsRW() ? WstrTextRW : WstrTextRO);
+				::SetWindowTextW(m_pHexPopup->GetHWND(), IsRW() ? WstrTextRW : WstrTextRO);
 			}
 		}
 	}
@@ -527,46 +536,60 @@ void CMFCDialogDlg::OnChkAutoFitCapacity() {
 	}
 }
 
-void CMFCDialogDlg::OnChkDarkMode() {
-	const HEXCTRL::HEXCOLORS clrDefault;
-	const HEXCOLORS clrDark {
-		.clrFontCaption { RGB(150, 150, 150) },    //Caption font color.
-		.clrFontHex { RGB(212, 212, 212) },        //Hex-chunks font color.
-		.clrFontText { RGB(204, 204, 204) },       //Text font color.
-		.clrFontOffset { RGB(110, 180, 230) },     //Offset font color.
-		.clrFontSel { RGB(255, 255, 255) },        //Selected hex/text font color.
-		.clrFontBkm { RGB(255, 255, 255) },        //Bookmarks font color.
-		.clrFontDataInterp { RGB(255, 255, 255) }, //Data Interpreter text/hex font color.
-		.clrFontInfoParam { RGB(160, 160, 160) },  //Font color of the Info bar parameters.
-		.clrFontInfoData { RGB(230, 230, 230) },   //Font color of the Info bar data.
-		.clrFontCaret { RGB(30, 30, 30) },         //Caret font color.
-		.clrFontModified { RGB(255, 110, 110) },   //Modified bytes font color.
-		.clrBk { RGB(30, 30, 30) },                //Whole client area background color.
-		.clrBkHex { RGB(30, 30, 30) },             //Hex area background color.
-		.clrBkText { RGB(37, 37, 38) },            //Text area background color.
-		.clrBkOffset { RGB(37, 37, 38) },          //Offset area background color.
-		.clrBkSel { RGB(38, 79, 120) },            //Background color of the selected Hex/Text.
-		.clrBkBkm { RGB(130, 50, 50) },            //Bookmarks background color.
-		.clrBkDataInterp { RGB(92, 62, 130) },     //Data Interpreter Bk color.
-		.clrBkInfoBar { RGB(37, 37, 38) },         //Background color of the bottom Info bar.
-		.clrBkCaret { RGB(220, 220, 220) },        //Caret background color.
-		.clrBkCaretSel { RGB(240, 190, 80) },      //Caret background color in selection.
-		.clrBkModified { RGB(55, 42, 42) },        //Modified bytes background color.
-		.clrLinesMain { RGB(65, 65, 68) },         //Main window and pages lines color.
-		.clrLinesTempl { RGB(180, 130, 70) },      //Templates data confining lines color.
-		.clrScrollBar { RGB(37, 37, 38) },         //Scrollbar color.
-		.clrScrollThumb { RGB(90, 90, 95) },       //Scrollbar thumb color.
-		.clrScrollArrow { RGB(180, 180, 185) }     //Scrollbar arrow color.
-	};
+void CMFCDialogDlg::OnChkDarkTheme() {
+	constexpr auto clrBk = RGB(30, 30, 30);
+	constexpr auto clrFontHex = RGB(212, 212, 212);
+	constexpr auto clrLinesMain = RGB(65, 65, 68);
+	const auto fDark = IsDarkTheme();
 
-	m_pHexDlg->SetColors(IsDarkMode() ? clrDark : clrDefault);
+	m_pHexDlg->SetDarkTheme(fDark);
 	if (m_pHexPopup->IsCreated()) {
-		m_pHexPopup->SetColors(IsDarkMode() ? clrDark : clrDefault);
+		m_pHexPopup->SetDarkTheme(fDark);
 	}
+
+	//Title bar & border colors (Windows 11+).
+	const COLORREF clrCaption = fDark ? clrBk : DWMWA_COLOR_DEFAULT;
+	const COLORREF clrText = fDark ? clrFontHex : DWMWA_COLOR_DEFAULT;
+	const COLORREF clrBorder = fDark ? clrLinesMain : DWMWA_COLOR_DEFAULT;
+	::DwmSetWindowAttribute(m_hWnd, DWMWA_CAPTION_COLOR, &clrCaption, sizeof(clrCaption));
+	::DwmSetWindowAttribute(m_hWnd, DWMWA_TEXT_COLOR, &clrText, sizeof(clrText));
+	::DwmSetWindowAttribute(m_hWnd, DWMWA_BORDER_COLOR, &clrBorder, sizeof(clrBorder));
+	SetBackgroundColor(fDark ? clrBk : ::GetSysColor(COLOR_3DFACE), FALSE);
+	::EnumChildWindows(m_hWnd, [](HWND hChild, LPARAM lParam) -> BOOL {
+		wchar_t wszClass[32];
+		::GetClassNameW(hChild, wszClass, static_cast<int>(std::size(wszClass)));
+		if (::lstrcmpiW(wszClass, L"Button") == 0) {
+			const auto lStyle = ::GetWindowLongW(hChild, GWL_STYLE) & BS_TYPEMASK;
+			if (lStyle == BS_CHECKBOX || lStyle == BS_AUTOCHECKBOX || lStyle == BS_RADIOBUTTON || lStyle == BS_AUTORADIOBUTTON) {
+				const bool fDarkMode = lParam != 0;
+				::SetWindowTheme(hChild, fDarkMode ? L"DarkMode_Explorer" : nullptr, nullptr);
+			}
+		}
+		return TRUE; }, static_cast<LPARAM>(fDark));
+	RedrawWindow(nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 
 void CMFCDialogDlg::OnChkHglModified() {
 	m_pHexDlg->SetHighlightModified(IsHglModified());
+}
+
+auto CMFCDialogDlg::OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor)->HBRUSH {
+	if (!IsDarkTheme()) {
+		return CDialogEx::OnCtlColor(pDC, pWnd, nCtlColor);
+	}
+
+	switch (nCtlColor) {
+	case CTLCOLOR_STATIC:
+		pDC->SetTextColor(RGB(212, 212, 212));
+		pDC->SetBkColor(RGB(30, 30, 30));
+		return static_cast<HBRUSH>(m_brDarkBk.GetSafeHandle());
+	case CTLCOLOR_EDIT:
+		pDC->SetTextColor(RGB(220, 220, 220));
+		pDC->SetBkColor(RGB(45, 45, 48));
+		return static_cast<HBRUSH>(m_brDarkEdit.GetSafeHandle());
+	default:
+		return CDialogEx::OnCtlColor(pDC, pWnd, nCtlColor);
+	}
 }
 
 void CMFCDialogDlg::OnClose() {
@@ -656,9 +679,100 @@ BOOL CMFCDialogDlg::OnInitDialog() {
 	GetDynamicLayout()->SetMinSize({ 0, 0 });
 	CreateIconsForHexCtrl();
 	SetIconsForHexCtrl(*m_pHexDlg);
-	::SetFocus(GetDlgItem(IDC_SETDATARND)->m_hWnd);
 
-	return FALSE;
+	return TRUE;
+}
+
+BOOL CMFCDialogDlg::OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult) {
+	const auto pNMHDR = reinterpret_cast<NMHDR*>(lParam);
+	if (pNMHDR->code == NM_CUSTOMDRAW) {
+		OnNotifyCustomDraw(pNMHDR, pResult);
+		if (*pResult != CDRF_DODEFAULT) {
+			return TRUE;
+		}
+	}
+
+	return CDialogEx::OnNotify(wParam, lParam, pResult);
+}
+
+void CMFCDialogDlg::OnNotifyCustomDraw(NMHDR* pNMHDR, LRESULT* pResult) {
+	*pResult = CDRF_DODEFAULT;
+	if (!IsDarkTheme()) {
+		return;
+	}
+
+	const auto pNMCD = reinterpret_cast<NMCUSTOMDRAW*>(pNMHDR);
+	if (pNMCD->dwDrawStage != CDDS_PREPAINT) {
+		return;
+	}
+
+	const auto hWndCtrl = pNMHDR->hwndFrom;
+	wchar_t wszClass[32];
+	::GetClassNameW(hWndCtrl, wszClass, static_cast<int>(std::size(wszClass)));
+	if (::lstrcmpiW(wszClass, L"Button") != 0) {
+		return;
+	}
+
+	const auto lStyle = ::GetWindowLongW(hWndCtrl, GWL_STYLE) & BS_TYPEMASK;
+	const bool fDisabled = (pNMCD->uItemState & CDIS_DISABLED) != 0;
+	const bool fHot = (pNMCD->uItemState & CDIS_HOT) != 0;
+	const bool fSelected = (pNMCD->uItemState & CDIS_SELECTED) != 0;
+	const bool fFocus = (pNMCD->uItemState & CDIS_FOCUS) != 0;
+
+	wchar_t wszText[256];
+	::GetWindowTextW(hWndCtrl, wszText, static_cast<int>(std::size(wszText)));
+
+	CDC* pDC = CDC::FromHandle(pNMCD->hdc);
+	const auto hFont = reinterpret_cast<HFONT>(::SendMessageW(hWndCtrl, WM_GETFONT, 0, 0));
+	const auto hOldFont = pDC->SelectObject(hFont);
+	pDC->SetBkMode(TRANSPARENT);
+	pDC->SetTextColor(fDisabled ? RGB(110, 110, 110) : RGB(212, 212, 212));
+
+	if (lStyle == BS_PUSHBUTTON || lStyle == BS_DEFPUSHBUTTON) {
+		const COLORREF clrBk = fSelected ? RGB(35, 35, 38) : (fHot ? RGB(62, 62, 66) : RGB(45, 45, 48));
+		const COLORREF clrBorder = (fFocus || lStyle == BS_DEFPUSHBUTTON) ? RGB(110, 180, 230) : RGB(75, 75, 80);
+
+		//Fill full control rect with dialog background first so outer corners outside RoundRect stay clean.
+		CRect rcBtn(pNMCD->rc);
+		pDC->FillSolidRect(&rcBtn, RGB(30, 30, 30));
+		rcBtn.DeflateRect(1, 1);
+
+		//Odd 7px ellipse diameter aligns symmetrically around GDI pixel centers to minimize corner aliasing.
+		const auto iCorner = static_cast<int>(std::lround(7 * GDIUT::GetDPIScaleForHWND(hWndCtrl)));
+		CBrush brBk(clrBk);
+		CPen penBorder(PS_SOLID, 1, clrBorder);
+		const auto pOldBrush = pDC->SelectObject(&brBk);
+		const auto pOldPen = pDC->SelectObject(&penBorder);
+		pDC->RoundRect(&rcBtn, CPoint(iCorner, iCorner));
+		pDC->SelectObject(pOldPen);
+		pDC->SelectObject(pOldBrush);
+
+		pDC->DrawTextW(wszText, &rcBtn, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		pDC->SelectObject(hOldFont);
+		*pResult = CDRF_SKIPDEFAULT;
+	}
+	else if (lStyle == BS_CHECKBOX || lStyle == BS_AUTOCHECKBOX || lStyle == BS_RADIOBUTTON || lStyle == BS_AUTORADIOBUTTON) {
+		//Preserve the native themed glyph on the left; match comctl32's exact text offset
+		//(glyph width + SM_CXEDGE) so label placement stays consistent across DPI scales.
+		const auto uDpi = ::GetDpiForWindow(hWndCtrl);
+		const auto flDPIScale = static_cast<float>(uDpi) / USER_DEFAULT_SCREEN_DPI;
+		SIZE sizeGlyph { std::lround(13 * flDPIScale), std::lround(13 * flDPIScale) };
+
+		if (const auto hTheme = ::OpenThemeData(hWndCtrl, L"Button"); hTheme != nullptr) {
+			const int iPartId = (lStyle == BS_RADIOBUTTON || lStyle == BS_AUTORADIOBUTTON) ? BP_RADIOBUTTON : BP_CHECKBOX;
+			::GetThemePartSize(hTheme, pNMCD->hdc, iPartId, CBS_UNCHECKEDNORMAL, nullptr, TS_DRAW, &sizeGlyph);
+			::CloseThemeData(hTheme);
+		}
+
+		const int iGap = ::GetSystemMetricsForDpi(SM_CXEDGE, uDpi);
+		CRect rcText(pNMCD->rc);
+		rcText.left += sizeGlyph.cx + iGap;
+
+		pDC->FillSolidRect(&rcText, RGB(30, 30, 30));
+		pDC->DrawTextW(wszText, &rcText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+		pDC->SelectObject(hOldFont);
+		*pResult = CDRF_SKIPDEFAULT;
+	}
 }
 
 void CMFCDialogDlg::OnNotifyHexAutoFitCapacity(NMHDR* /*pNMHDR*/, LRESULT* /*pResult*/) {
@@ -670,6 +784,13 @@ void CMFCDialogDlg::OnNotifyHexAutoFitCapacity(NMHDR* /*pNMHDR*/, LRESULT* /*pRe
 void CMFCDialogDlg::OnNotifyHexContextMenu([[maybe_unused]] NMHDR* pNMHDR, LRESULT* /*pResult*/) {
 	//const auto pHMI = reinterpret_cast<PHEXMENUINFO>(pNMHDR);
 	//pHMI->fShow = false; //Ability to disable HexCtrl's context menu.
+}
+
+void CMFCDialogDlg::OnNotifyHexDarkTheme(NMHDR* /*pNMHDR*/, LRESULT* /*pResult*/) {
+	if (const auto fCheck = m_pHexDlg->IsDarkTheme(); fCheck != IsDarkTheme()) {
+		m_chkDarkTheme.SetCheck(fCheck ? BST_CHECKED : BST_UNCHECKED);
+		OnChkDarkTheme();
+	}
 }
 
 void CMFCDialogDlg::OnNotifyHexHglModified(NMHDR* /*pNMHDR*/, LRESULT* /*pResult*/) {

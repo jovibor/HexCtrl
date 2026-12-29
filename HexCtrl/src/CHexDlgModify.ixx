@@ -27,6 +27,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetHWND()const -> HWND;
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg);
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
+		void SetColorTheme(const HEXTHEMECOLORS* pTheme);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void ShowWindow(int iCmdShow);
 		auto WMActivate(const MSG& msg) -> INT_PTR;
@@ -58,6 +59,7 @@ namespace HEXCTRL::INTERNAL {
 		GDIUT::CWndBtn m_WndBtnOk;
 		GDIUT::CWndCombo m_WndCmbOper;    //"Operation" combo-box.
 		GDIUT::CWndCombo m_WndCmbType;    //"Data size" combo-box.
+		GDIUT::CColorTheming m_ColorTheme;
 		std::vector<std::byte> m_vecOperData; //Operand data vector.
 		IHexCtrl* m_pHexCtrl { };
 		std::uint64_t m_u64Flags { };
@@ -96,6 +98,13 @@ bool CHexDlgOpers::PreTranslateMsg(MSG* pMsg) {
 }
 
 auto CHexDlgOpers::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		if (msg.message == WM_CTLCOLORSTATIC && reinterpret_cast<HWND>(msg.lParam) == m_WndStatDescr) {
+			::SetTextColor(reinterpret_cast<HDC>(msg.wParam), m_ColorTheme.GetTheme()->clrDlgAccent);
+		}
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_COMMAND: return WMCommand(msg);
 	case WM_CTLCOLORSTATIC: return WMCtlColorStatic(msg);
@@ -104,6 +113,10 @@ auto CHexDlgOpers::ProcessMsg(const MSG& msg)->INT_PTR {
 	default:
 		return 0;
 	}
+}
+
+void CHexDlgOpers::SetColorTheme(const HEXTHEMECOLORS* pTheme) {
+	m_ColorTheme.Apply(m_Wnd, pTheme);
 }
 
 void CHexDlgOpers::SetDlgProperties(std::uint64_t u64Flags) {
@@ -475,8 +488,9 @@ auto CHexDlgOpers::WMCtlColorStatic(const MSG& msg)->INT_PTR {
 
 auto CHexDlgOpers::WMDestroy()->INT_PTR {
 	m_u64Flags = { };
-	m_pHexCtrl = nullptr;
 	m_vecOperData.clear();
+	m_ColorTheme.Release();
+	m_Wnd.Detach();
 
 	return TRUE;
 }
@@ -551,6 +565,10 @@ auto CHexDlgOpers::WMInitDialog(const MSG& msg)->INT_PTR {
 	OnComboOperSelChange();
 	UpdateRadioButtons();
 
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		SetColorTheme(pTheme);
+	}
+
 	return TRUE;
 }
 
@@ -563,6 +581,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto GetHWND()const -> HWND;
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg);
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
+		void SetColorTheme(const HEXTHEMECOLORS* pTheme);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void ShowWindow(int iCmdShow);
 		auto WMActivate(const MSG& msg) -> INT_PTR;
@@ -586,6 +605,7 @@ namespace HEXCTRL::INTERNAL {
 		GDIUT::CWndBtn m_WndBtnOk;
 		GDIUT::CWndCombo m_WndCmbType; //"Fill type" combo-box.
 		GDIUT::CWndCombo m_WndCmbData; //"Data" combo-box.
+		GDIUT::CColorTheming m_ColorTheme;
 		std::vector<std::byte> m_vecFillData; //Fill data vector.
 		IHexCtrl* m_pHexCtrl { };
 		std::uint64_t m_u64Flags { };
@@ -630,6 +650,10 @@ bool CHexDlgFillData::PreTranslateMsg(MSG* pMsg) {
 }
 
 auto CHexDlgFillData::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_COMMAND: return WMCommand(msg);
 	case WM_DESTROY: return WMDestroy();
@@ -637,6 +661,10 @@ auto CHexDlgFillData::ProcessMsg(const MSG& msg)->INT_PTR {
 	default:
 		return 0;
 	}
+}
+
+void CHexDlgFillData::SetColorTheme(const HEXTHEMECOLORS* pTheme) {
+	m_ColorTheme.Apply(m_Wnd, pTheme);
 }
 
 void CHexDlgFillData::SetDlgProperties(std::uint64_t u64Flags) {
@@ -816,8 +844,9 @@ auto CHexDlgFillData::WMCommand(const MSG& msg)->INT_PTR {
 
 auto CHexDlgFillData::WMDestroy()->INT_PTR {
 	m_u64Flags = { };
-	m_pHexCtrl = nullptr;
 	m_vecFillData.clear();
+	m_ColorTheme.Release();
+	m_Wnd.Detach();
 
 	return TRUE;
 }
@@ -845,6 +874,10 @@ auto CHexDlgFillData::WMInitDialog(const MSG& msg)->INT_PTR {
 	UpdateControlsState();
 	UpdateRadioButtons();
 
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		SetColorTheme(pTheme);
+	}
+
 	return TRUE;
 }
 
@@ -859,6 +892,7 @@ namespace HEXCTRL::INTERNAL {
 		void Initialize(IHexCtrl &HexCtrl, HINSTANCE hInstRes);
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg);
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
+		void SetColorTheme(const HEXTHEMECOLORS* pTheme);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void ShowWindow(int iCmdShow, int iTab = -1);
 	private:
@@ -874,6 +908,7 @@ namespace HEXCTRL::INTERNAL {
 		HINSTANCE m_hInstRes { };
 		GDIUT::CWnd m_Wnd;
 		GDIUT::CWndTab m_WndTab;
+		GDIUT::CColorTheming m_ColorTheme;
 		CHexDlgOpers m_dlgOpers; //"Operations" tab dialog.
 		CHexDlgFillData m_dlgFillData; //"Fill with" tab dialog.
 		IHexCtrl* m_pHexCtrl { };
@@ -887,7 +922,7 @@ namespace HEXCTRL::INTERNAL {
 void CHexDlgModify::CreateDlg()const {
 	//m_Wnd is set in the WMInitDialog().
 	if (const auto hWnd = ::CreateDialogParamW(m_hInstRes, MAKEINTRESOURCEW(IDD_HEXCTRL_MODIFY),
-		m_pHexCtrl->GetWndHandle(EHexWnd::WND_MAIN), GDIUT::DlgProc<CHexDlgModify>, reinterpret_cast<LPARAM>(this));
+		m_pHexCtrl->GetHWND(), GDIUT::DlgProc<CHexDlgModify>, reinterpret_cast<LPARAM>(this));
 		hWnd == nullptr) {
 		ut::DBG_REPORT(L"CreateDialogParamW failed.");
 	}
@@ -927,6 +962,10 @@ bool CHexDlgModify::PreTranslateMsg(MSG* pMsg) {
 }
 
 auto CHexDlgModify::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_ACTIVATE: return WMActivate(msg);
 	case WM_CLOSE: return WMClose();
@@ -937,6 +976,12 @@ auto CHexDlgModify::ProcessMsg(const MSG& msg)->INT_PTR {
 	default:
 		return 0;
 	}
+}
+
+void CHexDlgModify::SetColorTheme(const HEXTHEMECOLORS* pTheme) {
+	m_ColorTheme.Apply(m_Wnd, pTheme);
+	m_dlgOpers.SetColorTheme(pTheme);
+	m_dlgFillData.SetColorTheme(pTheme);
 }
 
 void CHexDlgModify::SetDlgProperties(std::uint64_t u64Flags) {
@@ -996,7 +1041,8 @@ auto CHexDlgModify::WMClose()->INT_PTR {
 
 auto CHexDlgModify::WMDestroy()->INT_PTR {
 	m_u64Flags = { };
-	m_pHexCtrl = nullptr;
+	m_ColorTheme.Release();
+	m_Wnd.Detach();
 
 	return TRUE;
 }
@@ -1017,6 +1063,10 @@ auto CHexDlgModify::WMInitDialog(const MSG& msg)->INT_PTR {
 	::SetWindowPos(m_dlgFillData.GetHWND(), nullptr, rcTab.left, rcTab.bottom + 1, 0, 0,
 		SWP_NOSIZE | SWP_NOZORDER | SWP_HIDEWINDOW);
 	m_dlgFillData.WMActivate({ .wParam { WA_ACTIVE } }); //To properly activate "All-Selection" radios on the first launch.
+
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		SetColorTheme(pTheme);
+	}
 
 	return TRUE;
 }

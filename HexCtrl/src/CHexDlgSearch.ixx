@@ -11,6 +11,7 @@ module;
 #include <Windows.h>
 #include <commctrl.h>
 #include <intrin.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <bit>
 #include <cassert>
@@ -41,6 +42,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] bool PreTranslateMsg(MSG* pMsg);
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
 		void SearchNextPrev(bool fForward);
+		void SetColorTheme(const HEXTHEMECOLORS* pTheme);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void ShowWindow(int iCmdShow);
 	private:
@@ -233,6 +235,7 @@ namespace HEXCTRL::INTERNAL {
 		GDIUT::CWndEdit m_WndEditLimit;    //Edit box "Limit search hits".
 		GDIUT::CWndEdit m_WndEditWC;       //Edit box "Wildcard".
 		GDIUT::CMenu m_MenuList;           //Menu for the list control.
+		GDIUT::CColorTheming m_ColorTheme;
 		LISTEX::CListEx m_ListEx;
 		VecSearchResult m_vecSearchRes; //Search results.
 		//When it's in range search (e.g. -1:15) it's a data range start. In this case the size of the m_vecSearchDataFrom
@@ -321,7 +324,7 @@ void CHexDlgSearch::ClearData() {
 void CHexDlgSearch::CreateDlg()const {
 	//m_Wnd is set in the WMInitDialog().
 	if (const auto hWnd = ::CreateDialogParamW(m_hInstRes, MAKEINTRESOURCEW(IDD_HEXCTRL_SEARCH),
-		m_pHexCtrl->GetWndHandle(EHexWnd::WND_MAIN), GDIUT::DlgProc<CHexDlgSearch>, reinterpret_cast<LPARAM>(this));
+		m_pHexCtrl->GetHWND(), GDIUT::DlgProc<CHexDlgSearch>, reinterpret_cast<LPARAM>(this));
 		hWnd == nullptr) {
 		ut::DBG_REPORT(L"CreateDialogParamW failed.");
 	}
@@ -379,6 +382,14 @@ bool CHexDlgSearch::PreTranslateMsg(MSG* pMsg) {
 }
 
 auto CHexDlgSearch::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		if (msg.message == WM_CTLCOLORSTATIC && reinterpret_cast<HWND>(msg.lParam) == m_WndStatResult) {
+			const auto pTheme = m_ColorTheme.GetTheme();
+			::SetTextColor(reinterpret_cast<HDC>(msg.wParam), m_fFound ? pTheme->clrDlgStatusOK : pTheme->clrDlgStatusErr);
+		}
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_ACTIVATE: return WMActivate(msg);
 	case WM_CLOSE: return WMClose();
@@ -399,6 +410,15 @@ void CHexDlgSearch::SearchNextPrev(bool fForward) {
 	m_fAll = false;
 	m_fSearchNext = true;
 	Prepare();
+}
+
+void CHexDlgSearch::SetColorTheme(const HEXTHEMECOLORS* pTheme) {
+	m_ColorTheme.Apply(m_Wnd, pTheme);
+
+	if (m_ListEx.IsCreated()) {
+		m_ListEx.SetColors(GDIUT::CColorTheming::GetListExColors(pTheme));
+		::SetWindowTheme(m_ListEx, pTheme != nullptr ? pTheme->pwszThemeExplorer : nullptr, nullptr);
+	}
 }
 
 void CHexDlgSearch::SetDlgProperties(std::uint64_t u64Flags) {
@@ -562,7 +582,7 @@ void CHexDlgSearch::FindAll() {
 		lmbRunFind(nullptr);
 	}
 	else {
-		CHexDlgProgress dlgProg(L"Searching...", L"Found:", GetStartFrom(), u64LastOffset);
+		CHexDlgProgress dlgProg(L"Searching...", L"Found:", GetStartFrom(), u64LastOffset, m_ColorTheme.GetTheme());
 		std::thread thrd(lmbRunFind, &dlgProg);
 		dlgProg.DoModal(m_Wnd, m_hInstRes);
 		thrd.join();
@@ -589,7 +609,7 @@ void CHexDlgSearch::FindForward() {
 			findRes = pSearchFunc(stFuncData);
 		}
 		else {
-			CHexDlgProgress dlgProg(L"Searching...", L"", GetStartFrom(), GetLastSearchOffset());
+			CHexDlgProgress dlgProg(L"Searching...", L"", GetStartFrom(), GetLastSearchOffset(), m_ColorTheme.GetTheme());
 			stFuncData.pDlgProg = &dlgProg;
 			const auto lmbWrapper = [&]() {
 				findRes = pSearchFunc(stFuncData);
@@ -634,7 +654,7 @@ void CHexDlgSearch::FindBackward() {
 			findRes = pSearchFunc(stFuncData);
 		}
 		else {
-			CHexDlgProgress dlgProg(L"Searching...", L"", GetRngStart(), u64From);
+			CHexDlgProgress dlgProg(L"Searching...", L"", GetRngStart(), u64From, m_ColorTheme.GetTheme());
 			stFuncData.pDlgProg = &dlgProg;
 			const auto lmbWrapper = [&]() {
 				findRes = pSearchFunc(stFuncData);
@@ -1649,7 +1669,7 @@ void CHexDlgSearch::ReplaceAll() {
 		lmbRunReplace(nullptr);
 	}
 	else {
-		CHexDlgProgress dlgProg(L"Replacing...", L"Replaced:", GetStartFrom(), u64LastOffset);
+		CHexDlgProgress dlgProg(L"Replacing...", L"Replaced:", GetStartFrom(), u64LastOffset, m_ColorTheme.GetTheme());
 		std::thread thrd(lmbRunReplace, &dlgProg);
 		dlgProg.DoModal(m_Wnd, m_hInstRes);
 		thrd.join();
@@ -1930,7 +1950,8 @@ auto CHexDlgSearch::WMDestroy()->INT_PTR {
 	m_wstrSearch.clear();
 	m_wstrReplace.clear();
 	m_u64Flags = { };
-	m_pHexCtrl = nullptr;
+	m_ColorTheme.Release();
+	m_Wnd.Detach();
 
 	return TRUE;
 }
@@ -2014,6 +2035,10 @@ auto CHexDlgSearch::WMInitDialog(const MSG& msg)->INT_PTR {
 	UpdateControlsState();
 	UpdateTTState();
 
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		SetColorTheme(pTheme);
+	}
+
 	return TRUE;
 }
 
@@ -2030,16 +2055,15 @@ auto CHexDlgSearch::WMNotify(const MSG& msg)->INT_PTR {
 
 	if (pNMHDR->code == TTN_GETDISPINFOW) { //Tooltips notifications.
 		WMNotifyTT(pNMHDR);
-	}
-	else {
-		switch (pNMHDR->idFrom) {
-		case IDC_HEXCTRL_SEARCH_LIST: WMNotifyList(pNMHDR);
-			break;
-		default: break;
-		}
+		return TRUE;
 	}
 
-	return TRUE;
+	if (pNMHDR->idFrom == IDC_HEXCTRL_SEARCH_LIST) {
+		WMNotifyList(pNMHDR);
+		return TRUE;
+	}
+
+	return FALSE;
 }
 
 void CHexDlgSearch::WMNotifyList(NMHDR* pNMHDR) {

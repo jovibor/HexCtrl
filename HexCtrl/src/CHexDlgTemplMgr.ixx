@@ -11,6 +11,7 @@ module;
 #include "res/HexCtrlRes.h"
 #include <Windows.h>
 #include <commctrl.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -842,7 +843,7 @@ auto CHexTemplates::JSONProcess_limit(const rapidjson::Value* pValue, std::uint6
 			return std::optional<std::uint32_t>{ std::nullopt };
 		case DO_ASK:
 		{
-			const GDIUT::CWnd wndHex = pf.pHexCtrl->GetWndHandle(EHexWnd::WND_MAIN);
+			const GDIUT::CWnd wndHex = pf.pHexCtrl->GetHWND();
 			const HEXTEMPLATELIMIT htl {
 				.hdr { .hwndFrom { wndHex }, .idFrom { static_cast<UINT>(wndHex.GetDlgCtrlID()) }, .code { HEXCTRL_MSG_TEMPLATELIMIT } },
 				.wstrTemplateName { pf.pTemplate->wstrName }, .wstrSizeFieldName { wstrSizeFieldName },
@@ -1157,6 +1158,7 @@ namespace HEXCTRL::INTERNAL {
 		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> INT_PTR;
 		void RemoveAllTemplates()override;
 		void RemoveTemplateFile(const wchar_t* pwszFilePath)override;
+		void SetColorTheme(const HEXTHEMECOLORS* pTheme);
 		void SetDlgProperties(std::uint64_t u64Flags);
 		void ShowTooltips(bool fShow)override;
 		void ShowWindow(int iCmdShow);
@@ -1262,6 +1264,7 @@ namespace HEXCTRL::INTERNAL {
 		GDIUT::CWndTree m_WndTree;       //Tree control.
 		GDIUT::CMenu m_MenuTree;         //Menu for the tree control.
 		GDIUT::CMenu m_MenuListHdr;      //Menu for the list header.
+		GDIUT::CColorTheming m_ColorTheme;
 		HINSTANCE m_hInstRes { };
 		LISTEX::CListEx m_ListEx;
 		CHexTemplates m_templates;       //Main templates object.
@@ -1338,7 +1341,7 @@ auto CHexDlgTemplMgr::ApplyTemplate(const wchar_t* pwszFilePath, std::uint64_t u
 void CHexDlgTemplMgr::CreateDlg()const {
 	//m_Wnd is set in the WMInitDialog().
 	if (const auto hWnd = ::CreateDialogParamW(m_hInstRes, MAKEINTRESOURCEW(IDD_HEXCTRL_TEMPLMGR),
-		m_pHexCtrl->GetWndHandle(EHexWnd::WND_MAIN), GDIUT::DlgProc<CHexDlgTemplMgr>, reinterpret_cast<LPARAM>(this));
+		m_pHexCtrl->GetHWND(), GDIUT::DlgProc<CHexDlgTemplMgr>, reinterpret_cast<LPARAM>(this));
 		hWnd == nullptr) {
 		ut::DBG_REPORT(L"CreateDialogParamW failed.");
 	}
@@ -1439,6 +1442,16 @@ bool CHexDlgTemplMgr::PreTranslateMsg(MSG* pMsg) {
 }
 
 auto CHexDlgTemplMgr::ProcessMsg(const MSG& msg)->INT_PTR {
+	if (INT_PTR lRes { }; m_ColorTheme.ProcessMsg(msg, lRes)) {
+		if (msg.message == WM_CTLCOLORSTATIC) {
+			if (const auto hWndFrom = reinterpret_cast<HWND>(msg.lParam); hWndFrom == m_WndStatOffset
+				|| hWndFrom == m_WndStatSize) {
+				::SetTextColor(reinterpret_cast<HDC>(msg.wParam), m_ColorTheme.GetTheme()->clrDlgAccent);
+			}
+		}
+		return lRes;
+	}
+
 	switch (msg.message) {
 	case WM_ACTIVATE: return WMActivate(msg);
 	case WM_CLOSE: return WMClose();
@@ -1483,6 +1496,26 @@ void CHexDlgTemplMgr::RemoveTemplateFile(const wchar_t* pwszFilePath) {
 	m_templates.RemoveAppliedByFilePath(tfCopy.wstrFilePath.data());
 }
 
+void CHexDlgTemplMgr::SetColorTheme(const HEXTHEMECOLORS* pTheme) {
+	m_ColorTheme.Apply(m_Wnd, pTheme);
+
+	if (m_ListEx.IsCreated()) {
+		m_ListEx.SetColors(GDIUT::CColorTheming::GetListExColors(pTheme));
+		::SetWindowTheme(m_ListEx, pTheme != nullptr ? pTheme->pwszThemeExplorer : nullptr, nullptr);
+	}
+
+	if (m_WndTree.IsWindow()) {
+		m_WndTree.SendMsg(TVM_SETBKCOLOR, 0, pTheme != nullptr ? static_cast<LPARAM>(pTheme->clrDlgBk) : static_cast<LPARAM>(-1));
+		m_WndTree.SendMsg(TVM_SETTEXTCOLOR, 0, pTheme != nullptr ? static_cast<LPARAM>(pTheme->clrDlgText) : static_cast<LPARAM>(-1));
+		::SetWindowTheme(m_WndTree, pTheme != nullptr ? pTheme->pwszThemeExplorer : nullptr, nullptr);
+		m_WndTree.RedrawWindow();
+	}
+
+	if (m_WndBtnMin.IsWindow()) {
+		CreateArrows();
+	}
+}
+
 void CHexDlgTemplMgr::SetDlgProperties(std::uint64_t u64Flags) {
 	m_u64Flags = u64Flags;
 }
@@ -1514,10 +1547,13 @@ void CHexDlgTemplMgr::CreateArrows() {
 	const auto hDC = m_WndBtnMin.GetDC();
 	const auto iWidth = m_WndBtnMin.GetWindowRect().Width();
 	const auto iHeight = m_WndBtnMin.GetWindowRect().Height();
+	const auto pTheme = m_ColorTheme.GetTheme();
+	const COLORREF clrBk = pTheme != nullptr ? pTheme->clrDlgBk : ::GetSysColor(COLOR_3DFACE);
+	const COLORREF clrArrow = pTheme != nullptr ? pTheme->clrDlgText : ::GetSysColor(COLOR_GRAYTEXT);
 	::DeleteObject(m_hBmpMin);
 	::DeleteObject(m_hBmpMax);
-	m_hBmpMin = GDIUT::CreateArrowBitmap(hDC, iWidth, iHeight, 1, ::GetSysColor(COLOR_3DFACE), ::GetSysColor(COLOR_GRAYTEXT));
-	m_hBmpMax = GDIUT::CreateArrowBitmap(hDC, iWidth, iHeight, -1, ::GetSysColor(COLOR_3DFACE), ::GetSysColor(COLOR_GRAYTEXT));
+	m_hBmpMin = GDIUT::CreateArrowBitmap(hDC, iWidth, iHeight, 1, clrBk, clrArrow);
+	m_hBmpMax = GDIUT::CreateArrowBitmap(hDC, iWidth, iHeight, -1, clrBk, clrArrow);
 	m_WndBtnMin.ReleaseDC(hDC);
 	m_WndBtnMin.SetBitmap(IsMinimized() ? m_hBmpMax : m_hBmpMin);
 }
@@ -1709,9 +1745,10 @@ auto CHexDlgTemplMgr::OnListExGetColors(HWND hWnd, int iItem, int iSubItem)->std
 		return std::nullopt;
 	}
 
-	constexpr auto clrTextBluish { RGB(16, 42, 255) };  //Bluish text.
-	constexpr auto clrTextGreenish { RGB(0, 110, 0) };  //Green text.
-	constexpr auto clrBkGreyish { RGB(235, 235, 235) }; //Grayish bk.
+	const auto pTheme = m_ColorTheme.GetTheme();
+	const COLORREF clrTextBluish = pTheme != nullptr ? pTheme->clrTMListTypeText : RGB(16, 42, 255);
+	const COLORREF clrTextGreenish = pTheme != nullptr ? pTheme->clrTMListCustomTypeText : RGB(0, 110, 0);
+	const COLORREF clrBkGreyish = pTheme != nullptr ? pTheme->clrTMListNestedBk : RGB(235, 235, 235);
 
 	const auto& pField = (*m_pVecFieldsCurr)[iItem];
 	const auto eType = pField->eType;
@@ -2259,8 +2296,8 @@ auto CHexDlgTemplMgr::WMCommand(const MSG& msg)->INT_PTR {
 }
 
 auto CHexDlgTemplMgr::WMCtlColorStatic(const MSG& msg)->INT_PTR {
-	if (const auto hWndFrom = reinterpret_cast<HWND>(msg.lParam);
-		hWndFrom == m_WndStatOffset || hWndFrom == m_WndStatSize) {
+	if (const auto hWndFrom = reinterpret_cast<HWND>(msg.lParam); hWndFrom == m_WndStatOffset
+		|| hWndFrom == m_WndStatSize) {
 		const auto hDC = reinterpret_cast<HDC>(msg.wParam);
 		::SetTextColor(hDC, RGB(0, 50, 250));
 		::SetBkColor(hDC, ::GetSysColor(COLOR_3DFACE));
@@ -2275,9 +2312,10 @@ auto CHexDlgTemplMgr::WMDestroy()->INT_PTR {
 	m_MenuListHdr.DestroyMenu();
 	m_pVecFieldsCurr = nullptr;
 	m_hTreeCurrParent = nullptr;
-	m_pHexCtrl = nullptr;
 	m_u64Flags = { };
 	m_DynLayout.Uninitialize();
+	m_ColorTheme.Release();
+	m_Wnd.Detach();
 	::DeleteObject(m_hBmpMin);
 	::DeleteObject(m_hBmpMax);
 
@@ -2374,6 +2412,10 @@ auto CHexDlgTemplMgr::WMInitDialog(const MSG& msg)->INT_PTR {
 	UpdateDateTimeFormat();
 	UpdateEditBoxOffsetToCurrHexCaret();
 
+	if (const auto pTheme = m_ColorTheme.GetTheme(); pTheme != nullptr) {
+		SetColorTheme(pTheme);
+	}
+
 	return TRUE;
 }
 
@@ -2391,7 +2433,7 @@ auto CHexDlgTemplMgr::WMNotify(const MSG& msg)->INT_PTR {
 	switch (pNMHDR->idFrom) {
 	case IDC_HEXCTRL_TEMPLMGR_SPLITTER:
 		WMNotifySplitter(pNMHDR);
-		break;
+		return TRUE;
 	case IDC_HEXCTRL_TEMPLMGR_LIST:
 		switch (pNMHDR->code) {
 		case LVN_GETDISPINFOW: WMNotifyListGetDispInfo(pNMHDR); break;
@@ -2404,7 +2446,7 @@ auto CHexDlgTemplMgr::WMNotify(const MSG& msg)->INT_PTR {
 		case LISTEX::LISTEX_MSG_SETDATA: WMNotifyListSetData(pNMHDR); break;
 		default: break;
 		}
-		break;
+		return TRUE;
 	case IDC_HEXCTRL_TEMPLMGR_TREE:
 		switch (pNMHDR->code) {
 		case NM_CLICK: WMNotifyTreeLClick(pNMHDR); break;
@@ -2413,11 +2455,10 @@ auto CHexDlgTemplMgr::WMNotify(const MSG& msg)->INT_PTR {
 		case TVN_SELCHANGEDW: WMNotifyTreeItemChanged(pNMHDR); break;
 		default: break;
 		}
-		break;
-	default: break;
+		return TRUE;
+	default:
+		return FALSE;
 	}
-
-	return TRUE;
 }
 
 void CHexDlgTemplMgr::WMNotifyListDblClick(NMHDR* pNMHDR) {

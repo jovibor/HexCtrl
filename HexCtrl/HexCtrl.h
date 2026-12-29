@@ -25,7 +25,7 @@
 
 namespace HEXCTRL {
 	constexpr auto HEXCTRL_VERSION_MAJOR = 3;
-	constexpr auto HEXCTRL_VERSION_MINOR = 10;
+	constexpr auto HEXCTRL_VERSION_MINOR = 11;
 	constexpr auto HEXCTRL_VERSION_PATCH = 0;
 
 	using SpanByte = std::span<std::byte>;
@@ -47,8 +47,8 @@ namespace HEXCTRL {
 		CMD_MODIFY_REDO, CMD_SEL_MARKSTARTEND, CMD_SEL_ALL, CMD_SEL_ADDLEFT, CMD_SEL_ADDRIGHT,
 		CMD_SEL_ADDUP, CMD_SEL_ADDDOWN, CMD_DATAINTERP_DLG, CMD_CODEPAGE_DLG, CMD_APPEAR_FONT_DLG,
 		CMD_APPEAR_FONTINC, CMD_APPEAR_FONTDEC, CMD_APPEAR_CAPACINC, CMD_APPEAR_CAPACDEC,
-		CMD_APPEAR_AUTOFITCAPAC, CMD_APPEAR_HGLMODIFIED, CMD_PRINT_DLG, CMD_ABOUT_DLG, CMD_CARET_LEFT,
-		CMD_CARET_RIGHT, CMD_CARET_UP, CMD_CARET_DOWN, CMD_SCROLL_CURSOR, CMD_SCROLL_PAGEUP,
+		CMD_APPEAR_AUTOFITCAPAC, CMD_APPEAR_HGLMODIFIED, CMD_APPEAR_DARKTHEME, CMD_PRINT_DLG, CMD_ABOUT_DLG,
+		CMD_CARET_LEFT, CMD_CARET_RIGHT, CMD_CARET_UP, CMD_CARET_DOWN, CMD_SCROLL_CURSOR, CMD_SCROLL_PAGEUP,
 		CMD_SCROLL_PAGEDOWN, CMD_CARET_INSERT, CMD_CARET_DELETE, CMD_CARET_BACKSPACE, CMD_TEMPL_APPLYCURR,
 		CMD_TEMPL_DISAPPLY, CMD_TEMPL_DISAPPALL, CMD_TEMPL_DLG_MGR
 	};
@@ -90,7 +90,8 @@ namespace HEXCTRL {
 		IDM_TEMPL_DISAPPLY, IDM_TEMPL_DISAPPLYALL, IDM_TEMPL_TEMPLMGR, IDM_DATAVIEW_POPUP,
 		IDM_DATAVIEW_DATAINTERP, IDM_DATAVIEW_TEXTCP, IDM_APPEAR_POPUP, IDM_APPEAR_CHOOSEFONT,
 		IDM_APPEAR_INCFONT, IDM_APPEAR_DECFONT, IDM_APPEAR_INCCAPAC, IDM_APPEAR_DECCAPAC,
-		IDM_APPEAR_AUTOFITCAPAC, IDM_APPEAR_HGLMODIFIED, IDM_OTHER_POPUP, IDM_OTHER_PRINT, IDM_OTHER_ABOUT
+		IDM_APPEAR_AUTOFITCAPAC, IDM_APPEAR_HGLMODIFIED, IDM_APPEAR_DARKTHEME, IDM_OTHER_POPUP,
+		IDM_OTHER_PRINT, IDM_OTHER_ABOUT
 	};
 
 	/********************************************************************************************
@@ -295,6 +296,43 @@ namespace HEXCTRL {
 	using PCHEXCOLORS = const HEXCOLORS*;
 
 	/********************************************************************************************
+	* HEXTHEMECOLORS: colors for custom theming: dialogs, lists, buttons, bars, etc...          *
+	********************************************************************************************/
+	struct HEXTHEMECOLORS {
+		HEXCOLORS HexColors;                                                //HexCtrl colors for this theme.
+		COLORREF  clrDlgBk { ::GetSysColor(COLOR_3DFACE) };                 //Dialog background, DWM title bar caption (bk), GroupBox background.
+		COLORREF  clrDlgCtrlBk { ::GetSysColor(COLOR_WINDOW) };             //Edit, ComboBox, ListBox, active Tab item, and normal Pushbutton background.
+		COLORREF  clrDlgCtrlHot { ::GetSysColor(COLOR_3DLIGHT) };           //Pushbutton hover background.
+		COLORREF  clrDlgCtrlPressed { ::GetSysColor(COLOR_3DSHADOW) };      //Pushbutton pressed or checked background.
+		COLORREF  clrDlgText { ::GetSysColor(COLOR_WINDOWTEXT) };           //Dialog title bar, Static, Checkbox, Radio, GroupBox, inactive Tab, and Pushbutton text.
+		COLORREF  clrDlgTextDisabled { ::GetSysColor(COLOR_GRAYTEXT) };     //Disabled Pushbutton, Checkbox, and Radio text.
+		COLORREF  clrDlgEditText { ::GetSysColor(COLOR_WINDOWTEXT) };       //Edit, ComboBox, ListBox, and active Tab item text.
+		COLORREF  clrDlgBorder { ::GetSysColor(COLOR_ACTIVEBORDER) };       //DWM window border and Tab control pane/item border.
+		COLORREF  clrDlgBtnBorder { ::GetSysColor(COLOR_BTNSHADOW) };       //Pushbutton normal border.
+		COLORREF  clrDlgAccent { RGB(0, 50, 250) };                         //Focused/default button border, hyperlinks, progress bar, and accent static labels.
+		COLORREF  clrDlgStatusOK { RGB(0, 200, 0) };                        //Positive status text (Search occurrence found, Progress item counter).
+		COLORREF  clrDlgStatusErr { RGB(200, 0, 0) };                       //Negative status text (Search occurrence not found).
+		COLORREF  clrDlgListBkOdd { ::GetSysColor(COLOR_WINDOW) };          //List control odd row background.
+		COLORREF  clrDlgListBkEven { ::GetSysColor(COLOR_WINDOW) };         //List control even row background.
+		COLORREF  clrDlgListBkSel { ::GetSysColor(COLOR_HIGHLIGHT) };       //List control selected row background.
+		COLORREF  clrDlgListGrid { RGB(220, 220, 220) };                    //List control grid lines and header divider color.
+		COLORREF  clrDlgListHdrBk { ::GetSysColor(COLOR_WINDOW) };          //List control header background.
+		COLORREF  clrDlgListHdrHglInact { RGB(230, 230, 230) };             //List control header inactive highlight (hover) background.
+		COLORREF  clrDlgListHdrHglAct { RGB(210, 210, 210) };               //List control header active highlight (pressed) background.
+		COLORREF  clrCPListPinnedBk { RGB(245, 245, 245) };                 //Codepage dialog pinned rows (ASCII / UTF-16) background.
+		COLORREF  clrCPListPinnedText { RGB(0, 0, 0) };                     //Codepage dialog pinned rows (ASCII / UTF-16) text.
+		COLORREF  clrDIListSpecialBk { RGB(240, 255, 255) };                //Data Interpreter dialog special row (Binary) background.
+		COLORREF  clrDIListSpecialText { ::GetSysColor(COLOR_WINDOWTEXT) }; //Data Interpreter dialog special row (Binary) text.
+		COLORREF  clrDIListDisabledBk { RGB(245, 245, 245) };               //Data Interpreter dialog read-only rows background.
+		COLORREF  clrDIListDisabledText { ::GetSysColor(COLOR_GRAYTEXT) };  //Data Interpreter dialog read-only rows text.
+		COLORREF  clrTMListNestedBk { RGB(235, 235, 235) };                 //Template Manager dialog nested struct rows background.
+		COLORREF  clrTMListTypeText { RGB(16, 42, 255) };                   //Template Manager dialog built-in data type column text.
+		COLORREF  clrTMListCustomTypeText { RGB(0, 110, 0) };               //Template Manager dialog custom data type column text.
+		const wchar_t* pwszThemeExplorer { };                               //Win32 uxtheme subapp name for Checkboxes, Radios, TreeView, and ListView scrollbars.
+		const wchar_t* pwszThemeCFD { };                                    //Win32 uxtheme subapp name for ComboBox controls.
+	};
+
+	/********************************************************************************************
 	* HEXCREATE: Main struct for the HexCtrl creation.                                          *
 	********************************************************************************************/
 	struct HEXCREATE {
@@ -459,6 +497,7 @@ namespace HEXCTRL {
 		[[nodiscard]] virtual bool IsAutoFitCapacity()const = 0;
 		[[nodiscard]] virtual bool IsCmdAvail(EHexCmd eCmd)const = 0; //Is given Cmd currently available (can be executed)?
 		[[nodiscard]] virtual bool IsCreated()const = 0;           //Shows whether HexCtrl is created or not.
+		[[nodiscard]] virtual bool IsDarkTheme()const = 0;         //Is dark or light theme currently used.
 		[[nodiscard]] virtual bool IsDataSet()const = 0;           //Shows whether a data was set to HexCtrl or not.
 		[[nodiscard]] virtual bool IsHexCharsUpper()const = 0;     //Are hex chars printed in UPPER or lower case?
 		[[nodiscard]] virtual bool IsHighlightModified()const = 0; //Is modified bytes highlighting enabled?
@@ -477,18 +516,20 @@ namespace HEXCTRL {
 		virtual void Redraw() = 0;                             //Redraw HexCtrl's window.
 		virtual void SetAutoFitCapacity(bool fAutoFit) = 0;
 		virtual void SetBaseAddress(std::uint64_t u64BaseAddr) = 0;
-		virtual void SetCapacity(std::uint32_t u32Capacity) = 0; //Set current capacity.
 		virtual void SetCacheSize(std::uint32_t u32Size) = 0; //Set cache size for virtual data mode.
+		virtual void SetCapacity(std::uint32_t u32Capacity) = 0; //Set current capacity.
 		virtual void SetCaretPos(std::uint64_t u64Offset, bool fHighLow = true) = 0; //Set the caret position.
 		virtual void SetCharsExtraSpace(std::uint32_t u32Space) = 0; //Extra space to add between chars, in pixels.
 		virtual void SetCodepage(int iCodepage) = 0;           //Codepage for text area.
 		virtual void SetColors(const HEXCOLORS& hc) = 0;       //Set HexCtrl's colors.
+		virtual void SetColorTheme(const HEXTHEMECOLORS* pColors) = 0; //Sets a custom color theme for the HexCtrl.
 		virtual bool SetConfig(std::wstring_view wsvPath) = 0; //Set configuration file, or "" for defaults.
+		virtual void SetDarkTheme(bool fDark) = 0;             //Enables or disables dark theme.
 		virtual void SetData(const HEXDATA& hd) = 0;           //Main method to set data for HexCtrl.
 		virtual void SetDateInfo(std::uint32_t u32Format, wchar_t wchSepar) = 0; //Set date format and date separator.
 		virtual void SetDlgProperties(EHexWnd eWnd, std::uint64_t u64Flags) = 0; //Properties for the internal dialogs.
 		virtual void SetFont(const LOGFONTW& lf, bool fMain = true) = 0; //Set main/infobar font.
-		virtual void SetGroupSize(std::uint32_t dwSize) = 0;   //Set data grouping size.
+		virtual void SetGroupSize(std::uint32_t u32Size) = 0;   //Set data grouping size.
 		virtual void SetHexCharsUpper(bool fUpper) = 0;        //Sets printed hex chars to UPPER or lower case.
 		virtual void SetHighlightModified(bool fHighlight) = 0; //Enable or disable modified bytes highlighting.
 		virtual void SetInsertMode(bool fInsert) = 0;          //Set Insert (true) or Overwrite (false) mode.
@@ -532,13 +573,14 @@ namespace HEXCTRL {
 	constexpr auto HEXCTRL_MSG_SETCAPACITY { 0x010DU };     //Capacity has changed.
 	constexpr auto HEXCTRL_MSG_SETCARET { 0x010EU };        //Caret position has changed.
 	constexpr auto HEXCTRL_MSG_SETCODEPAGE { 0x010FU };     //Codepage has changed.
-	constexpr auto HEXCTRL_MSG_SETDATA { 0x0110U };         //Indicates that the data has changed.
-	constexpr auto HEXCTRL_MSG_SETDATASIZE { 0x0111U };     //Data size has changed (virtual insert/delete).
-	constexpr auto HEXCTRL_MSG_SETFONT { 0x0112U };         //Font has changed.
-	constexpr auto HEXCTRL_MSG_SETGROUPSIZE { 0x0113U };    //Data grouping size has changed.
-	constexpr auto HEXCTRL_MSG_SETOFFSETMODE { 0x0114U };   //Offset display mode (Hex/Decimal) has changed.
-	constexpr auto HEXCTRL_MSG_SETSELECTION { 0x0115U };    //Selection has been made.
-	constexpr auto HEXCTRL_MSG_TEMPLATELIMIT { 0x0116U };   //Actual data is beyond limit, when applying a template.
+	constexpr auto HEXCTRL_MSG_SETCOLORTHEME { 0x0110U };   //Color theme has changed.
+	constexpr auto HEXCTRL_MSG_SETDATA { 0x0111U };         //Indicates that the data has changed.
+	constexpr auto HEXCTRL_MSG_SETDATASIZE { 0x0112U };     //Data size has changed (virtual insert/delete).
+	constexpr auto HEXCTRL_MSG_SETFONT { 0x0113U };         //Font has changed.
+	constexpr auto HEXCTRL_MSG_SETGROUPSIZE { 0x0114U };    //Data grouping size has changed.
+	constexpr auto HEXCTRL_MSG_SETOFFSETMODE { 0x0115U };   //Offset display mode (Hex/Decimal) has changed.
+	constexpr auto HEXCTRL_MSG_SETSELECTION { 0x0116U };    //Selection has been made.
+	constexpr auto HEXCTRL_MSG_TEMPLATELIMIT { 0x0117U };   //Actual data is beyond limit, when applying a template.
 
 	/**************************************************************************
 	* Flags for the internal dialogs, used with the SetDlgProperties method.  *
